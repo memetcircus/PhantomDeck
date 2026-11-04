@@ -1,0 +1,19 @@
+# Node / TypeScript Stream Deck plugin build artifacts and dependencies
+node_modules/
+dist/
+*.tsbuildinfo
+*.sdPlugin/bin/
+*.sdPlugin/logs/
+
+# OS and editor noise
+.DS_Store
+Thumbs.db
+
+# Logs and secrets
+*.log
+.env
+.env.*
+
+# Do NOT ignore .kiro/ (or anything inside it). The Kiroween 2026 hackathon
+# requires the Kiro specs, steering files and hooks to be committed so judges
+# can see how Kiro was used. Keep .kiro/ tracked.
