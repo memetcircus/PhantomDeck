@@ -14,7 +14,7 @@ The design keeps what worked in the references (clipboard basket, health parser,
 | Optimistic `WORKING` on key press, no timeout (kirocan) | Work state comes only from hooks, through a pure `WorkTracker` with an inactivity timeout. |
 | Health cached under one global mtime (kirocan) | Cache keyed by file path, incremental read per file. |
 | Clipboard overwritten without restore; text-only restore | `ClipboardSession` snapshots every pasteboard item and type, restores in `finally`, and is guarded by a mutex. |
-| Cmd+L in flows that are not file-oriented | Cmd+L exists in exactly one place, the Kiro Ops flow. A test fails if another flow uses it. |
+| Cmd+L pressed directly in flows (and, in the reference, Cmd+L assumed to attach the file) | Cmd+L and Cmd+Shift+L exist in exactly one place, the `ChatFocusStrategy` module. Flows call `focus.ensure()`. A test fails if any other module sends either shortcut. Spike S5 showed that on Kiro 1.4.86 Cmd+L adds no file chip. |
 | Shell strings with interpolated text, fixed `/tmp` names | `execFile` with argument arrays, static JXA script files that read `argv`, private `mkdtemp` directories. |
 | HTTP on all interfaces, GET changes state, no Origin check | Localhost-only server with Host and Origin checks, POST-only state routes. |
 | Layout implicit in profile, code and per-action classes | One layout module. One generic `SlotAction` on all 15 positions. |
@@ -155,14 +155,14 @@ Config file (every field optional; defaults in `config/defaults.ts`; invalid fie
   "receiverPort": 9959,
   "receiverToken": "<generated on first Phone Rec>",
   "dictationShortcut": "ctrl+opt+d",
-  "chatFocus": "assumeFocused",
+  "chatFocus": "cmdL",
   "sceneFrameIntervalMs": 150,
   "workTimeoutMs": 600000,
   "thresholds": { "ctxWorried": 60, "ctxOnfire": 75, "mediaWorried": 50, "mediaOnfire": 70 }
 }
 ```
 
-`wsPort` is reserved and unused in this spec (Open Question 11). `dictationShortcut` has no default in the file; an absent value means the Voice key shows the setup notification (R23.2). The example value above is illustrative.
+`chatFocus` is one of `cmdL` (default), `assumeFocused` and `cmdShiftL`; any other value falls back to `cmdL` and is reported (R6.2). `wsPort` is reserved and unused in this spec (Open Question 11). `dictationShortcut` has no default in the file; an absent value means the Voice key shows the setup notification (R23.2). The example value above is illustrative.
 
 ## Package structure
 
@@ -717,25 +717,41 @@ If the mutex is held, `withClipboard` rejects at once with `BusyError`, and the 
 
 ### Chat focus (R16.7, R16.8, Open Question 2)
 
-`ChatFocusStrategy` has one implementation for now: `assumeFocused`, which activates Kiro and sends nothing else. A second strategy, `cmdShiftL`, is added only if the manual test (task S5) shows Cmd+Shift+L focuses the chat without attaching the file. The strategy is a config value; flows call `focus.ensure()` and never reference Cmd+L. The `ops` flow is the only code that sends Cmd+L, as an explicit step.
+Spike S5 (Kiro 1.4.86, kiro-agent 1.1.718, `docs/spikes/S5-chat-focus.md`) found that Cmd+L focuses the chat input of the current session and adds no file chip, and that Cmd+Shift+L is the same command with `newSession: true`, so each press opens a new session.
+
+`ChatFocusStrategy` has three implementations, chosen by the config field `chatFocus`:
+
+| Value | Keystroke through the Automation Layer | Use |
+|---|---|---|
+| `cmdL` (default) | activate Kiro, then Cmd+L | focuses the chat input of the current session, no side effect on context |
+| `assumeFocused` | activate Kiro, nothing else | the user keeps the chat input focused by hand |
+| `cmdShiftL` | activate Kiro, then Cmd+Shift+L | opens a new session on every press; kept as a choice, never the default |
+
+Rules:
+
+- Flows call `focus.ensure()` and never name a shortcut. The strategy module is the only code that sends Cmd+L or Cmd+Shift+L (R15.6, R16.7).
+- `ensure()` takes the strategy as a constructor argument, so tests inject a fake Automation Layer and assert the exact keystroke list for each value.
+- `fileContext: true` on the Kiro Ops catalogue entries only records that the prompt text refers to the open file. It does not change any keystroke (R15.3, R15.6). The Ops prompt texts say "this file" in words.
+- The config validator (`config.ts`, `defaults.ts`) accepts exactly `cmdL`, `assumeFocused` and `cmdShiftL`, with `cmdL` as the default. The current code accepts only `assumeFocused` and `cmdShiftL` with `assumeFocused` as default, so it needs a change (see tasks).
+- Untested, so the default is provisional: Cmd+L while the chat input already has focus, Cmd+L with the chat panel closed or no open session, and any Kiro version other than 1.4.86. If a later test shows Cmd+L misbehaves in one of these cases, set the default back to `assumeFocused` and update R16.7.
 
 ### Flow table
 
-| Flow | Steps | Cmd+L | Clipboard |
+| Flow | Steps | Focus step | Clipboard |
 |---|---|---|---|
-| Snippet | activate Kiro, `writeText(' ' + text)`, Cmd+V | no | session |
-| Ops prompt | activate Kiro, Cmd+L, `writeText`, Cmd+V, Return | **yes** | session |
-| Git, Specs, Go! | activate Kiro, `writeText`, Cmd+V, Return | no | session |
-| Ask Kiro | see Basket | no | session |
-| Struct | frontmost check, Cmd+A, Cmd+C, read, build instruction, Cmd+V, Return | no | session |
-| Screenshot | capture, `toJpeg(1920, 80)`, `writeFileRefs`, Cmd+V | no | session |
-| Screen Rec | dialog, N captures, `toJpeg(1280, 70)`, per frame `writeFileRefs` and Cmd+V | no | session |
-| Phone Rec | receive, photo or `extractFrames`, `writeFileRefs`, Cmd+V | no | session |
-| Term to Chat | Cmd+Shift+R | no | none |
+| Snippet | activate Kiro, `focus.ensure()`, `writeText(' ' + text)`, Cmd+V | yes | session |
+| Ops prompt | activate Kiro, `focus.ensure()`, `writeText`, Cmd+V, Return | yes | session |
+| Git, Specs, Go! | activate Kiro, `focus.ensure()`, `writeText`, Cmd+V, Return | yes | session |
+| Ask Kiro | see Basket (flush calls `focus.ensure()` before the paste) | yes | session |
+| Struct | frontmost check, `focus.ensure()`, Cmd+A, Cmd+C, read, build instruction, Cmd+V, Return | yes | session |
+| Screenshot | capture, `toJpeg(1920, 80)`, `writeFileRefs`, `focus.ensure()`, Cmd+V | yes | session |
+| Screen Rec | dialog, N captures, `toJpeg(1280, 70)`, per frame `writeFileRefs`, `focus.ensure()` and Cmd+V | yes | session |
+| Phone Rec | receive, photo or `extractFrames`, `writeFileRefs`, `focus.ensure()`, Cmd+V | yes | session |
+| Term to Chat | Cmd+Shift+R (no focus step, R22.3) | no | none |
 | Voice | send configured shortcut | no | none |
 | Stop | tracker `STOP_KEY` | no | none |
 
-`submitsPrompt` is true for Ops, Git, Specs, Go! and Struct, so the PromptGuard applies to them. A unit test scans the flow modules and fails if `'l'` with `cmd` appears anywhere except the Ops flow (R15.6).
+`submitsPrompt` is true for Ops, Git, Specs, Go! and Struct, so the PromptGuard applies to them. A unit test scans the source and fails if a keystroke `'l'` with `cmd`, with or without `shift`, appears anywhere except the `ChatFocusStrategy` module (R15.6).
 
 ### Basket (R17)
 
@@ -983,7 +999,7 @@ vitest `5.1.0` and fast-check `4.10.2` (current `npm view` results), run with `v
 
 ### Example-based tests
 
-Layout content (the exact tables of R1), `classifyOsaError` on recorded strings, Cmd+L scan (R15.6), no `console` or `/tmp` use in source, the scenario of R9.9 (Git drawer, Review Changes, `SUBMIT`, only Stop live), hook install dry run on a temporary home, deterministic asset build, mock-based flows for every key including cancellation paths, and the Stop honesty check (no keystroke is sent when Stop is pressed).
+Layout content (the exact tables of R1), `classifyOsaError` on recorded strings, focus-strategy keystroke tests for each `chatFocus` value and the Cmd+L scan (R15.6, R16.7), no `console` or `/tmp` use in source, the scenario of R9.9 (Git drawer, Review Changes, `SUBMIT`, only Stop live), hook install dry run on a temporary home, deterministic asset build, mock-based flows for every key including cancellation paths, and the Stop honesty check (no keystroke is sent when Stop is pressed).
 
 ### Manual and spike checks (not automatable)
 
@@ -993,7 +1009,7 @@ Layout content (the exact tables of R1), `classifyOsaError` on recorded strings,
 | S2 | Frame rate of 15 `setImage` calls per tick, call ordering, SVG font rendering on hardware | R14, placeholder fallback |
 | S3 | `screencapture -i <path>` as capture method | R19 amendment |
 | S4 | Pasteboard snapshot and restore of an image and a file reference | R16.2 |
-| S5 | Does Cmd+Shift+L focus the chat without attaching the file | Open Question 2 |
+| S5 | Does Cmd+L or Cmd+Shift+L focus the chat without attaching the file. Done: Cmd+L focuses with no chip, Cmd+Shift+L opens a new session | Open Question 2, R16.7 |
 | S6 | Do file-reference attachments add to `images` in `user` records | Open Question 15 |
 | S7 | Profile file format: generate or commit | R2.3 |
 | S8 | Each Phase 2 shortcut (Cmd+Opt+Left, Cmd+Opt+Right, Cmd+W, Cmd+F, Cmd+T) and Term to Chat (Cmd+Shift+R) on the installed Kiro, recorded with the version in `docs/kiro-shortcut-verification.md` | R22, R25 |
