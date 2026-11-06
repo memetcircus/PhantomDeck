@@ -1,4 +1,4 @@
-export type ChatFocusStrategyName = "assumeFocused" | "cmdShiftL";
+export type ChatFocusStrategyName = "cmdL" | "assumeFocused" | "cmdShiftL";
 
 export interface Thresholds {
   ctxWorried: number;
@@ -39,9 +39,9 @@ export const DEFAULTS = Object.freeze({
   httpPort: 9958,
   wsPort: 9957,
   receiverPort: 9959,
-  chatFocus: "assumeFocused" as ChatFocusStrategyName,
+  chatFocus: "cmdL" as ChatFocusStrategyName,
   sceneFrameIntervalMs: 150,
   workTimeoutMs: 600000,
 });
 
-export const CHAT_FOCUS_VALUES: readonly ChatFocusStrategyName[] = ["assumeFocused", "cmdShiftL"];
+export const CHAT_FOCUS_VALUES: readonly ChatFocusStrategyName[] = ["cmdL", "assumeFocused", "cmdShiftL"];

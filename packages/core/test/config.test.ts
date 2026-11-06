@@ -44,13 +44,34 @@ describe("loadConfig", () => {
     expect(config.thresholds).toEqual({ ...DEFAULT_THRESHOLDS, ctxWorried: 10 });
   });
 
+  it("defaults chatFocus to cmdL when the file is missing", () => {
+    const { config, fellBack } = loadConfig(join(dir, "none.json"));
+    expect(config.chatFocus).toBe("cmdL");
+    expect(fellBack).toEqual([]);
+  });
+
+  it.each(["cmdL", "assumeFocused", "cmdShiftL"])("accepts chatFocus %s", (value) => {
+    write({ chatFocus: value });
+    const { config, fellBack } = loadConfig(file);
+    expect(config.chatFocus).toBe(value);
+    expect(fellBack).toEqual([]);
+  });
+
+  it("falls back to cmdL alone for an invalid chatFocus and reports it", () => {
+    write({ chatFocus: "bogus", httpPort: 1234 });
+    const { config, fellBack } = loadConfig(file);
+    expect(config.chatFocus).toBe("cmdL");
+    expect(config.httpPort).toBe(1234);
+    expect(fellBack).toEqual(["chatFocus"]);
+  });
+
   const invalid: [string, Record<string, unknown>][] = [
     ["httpPort", { httpPort: 70000 }],
     ["wsPort", { wsPort: "9957" }],
     ["receiverPort", { receiverPort: 0 }],
     ["receiverToken", { receiverToken: "" }],
     ["dictationShortcut", { dictationShortcut: 5 }],
-    ["chatFocus", { chatFocus: "cmdL" }],
+    ["chatFocus", { chatFocus: "cmdK" }],
     ["sceneFrameIntervalMs", { sceneFrameIntervalMs: -1 }],
     ["workTimeoutMs", { workTimeoutMs: 1.5 }],
     ["thresholds", { thresholds: [] }],
