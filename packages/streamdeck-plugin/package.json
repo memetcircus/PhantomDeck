@@ -1,0 +1,13 @@
+{
+  "name": "@phantomdeck/streamdeck-plugin",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "build": "rollup -c rollup.config.mjs"
+  },
+  "dependencies": {
+    "@phantomdeck/core": "*"
+  }
+}

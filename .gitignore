@@ -17,3 +17,11 @@ Thumbs.db
 # Do NOT ignore .kiro/ (or anything inside it). The Kiroween 2026 hackathon
 # requires the Kiro specs, steering files and hooks to be committed so judges
 # can see how Kiro was used. Keep .kiro/ tracked.
+
+# Generated key and scene images (built from assets/, never edited by hand)
+imgs/generated/
+# Build output
+build/
+coverage/
+# Local-only rules file, never commit
+rules.txt
