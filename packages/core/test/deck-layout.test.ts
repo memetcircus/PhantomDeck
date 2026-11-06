@@ -1,0 +1,129 @@
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { LAYOUT } from "../src/layout/deck-layout";
+import { ACTION_IDS, DRAWER_IDS } from "../src/layout/types";
+import type { KeyDef, Page } from "../src/layout/types";
+import { validateLayout } from "../src/layout/validate";
+
+const ICONS_DIR = join(dirname(fileURLToPath(import.meta.url)), "../../../assets/icons");
+
+/** Label grid of a page; `.` is an empty slot. */
+const grid = (page: Page): string[][] =>
+  [0, 1, 2].map((r) => page.slice(r * 5, r * 5 + 5).map((k) => (k.kind === "empty" && k.label === "" ? "." : k.label)));
+
+describe("LY-1: the real layout validates", () => {
+  /** **Validates: Requirements 1.5, 1.6, 3.7** */
+  it("has no problems against assets/icons and the closed action id set", () => {
+    expect(validateLayout(LAYOUT, { iconsDir: ICONS_DIR, flowIds: ACTION_IDS })).toEqual([]);
+  });
+
+  it("declares all eight drawers and 15 keys per page", () => {
+    expect(Object.keys(LAYOUT.drawers).sort()).toEqual([...DRAWER_IDS].sort());
+    expect(LAYOUT.home).toHaveLength(15);
+    for (const d of DRAWER_IDS) expect(LAYOUT.drawers[d]).toHaveLength(15);
+  });
+});
+
+describe("positions match the requirement tables (R1.5)", () => {
+  it("home page", () => {
+    expect(grid(LAYOUT.home)).toEqual([
+      ["Screenshot", "Voice", "Snippets", "Kiro Ops", "Sessions"],
+      ["Struct", "Git", "Specs", "Go!", "Ask Kiro"],
+      ["Term to Chat", "Stats", "Rec", "Kiro CLI", "Stop"],
+    ]);
+  });
+
+  it("home openers open the drawer of the same name", () => {
+    const openers = LAYOUT.home.filter((k) => k.kind === "opener").map((k) => [k.label, k.opens]);
+    expect(openers).toEqual([
+      ["Snippets", "snippets"],
+      ["Kiro Ops", "ops"],
+      ["Sessions", "sessions"],
+      ["Git", "git"],
+      ["Specs", "specs"],
+      ["Stats", "stats"],
+      ["Rec", "rec"],
+      ["Kiro CLI", "kiro-cli"],
+    ]);
+  });
+
+  const B = "Back";
+  const expected: Record<string, string[][]> = {
+    snippets: [[B, "Be Honest", "Don't Code Yet", "Show Options", "Explain Why"], ["Keep Short", "No Tests", ".", ".", "."], [".", ".", ".", ".", "."]],
+    ops: [[B, "Criticize", "Refactor", "Write Tests", "Explain"], ["Fix Bug", "Optimize", "Review", "Document", "Simplify"], [".", ".", ".", ".", "."]],
+    rec: [[B, "Screen Rec", "Phone Rec", ".", "."], [".", ".", ".", ".", "."], [".", ".", ".", ".", "."]],
+    git: [[B, "Commit", "Review Changes", "PR Description", "Resolve Conflicts"], [".", ".", ".", ".", "."], [".", ".", ".", ".", "."]],
+    sessions: [[B, "New Session", "Previous Tab", "Next Tab", "Close Session"], ["Find in Chat", ".", ".", ".", "."], [".", ".", ".", ".", "."]],
+    specs: [[B, "Start Spec", "Understand Workspace", "Next Task", "Update Spec"], [".", ".", ".", ".", "."], [".", ".", ".", ".", "."]],
+    stats: [[B, "Context %", "Media count", "Credits this session", "Model"], [".", ".", ".", ".", "."], [".", ".", ".", ".", "."]],
+    // The stub key carries a label but is not a plain empty tile.
+    "kiro-cli": [[B, "Kiro CLI", ".", ".", "."], [".", ".", ".", ".", "."], [".", ".", ".", ".", "."]],
+  };
+
+  for (const [id, rows] of Object.entries(expected)) {
+    it(`drawer ${id}`, () => {
+      expect(grid(LAYOUT.drawers[id as keyof typeof LAYOUT.drawers])).toEqual(rows);
+    });
+  }
+
+  it("marks exactly Sessions (0,4) and Stop (2,4) as excluded from animation (R1.6)", () => {
+    const all: Array<[string, number, KeyDef]> = [
+      ...LAYOUT.home.map((k, i): [string, number, KeyDef] => ["home", i, k]),
+      ...DRAWER_IDS.flatMap((d) => LAYOUT.drawers[d].map((k, i): [string, number, KeyDef] => [d, i, k])),
+    ];
+    const excluded = all.filter(([, , k]) => k.excludeFromAnimation).map(([p, i, k]) => [p, i, k.label]);
+    expect(excluded).toEqual([["home", 4, "Sessions"], ["home", 14, "Stop"]]);
+  });
+
+  it("uses availableFrom 2 for Sessions, Stats and Kiro CLI content, and 1 for the rest of Phase 1", () => {
+    const phase2 = (page: Page) => page.filter((k) => k.availableFrom === 2).map((k) => k.label);
+    expect(phase2(LAYOUT.home)).toEqual(["Sessions", "Stats", "Kiro CLI"]);
+    expect(phase2(LAYOUT.drawers.sessions)).toEqual(["New Session", "Previous Tab", "Next Tab", "Close Session", "Find in Chat"]);
+    expect(phase2(LAYOUT.drawers.stats)).toHaveLength(4);
+    expect(phase2(LAYOUT.drawers["kiro-cli"])).toEqual(["Kiro CLI"]);
+    for (const d of ["snippets", "ops", "rec", "git", "specs"] as const) expect(phase2(LAYOUT.drawers[d])).toEqual([]);
+  });
+});
+
+describe("art versus placeholders match R3 (R3.7)", () => {
+  const pages: Array<[string, Page]> = [["home", LAYOUT.home], ...DRAWER_IDS.map((d): [string, Page] => [d, LAYOUT.drawers[d]])];
+  const named = (pick: (k: KeyDef) => boolean) =>
+    pages.flatMap(([p, page]) => page.filter(pick).map((k) => `${p}:${k.label}`));
+
+  it("keys with art", () => {
+    const withArt = pages.flatMap(([p, page]) => page.filter((k) => k.art !== undefined).map((k) => `${p}:${k.label}=${k.art}`));
+    const backs = DRAWER_IDS.map((d) => `${d}:Back=back`);
+    const rest = [
+      "home:Screenshot=screenshot", "home:Struct=struct", "home:Go!=go", "home:Ask Kiro=ask_kiro", "home:Term to Chat=term_to_chat", "home:Stop=stop",
+      "snippets:Be Honest=be_honest", "snippets:Don't Code Yet=dont_code_yet", "snippets:Show Options=show_options",
+      "snippets:Explain Why=explain_why", "snippets:Keep Short=keep_short", "snippets:No Tests=no_tests",
+      "ops:Criticize=criticize", "ops:Refactor=refactor", "ops:Write Tests=write_tests", "ops:Explain=explain", "ops:Fix Bug=fix_bug",
+      "ops:Optimize=optimize", "ops:Review=review", "ops:Document=document", "ops:Simplify=simplify",
+      "rec:Screen Rec=screen_rec", "rec:Phone Rec=phone_rec",
+      "git:Commit=commit",
+      "specs:Start Spec=start_spec", "specs:Understand Workspace=understand",
+      "sessions:New Session=new_session",
+    ];
+    expect([...withArt].sort()).toEqual([...backs, ...rest].sort());
+  });
+
+  it("keys that need a generated placeholder (not empty, not stat)", () => {
+    const placeholders = named((k) => k.art === undefined && k.kind !== "stat" && (k.kind !== "empty" || k.label !== ""));
+    expect([...placeholders].sort()).toEqual(
+      [
+        "home:Voice", "home:Snippets", "home:Kiro Ops", "home:Sessions", "home:Git", "home:Specs", "home:Stats", "home:Rec", "home:Kiro CLI",
+        "git:Review Changes", "git:PR Description", "git:Resolve Conflicts",
+        "specs:Next Task", "specs:Update Spec",
+        "sessions:Previous Tab", "sessions:Next Tab", "sessions:Close Session", "sessions:Find in Chat",
+        "kiro-cli:Kiro CLI",
+      ].sort(),
+    );
+  });
+
+  it("display keys are stat keys without art", () => {
+    const stats = LAYOUT.drawers.stats.filter((k) => k.kind === "stat");
+    expect(stats.map((k) => k.label)).toEqual(["Context %", "Media count", "Credits this session", "Model"]);
+    expect(stats.every((k) => k.art === undefined)).toBe(true);
+  });
+});

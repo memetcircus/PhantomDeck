@@ -1,0 +1,93 @@
+import { action, back, empty, opener, stat } from "./types";
+import type { DrawerId, KeyDef, Layout, Page } from "./types";
+
+/**
+ * The single declaration of every page and key (R1). Reads like the tables in
+ * requirements.md: home is three rows of five, a drawer is BACK at index 0
+ * followed by its keys, and every unused slot is an explicit `empty` key.
+ */
+
+/** Fill a drawer: BACK at index 0, the given keys from index 1, empties for the rest. */
+function drawer(id: DrawerId, keys: readonly KeyDef[]): Page {
+  const page: KeyDef[] = [back(id), ...keys];
+  while (page.length < 15) page.push(empty(`${id}.empty-${page.length}`));
+  return page;
+}
+
+const PHASE_2 = { phase: 2 } as const;
+
+export const LAYOUT: Layout = {
+  home: [
+    // Row 0
+    action("home.screenshot", "Screenshot", "screenshot", { art: "screenshot" }),
+    action("home.voice", "Voice", "voice"),
+    opener("home.snippets", "Snippets", "snippets"),
+    opener("home.ops", "Kiro Ops", "ops"),
+    opener("home.sessions", "Sessions", "sessions", { phase: 2, excludeFromAnimation: true }),
+    // Row 1
+    action("home.struct", "Struct", "struct", { art: "struct" }),
+    opener("home.git", "Git", "git"),
+    opener("home.specs", "Specs", "specs"),
+    action("home.go", "Go!", "go", { art: "go" }),
+    action("home.ask-kiro", "Ask Kiro", "ask-kiro", { art: "ask_kiro" }),
+    // Row 2
+    action("home.term-to-chat", "Term to Chat", "term-to-chat", { art: "term_to_chat" }),
+    opener("home.stats", "Stats", "stats", PHASE_2),
+    opener("home.rec", "Rec", "rec"),
+    opener("home.kiro-cli", "Kiro CLI", "kiro-cli", PHASE_2),
+    action("home.stop", "Stop", "stop", { art: "stop", excludeFromAnimation: true }),
+  ],
+  drawers: {
+    snippets: drawer("snippets", [
+      action("snippets.be-honest", "Be Honest", "snippet.be-honest", { art: "be_honest" }),
+      action("snippets.dont-code-yet", "Don't Code Yet", "snippet.dont-code-yet", { art: "dont_code_yet" }),
+      action("snippets.show-options", "Show Options", "snippet.show-options", { art: "show_options" }),
+      action("snippets.explain-why", "Explain Why", "snippet.explain-why", { art: "explain_why" }),
+      action("snippets.keep-short", "Keep Short", "snippet.keep-short", { art: "keep_short" }),
+      action("snippets.no-tests", "No Tests", "snippet.no-tests", { art: "no_tests" }),
+    ]),
+    ops: drawer("ops", [
+      action("ops.criticize", "Criticize", "ops.criticize", { art: "criticize" }),
+      action("ops.refactor", "Refactor", "ops.refactor", { art: "refactor" }),
+      action("ops.write-tests", "Write Tests", "ops.write-tests", { art: "write_tests" }),
+      action("ops.explain", "Explain", "ops.explain", { art: "explain" }),
+      action("ops.fix-bug", "Fix Bug", "ops.fix-bug", { art: "fix_bug" }),
+      action("ops.optimize", "Optimize", "ops.optimize", { art: "optimize" }),
+      action("ops.review", "Review", "ops.review", { art: "review" }),
+      action("ops.document", "Document", "ops.document", { art: "document" }),
+      action("ops.simplify", "Simplify", "ops.simplify", { art: "simplify" }),
+    ]),
+    rec: drawer("rec", [
+      action("rec.screen", "Screen Rec", "rec.screen", { art: "screen_rec" }),
+      action("rec.phone", "Phone Rec", "rec.phone", { art: "phone_rec" }),
+    ]),
+    git: drawer("git", [
+      action("git.commit", "Commit", "git.commit", { art: "commit" }),
+      action("git.review-changes", "Review Changes", "git.review-changes"),
+      action("git.pr-description", "PR Description", "git.pr-description"),
+      action("git.resolve-conflicts", "Resolve Conflicts", "git.resolve-conflicts"),
+    ]),
+    sessions: drawer("sessions", [
+      action("sessions.new", "New Session", "sessions.new", { art: "new_session", ...PHASE_2 }),
+      action("sessions.previous-tab", "Previous Tab", "sessions.previous-tab", PHASE_2),
+      action("sessions.next-tab", "Next Tab", "sessions.next-tab", PHASE_2),
+      action("sessions.close", "Close Session", "sessions.close", PHASE_2),
+      action("sessions.find-in-chat", "Find in Chat", "sessions.find-in-chat", PHASE_2),
+    ]),
+    specs: drawer("specs", [
+      action("specs.start", "Start Spec", "specs.start", { art: "start_spec" }),
+      action("specs.understand-workspace", "Understand Workspace", "specs.understand-workspace", { art: "understand" }),
+      action("specs.next-task", "Next Task", "specs.next-task"),
+      action("specs.update", "Update Spec", "specs.update"),
+    ]),
+    stats: drawer("stats", [
+      stat("stats.context", "Context %", "stats.context", PHASE_2),
+      stat("stats.media", "Media count", "stats.media", PHASE_2),
+      stat("stats.credits", "Credits this session", "stats.credits", PHASE_2),
+      stat("stats.model", "Model", "stats.model", PHASE_2),
+    ]),
+    // Stub for phantomdeck-cli, replaced through DrawerRegistry.contribute (R27).
+    // It has no action id, so it is an `empty` key that carries a label.
+    "kiro-cli": drawer("kiro-cli", [{ ...empty("kiro-cli.stub"), label: "Kiro CLI", availableFrom: 2 }]),
+  },
+};
