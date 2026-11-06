@@ -7,3 +7,5 @@ export { validateLayout, assertValidLayout } from "./layout/validate";
 export { DrawerRegistry, DrawerContributionError } from "./layout/drawer-registry";
 export type { AutoClosePredicate, AutoCloseSnapshot } from "./layout/drawer-registry";
 export type { LayoutProblem, ValidateOptions } from "./layout/validate";
+export { route } from "./router/router";
+export * from "./router/types";
