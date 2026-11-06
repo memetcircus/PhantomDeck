@@ -1,0 +1,1028 @@
+# Design Document
+
+## Overview
+
+This document designs `phantomdeck-core`: the device-agnostic core and the Stream Deck surface for Kiro IDE. It implements the approved `requirements.md` (requirement numbers appear as `R<n>`).
+
+The design keeps what worked in the references (clipboard basket, health parser, per-key sprite tiles, registry of visible keys, overlay drawers, profile auto-switch) and fixes the weak spots the analysis found:
+
+| Weak spot in the references | Design response |
+|---|---|
+| One hand-written singleton class per drawer, `isActive` chains in every action (musedeck) | One data-driven drawer engine. The Router is a pure reducer. Input priority is structural: every press goes through the Router first. |
+| Screen state spread across flags (`active`, `beam running`, `WORKING`) that can disagree; the beam overwrites an opening drawer | One state value. The set of scene-owned positions is derived from it. A scene tick can only touch positions the current view assigns to the scene. |
+| Late `setImage` from the last tick lands after restore; reference restores twice (200 ms) | View epoch checked at the moment a call is issued. No call is issued after a view change. No delayed second restore. |
+| Optimistic `WORKING` on key press, no timeout (kirocan) | Work state comes only from hooks, through a pure `WorkTracker` with an inactivity timeout. |
+| Health cached under one global mtime (kirocan) | Cache keyed by file path, incremental read per file. |
+| Clipboard overwritten without restore; text-only restore | `ClipboardSession` snapshots every pasteboard item and type, restores in `finally`, and is guarded by a mutex. |
+| Cmd+L in flows that are not file-oriented | Cmd+L exists in exactly one place, the Kiro Ops flow. A test fails if another flow uses it. |
+| Shell strings with interpolated text, fixed `/tmp` names | `execFile` with argument arrays, static JXA script files that read `argv`, private `mkdtemp` directories. |
+| HTTP on all interfaces, GET changes state, no Origin check | Localhost-only server with Host and Origin checks, POST-only state routes. |
+| Layout implicit in profile, code and per-action classes | One layout module. One generic `SlotAction` on all 15 positions. |
+| Dead handlers, unused `WsServer`, `AVAILABLE_MODELS`, `PageManager` | Not carried over. Nothing is registered unless a requirement uses it. |
+
+### Decisions that need owner approval
+
+These go beyond or sharpen the approved requirements. Everything else follows them directly.
+
+1. **Generic slot action.** All 15 profile positions hold the same action, `SlotAction`. What a key does comes only from the Layout and the Router (R2.5). This makes drift between profile and Layout impossible by construction. The comparison test still runs.
+2. **Screenshot capture.** R19 describes watching the screenshot folder. The cheaper and more robust way is `screencapture -i <private-path>`, which writes only if the user does not cancel, needs no folder watching and no file-name filter, and leaves nothing on the Desktop. The design hides capture behind `ScreenCapturePort`. It implements the approved folder-watch behavior first and lists `screencapture -i` as a spike (Task candidate S3). If the spike works, R19.1 to R19.3 are amended.
+3. **Config file.** One JSON file `~/.config/phantomdeck/config.json` holds ports, thresholds and the Dictation shortcut. The hook installer reads the same file, so ports cannot disagree (R8.7). No Property Inspector in this spec.
+4. **Phone receiver token.** A persistent random token is generated on first use, stored in the config file and used as the upload path, so the iPhone Shortcut URL stays fixed while other LAN devices cannot guess it. This is not in the requirements (Open Question 12). It is cheap, and it does not affect the hook server, which stays token-free.
+5. **Runtime SVG for generated images.** Placeholders and Stats gauges are SVG strings produced at runtime by pure functions. The plugin bundle then needs no native image library. `sharp` is a build-time dev dependency only.
+
+### Resolved values (previously deferred)
+
+| Value | Choice | Reason |
+|---|---|---|
+| Work inactivity timeout | 600 s, restarted by `prompt-submit` and by growth of the session's `messages.jsonl` | Kiro turns with long tool runs write nothing for minutes; short timeouts would show idle during work. |
+| Stop suppression window | 5000 ms | Reference value. |
+| Prompt guard timeout | 4000 ms | Hook round trip is expected well below this. Verified in the first spike. |
+| Clipboard restore delay | 250 ms after the Cmd+V keystroke returns | Reference used 200 ms. |
+| Scene frame interval | 150 ms start value | 15 `setImage` calls per tick. Final value comes from the spike measurement (Open Question 5). |
+| Health poll interval | 3000 ms | Reference value. |
+| Hook request body cap | 64 KiB | A hook payload is a small JSON object. |
+| Node.js | 24 (manifest `Nodejs.Version`) | The reference manifest uses 24, and the installed Node is v24.14.0. |
+| Stream Deck SDK | `@elgato/streamdeck` `^2.1.2` | Matches `tech.md` and the reference. `npm view` shows 3.0.4 exists. Staying on 2.x until a spike shows a reason to move. |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Kiro["Kiro IDE (macOS)"]
+    H1["hook: prompt submit"]
+    H2["hook: agent stop"]
+    SF["~/.kiro/sessions/*/sess_*/messages.jsonl, session.json"]
+    CHAT["Chat input"]
+  end
+
+  subgraph Core["packages/core (no Stream Deck imports)"]
+    HS["HookServer 127.0.0.1"]
+    WT["WorkTracker (pure)"]
+    HR["HealthReader + mood()"]
+    RT["Router (pure reducer)"]
+    LY["Layout (data)"]
+    VW["resolveView (pure)"]
+    SC["SceneLibrary + SceneScheduler"]
+    AR["ActionRunner + PromptGuard"]
+    FL["Flows: catalogue, basket, struct, screenshot, rec, phone, voice, stop"]
+    AP["AutomationPort (interface)"]
+    RX["PhoneReceiver (LAN)"]
+  end
+
+  subgraph Plugin["packages/streamdeck-plugin"]
+    SA["SlotAction x15"]
+    ST["DeckStore (dispatch + effects)"]
+    RN["Renderer + DeckPort"]
+    PM["ProfileManager"]
+    MA["MacAutomation (osascript, pbcopy, sips, ffmpeg)"]
+  end
+
+  subgraph Build["build scripts"]
+    BA["build-assets (sharp)"]
+    GP["generate-profile + check-layout"]
+    IH["install-hooks"]
+  end
+
+  H1 -- "curl POST stdin JSON" --> HS
+  H2 -- "curl POST" --> HS
+  HS --> WT
+  WT -- "workActive, sessionId" --> ST
+  SF --> HR
+  WT -- "session id" --> HR
+  HR -- "mood, stats" --> ST
+  SA -- "keyDown, willAppear, willDisappear" --> ST
+  ST --> RT
+  RT --> VW
+  LY --> RT
+  LY --> VW
+  VW --> RN
+  SC --> RN
+  RT -- "RunAction effect" --> AR
+  AR --> FL
+  FL --> AP
+  MA -. "implements" .-> AP
+  MA --> CHAT
+  RX --> FL
+  BA --> SC
+  LY --> GP
+  GP --> Plugin
+  IH --> H1
+  PM -- "switch profile on Kiro launch" --> SA
+```
+
+Dependency rule: `packages/core` never imports `@elgato/streamdeck`. The plugin imports core and supplies the platform pieces (`DeckPort`, `MacAutomation`, logger). Core code is testable in plain Node with injected clocks, ports and fakes.
+
+### Runtime flow in one paragraph
+
+A hook posts to the Hook Server. The `WorkTracker` turns hook events and clock ticks into `workActive`. The `DeckStore` feeds `WORK_START` or `WORK_END` to the Router. Key presses reach the store from `SlotAction`, go to the Router, and the Router returns the next state plus at most one effect. The Renderer asks `resolveView(state)` what every position shows and draws it. If any position is assigned to the scene, the `SceneScheduler` runs, otherwise it is stopped.
+
+## Components and Interfaces
+
+The interfaces are defined in the sections named below. All live in `packages/core` unless marked plugin.
+
+| Component | Interface | Defined in |
+|---|---|---|
+| Layout and validator | `Layout`, `KeyDef`, `validateLayout` | Layout as data |
+| Router | `route(state, event, layout, phase) -> [state, effect]`, `resolveView` | Navigation Router |
+| WorkTracker | `WorkEvent -> WorkState`, `workActive` | State flow |
+| HealthReader, mood | `parseChunk`, incremental reader, `mood(ctx, media)` | State flow |
+| HookServer | routes, request pipeline | Hook server |
+| SceneLibrary, SceneScheduler | `tile`, `frameCount`, tick rules | Scene library and scheduler |
+| DeckPort (plugin implements) | `setImage`, `setTitle`, `showOk`, `showAlert` | Scene library and scheduler |
+| AutomationPort (plugin implements) | keystrokes, pasteboard, capture, temp dirs | Flows and the Automation Layer |
+| ClipboardSession, Basket | `withClipboard`, `decide` | Flows and the Automation Layer |
+| ActionRunner, PromptGuard, StopHandlers | `run(action) -> FlowResult` | State flow, Flows, Error Handling |
+| DrawerRegistry | `contribute`, `setAutoClose` | Navigation Router |
+| SlotAction, DeckStore, ProfileManager (plugin) | key events to `DeckStore` | Plugin surface |
+
+## Data Models
+
+| Model | Shape | Where it lives |
+|---|---|---|
+| `Layout`, `KeyDef`, `Pos` | see Layout as data | `layout/types.ts` |
+| `RouterState` | `{ mode: 'idle' \| 'working'; drawer: DrawerId \| null }` | `router/types.ts` |
+| `WorkState` | `{ sessions: Map<id, {deadline}>; suppressUntil; lastSubmitted }` | `work/work-tracker.ts` |
+| Health cache entry | per absolute path: `{ mtimeMs, size, offset, remainder, usage, media, credits }` | `health/reader.ts` |
+| `scenes.json` | `{ normal: 6, worried: 5, onfire: 6 }` (written by the build) | `imgs/generated/scenes/` |
+| Config file | see below | `~/.config/phantomdeck/config.json` |
+
+Config file (every field optional; defaults in `config/defaults.ts`; invalid fields fall back to defaults with a log line):
+
+```json
+{
+  "httpPort": 9958,
+  "wsPort": 9957,
+  "receiverPort": 9959,
+  "receiverToken": "<generated on first Phone Rec>",
+  "dictationShortcut": "ctrl+opt+d",
+  "chatFocus": "assumeFocused",
+  "sceneFrameIntervalMs": 150,
+  "workTimeoutMs": 600000,
+  "thresholds": { "ctxWorried": 60, "ctxOnfire": 75, "mediaWorried": 50, "mediaOnfire": 70 }
+}
+```
+
+`wsPort` is reserved and unused in this spec (Open Question 11). `dictationShortcut` has no default in the file; an absent value means the Voice key shows the setup notification (R23.2). The example value above is illustrative.
+
+## Package structure
+
+```
+PhantomDeck/
+  package.json                      npm workspaces, scripts
+  packages/
+    core/
+      src/
+        layout/       deck-layout.ts  types.ts  validate.ts  drawers-registry.ts
+        router/       router.ts  view.ts  types.ts
+        work/         work-tracker.ts  session-id.ts
+        health/       parser.ts  reader.ts  locator.ts  mood.ts
+        hooks/        server.ts  routes.ts  guards.ts
+        scene/        scene.ts  library.ts  scheduler.ts
+        images/       placeholder.ts  gauge.ts  text-wrap.ts
+        catalogue/    prompts.ts  snippets.ts  shortcuts.ts
+        automation/   port.ts  shortcut.ts  clipboard-session.ts  temp-dir.ts
+        flows/        send-prompt.ts  paste-snippet.ts  basket.ts  struct.ts
+                      screenshot.ts  screen-rec.ts  phone-rec.ts  voice.ts  stop.ts
+        receiver/     phone-receiver.ts
+        config/       config.ts  defaults.ts
+        store.ts      DeckStore: wires tracker, router, effects
+        index.ts
+      test/           *.test.ts  (vitest + fast-check)
+    streamdeck-plugin/
+      com.phantomdeck.deck.sdPlugin/
+        manifest.json
+        imgs/generated/   keys/*.png  scenes/<mood>/frame-FF-tile-TT.png  (not committed)
+        scripts/jxa/      pasteboard-snapshot.js  pasteboard-restore.js  paste-file.js
+                          keystroke.js  frontmost.js  notify.js
+      src/
+        plugin.ts  slot-action.ts  deck-port.ts  renderer.ts  key-registry.ts
+        profile-manager.ts  mac-automation.ts  logger.ts
+      scripts/
+        build-assets.ts  generate-profile.ts  check-layout.ts  install-hooks.ts
+      rollup.config.mjs
+  assets/               originals, never edited
+  .kiro/hooks/          phantomdeck-hooks.json  (hook definitions, evidence + install source)
+  docs/                 kiro-shortcut-verification.md (created by the Phase 2 tasks)
+```
+
+Names: the plugin UUID is `com.phantomdeck.deck` and the single action UUID is `com.phantomdeck.deck.slot`. These are new identifiers (the references use their own author namespace). The namespace is a naming decision, not a technical one.
+
+## Layout as data (R1, R2, R3)
+
+### Types
+
+```ts
+// packages/core/src/layout/types.ts
+export type Row = 0 | 1 | 2;
+export type Col = 0 | 1 | 2 | 3 | 4;
+export type Pos = { row: Row; col: Col };
+export const posIndex = (p: Pos) => p.row * 5 + p.col;          // tile index
+
+export type DrawerId = 'snippets' | 'ops' | 'rec' | 'git' | 'sessions'
+                     | 'specs' | 'stats' | 'kiro-cli';
+
+export type KeyKind = 'action' | 'opener' | 'back' | 'stat' | 'empty';
+
+export interface KeyDef {
+  id: string;                    // unique, e.g. 'home.screenshot', 'ops.criticize'
+  label: string;                 // up to two lines on the placeholder
+  kind: KeyKind;
+  art?: string;                  // file name in assets/icons without extension
+  action?: ActionId;             // kind 'action' or 'stat'
+  opens?: DrawerId;              // kind 'opener'
+  excludeFromAnimation?: boolean;
+  availableFrom: 1 | 2;          // phase number
+}
+
+export type Page = readonly KeyDef[];   // always length 15, index = posIndex
+export interface Layout {
+  home: Page;
+  drawers: Record<DrawerId, Page>;
+}
+```
+
+`ActionId` is a closed string union (`'screenshot' | 'voice' | 'struct' | 'go' | 'ask-kiro' | 'term-to-chat' | 'stop' | 'snippet.be-honest' | 'ops.criticize' | ...`). The catalogue maps an `ActionId` to its flow. A key whose `action` has no flow fails the layout validation, so no dead handler can exist (R32).
+
+### Declaration
+
+The layout is written as 15-entry arrays built with small helpers so that the file reads like the tables in R1:
+
+```ts
+const E = empty();                                         // plain dark tile
+const back = key({ id: 'back', label: 'Back', kind: 'back', art: 'back', availableFrom: 1 });
+
+export const LAYOUT = {
+  home: [
+    action('home.screenshot', 'Screenshot', 'screenshot', { art: 'screenshot' }),
+    action('home.voice', 'Voice', 'voice'),
+    opener('home.snippets', 'Snippets', 'snippets'),
+    opener('home.ops', 'Kiro Ops', 'ops'),
+    opener('home.sessions', 'Sessions', 'sessions', { phase: 2, excludeFromAnimation: true }),
+    // row 1 ... row 2 as in R1; Stop: action('home.stop','Stop','stop',{art:'stop', excludeFromAnimation:true})
+  ],
+  drawers: { snippets: [back, ...], ops: [...], /* ... */ },
+} as const satisfies Layout;
+```
+
+`excludeFromAnimation` is set on exactly the Sessions and Stop keys (R1.6).
+
+### Validation (R1.7)
+
+`validateLayout(layout, { iconsDir })` is a pure function plus one file-existence check. It returns a list of problems; the build script, the vitest suite and the plugin start-up all call it, and any problem aborts. It checks: 15 entries per page; unique ids; `back` at index 0 of every drawer and nowhere else; `opens` points to a known drawer; `art` file exists; every `action` has a flow in the catalogue; exactly two `excludeFromAnimation` keys; no `availableFrom` other than 1 or 2.
+
+### Availability
+
+`config.shippedPhase` (a constant in `defaults.ts`, changed by the release that ships Phase 2) defines `isAvailable(key) = key.availableFrom <= shippedPhase`. An unavailable key renders as a dark tile with its label and ignores presses (R3.6). Phase 2 raises the constant. No layout edit is needed.
+
+### Keeping the profile in sync (R2)
+
+With the generic slot action the profile carries no per-position information, so only the position count and device type can drift. The mechanism has three layers:
+
+1. `generate-profile.ts` writes the profile description from the Layout: one `com.phantomdeck.deck.slot` action at each of the 15 positions, profile name `PhantomDeck`, DeviceType 0. It also writes the matching `Profiles` entry of `manifest.json`.
+2. `check-layout.ts` runs `validateLayout` and then reads the **generated profile file back** and compares it with the Layout: position count, action UUID at every position, device type, profile name. It fails on any difference.
+3. The vitest suite calls the same comparison (R2.2), and `npm test` runs it, so a hand edit to the profile or a Layout change that is not regenerated (R2.4) breaks the build.
+
+**Risk and fallback (Open Question 6).** The `.streamDeckProfile` file format is not documented in the references I read. The first task is a spike: export a 15-slot profile from the Stream Deck app, inspect it, and decide between generating it and committing it. If it cannot be generated, the exported profile is committed and layer 2 and 3 still guard it (R2.3).
+
+## Navigation Router (R4, R5)
+
+### State
+
+The state is two independent fields. This choice makes the parent of a drawer implicit, so depth is at most one by construction (R5.2, R5.11).
+
+```ts
+type Mode = 'idle' | 'working';
+interface RouterState {
+  mode: Mode;
+  drawer: DrawerId | null;     // null = home page (idle) or working screen (working)
+}
+```
+
+| `mode` | `drawer` | Screen |
+|---|---|---|
+| idle | null | home |
+| idle | d | drawer(d), parent home |
+| working | null | working screen |
+| working | `sessions` | Sessions drawer, parent working |
+
+In `working`, only a drawer whose opener is a Live key may be open. With the shipped Layout that is `sessions` only. The reducer enforces it by looking the opener up in the Layout, not by hard-coding the id.
+
+### Events and effects
+
+```ts
+type RouterEvent =
+  | { type: 'PRESS'; pos: Pos }
+  | { type: 'WORK_START' }
+  | { type: 'WORK_END' }
+  | { type: 'KEYS_LOST' }                    // a key of the open drawer disappeared (R4.6)
+  | { type: 'AUTO_CLOSE'; drawer: DrawerId };// auto-close condition fired (R4.9)
+
+type Effect = { type: 'RUN'; action: ActionId } | null;
+
+function route(s: RouterState, e: RouterEvent, layout: Layout, phase: number): [RouterState, Effect];
+```
+
+`route` has no I/O and no clock.
+
+### Transition rules
+
+```mermaid
+stateDiagram-v2
+  [*] --> Home
+  Home --> Drawer: PRESS opener (available)
+  Drawer --> Home: PRESS BACK (0,0)
+  Drawer --> Home: KEYS_LOST or AUTO_CLOSE(d)
+  Home --> Working: WORK_START
+  Drawer --> Working: WORK_START
+  Working --> SessionsDrawer: PRESS live opener (Phase 2)
+  SessionsDrawer --> Working: PRESS BACK
+  SessionsDrawer --> Working: KEYS_LOST or AUTO_CLOSE
+  Working --> Home: WORK_END
+  SessionsDrawer --> Home: WORK_END
+  Working --> Working: PRESS Stop (effect RUN stop)
+  Drawer --> Drawer: PRESS leaf action (effect RUN)
+  Home --> Home: PRESS action key (effect RUN)
+
+  state Drawer {
+    [*] --> open
+  }
+```
+
+Precise rules, in order of evaluation:
+
+1. `WORK_START`: `{mode: 'working', drawer: null}` if `mode` was `idle`. If `mode` is already `working`, the state does not change (so a second hook cannot close the Sessions drawer).
+2. `WORK_END`: `{mode: 'idle', drawer: null}` from any state (R5.6).
+3. `KEYS_LOST`: `drawer = null`, `mode` unchanged.
+4. `AUTO_CLOSE(d)`: if `drawer == d` then `drawer = null`, else no change.
+5. `PRESS pos`, with `key` = the key at `pos` on the current page (home or the open drawer):
+   - `key` is unavailable or `empty`: no change, no effect.
+   - Drawer open and `key.kind == 'back'`: `drawer = null`.
+   - `mode == 'working'` and no drawer: the press is accepted only if `key.excludeFromAnimation`. Otherwise no change, no effect (R5.7). An accepted opener opens its drawer. An accepted action returns `RUN`.
+   - `mode == 'idle'` and no drawer, `key.kind == 'opener'`: open the drawer.
+   - `key.kind == 'action'`: return `RUN key.action`, state unchanged. The drawer stays open (R5.10). The Stop action and prompt actions change state only through later hook events.
+   - `key.kind == 'stat'`: `RUN key.action` (refresh).
+
+Because `PRESS` is the only path from hardware to behavior, and the open drawer defines which page a press belongs to, drawer input priority (R4.4) holds without any per-action check.
+
+### The view: what each position shows
+
+`resolveView(state, layout, phase)` is pure and returns a 15-entry array:
+
+```ts
+type Cell = { kind: 'key'; key: KeyDef; page: 'home' | DrawerId }
+          | { kind: 'scene' };
+```
+
+- Drawer open: every cell is `{kind:'key'}` from that drawer. No scene cell exists, so the scene cannot overwrite a drawer (fixes the beam race, R4.3).
+- Working, no drawer: a cell is `{kind:'key'}` (home key) if the key is `excludeFromAnimation` **and** available, otherwise `{kind:'scene'}`. In Phase 1 the Sessions position is unavailable, so it shows a scene tile (R9.3).
+- Idle, no drawer: all cells are home keys.
+
+The scene is "running" exactly when the view contains at least one `scene` cell. The Renderer starts or stops the scheduler from that fact; no component sets a "running" flag by hand.
+
+### Extension points for `phantomdeck-cli` (R4.9, R4.10, R27)
+
+- `DrawerRegistry.contribute(id, page)` replaces the page of a drawer at start-up. It runs the same validator (BACK at index 0, 15 entries, unique ids). The `kiro-cli` stub page is the default.
+- `DrawerRegistry.setAutoClose(id, predicate)` registers a predicate over a small snapshot. After every state change the store evaluates the predicates for the open drawer and dispatches `AUTO_CLOSE`. The core registers none.
+- Contributions happen before the first `DeckStore` event, so the Router always sees a validated, immutable layout.
+
+## State flow: hook-driven working, idle and health
+
+### Hook events to the work flag
+
+```mermaid
+sequenceDiagram
+  participant K as Kiro hook
+  participant S as HookServer
+  participant T as WorkTracker
+  participant D as DeckStore
+  participant R as Router
+  participant V as Renderer
+  participant H as HealthReader
+
+  K->>S: POST /v1/hook/prompt-submit (stdin JSON)
+  S->>S: Host, Origin, method, size, JSON, session id checks
+  S->>T: SUBMIT(sessionId, now)
+  T-->>D: workActive = true, healthSession = sessionId
+  D->>R: WORK_START
+  R-->>D: {working, null}
+  D->>V: render(resolveView)
+  D->>H: readNow(sessionId)
+  H-->>D: health, mood
+  V->>V: scene starts (mood normal until the read returns)
+  K->>S: POST /v1/hook/agent-stop
+  S->>T: STOP(sessionId)
+  T-->>D: workActive = false
+  D->>R: WORK_END
+  R-->>D: {idle, null}
+  D->>V: render(home), scene stops, keys restored
+```
+
+### WorkTracker (R7, R10)
+
+A pure state holder with an injected `now`.
+
+```ts
+interface WorkState {
+  sessions: Map<SessionId, { deadline: number }>;
+  suppressUntil: number;          // Stop suppression window
+  lastSubmitted: SessionId | null;
+}
+type WorkEvent =
+  | { type: 'SUBMIT'; id: SessionId; now: number }
+  | { type: 'STOP_HOOK'; id: SessionId; now: number }
+  | { type: 'STOP_KEY'; now: number }
+  | { type: 'ACTIVITY'; id: SessionId; now: number }   // messages.jsonl grew
+  | { type: 'TICK'; now: number };                     // expiry sweep, every 5 s
+```
+
+Rules:
+
+- `SUBMIT`: if `now < suppressUntil`, ignore. Otherwise set `deadline = now + inactivityTimeout` and `lastSubmitted = id`.
+- `STOP_HOOK(id)`: delete `id`. An unknown id is a no-op (R7.6).
+- `STOP_KEY`: clear all sessions, `suppressUntil = now + 5000` (R7.5).
+- `ACTIVITY(id)`: if `id` is working, refresh its deadline.
+- `TICK`: delete sessions with `deadline <= now` (R7.4, R10.6).
+- `workActive = sessions.size > 0`. `healthSession` = `lastSubmitted` if still present, else the most recently refreshed remaining session (R10.4).
+
+`DeckStore` compares `workActive` before and after each event and emits `WORK_START` or `WORK_END` only on a change. Duplicate hook deliveries (workspace copy plus global copy, R8.9) therefore only refresh a deadline.
+
+**Missing session id.** If a hook format carries no stdin (Open Question 3), the server records the session as `'unknown'`. One anonymous session is tracked and health falls back to the newest `sess_*` file (R11.5).
+
+### PromptGuard (R7.7, R7.8)
+
+Owned by the `ActionRunner`, not by the Router. Flows that send a prompt are tagged `submitsPrompt`. After such a flow finishes sending, the guard arms for 4000 ms. While armed, other `submitsPrompt` flows are dropped silently. A `SUBMIT` event disarms it. If the 4000 ms pass without `SUBMIT`, it disarms and logs one warning that the hooks may not be installed. The guard changes no screen state, so there is no optimistic working.
+
+### Health, mood and Stats (R11, R12, R26)
+
+```mermaid
+flowchart TD
+  A[sessionId from WorkTracker] --> B[Locator: find sess dir]
+  B --> C{file known?}
+  C -- no --> U[health unknown -> normal]
+  C -- yes --> D[stat: mtime, size]
+  D --> E{changed since cache for this path?}
+  E -- no --> F[cached health]
+  E -- yes --> G[read from saved offset to end]
+  G --> H[split lines, keep partial remainder]
+  H --> I[update usage and media in cache entry]
+  I --> J[ACTIVITY event to WorkTracker]
+  F --> M[mood from usage and media]
+  I --> M
+  M --> N[DeckStore: scene mood]
+```
+
+- **Locator.** The hook's session id is validated by `session-id.ts` (`/^[A-Za-z0-9_-]{1,128}$/`, so no `/`, `.` or `..`). The locator reads `~/.kiro/sessions`, and for each workspace directory checks `<ws>/<id>/messages.jsonl` and `<ws>/sess_<id>/messages.jsonl`. It does not compute the workspace hash. Found paths are cached per session id. A miss is retried on the next poll at most every 3 s. Whether the hook id already contains the `sess_` prefix is verified in the first spike; the two candidates cover both.
+- **Fallback.** With no session id, the locator scans `sess_*` directories and takes the newest `messages.jsonl` by mtime. With an id that is not found, health is unknown and the mood is `normal`. The reference fell back to the newest file even when an id was given, which could show another session's health.
+- **Parser** (`parser.ts`) is a pure function over a chunk of text: it returns the last `contextUsage` percentage seen and the number of `user` images in the chunk, and ignores blank or malformed lines. The reader adds chunk results.
+- **Incremental reader** (`reader.ts`) keeps, per absolute file path, `{mtimeMs, size, offset, remainder, usage, media}`. On a poll it stats the file. If `size < offset` the file was truncated, so it resets the entry and re-parses. Otherwise it reads only the bytes from `offset`, prepends `remainder`, parses complete lines, and keeps the last partial line in `remainder`. This bounds the work for large files (R11.6) and keeps each session's values separate (R11.4).
+- **Polling.** While `workActive`, the reader polls `healthSession` every 3000 ms and reads once on `WORK_START`. While the Stats drawer is open, it polls its session too (R26.6). It never polls otherwise.
+- **Mood** (`mood.ts`):
+
+```ts
+const sev = (v: number, worried: number, onfire: number): 0 | 1 | 2 =>
+  v >= onfire ? 2 : v >= worried ? 1 : 0;
+export const mood = (ctx: number, media: number, t = THRESHOLDS): Mood =>
+  (['normal', 'worried', 'onfire'] as const)[
+    Math.max(sev(ctx, t.ctxWorried, t.ctxOnfire), sev(media, t.mediaWorried, t.mediaOnfire))];
+// THRESHOLDS = { ctxWorried: 60, ctxOnfire: 75, mediaWorried: 50, mediaOnfire: 70 }
+```
+
+The reference called the top level `critical`. Here it is `onfire`.
+
+- **Stats session** (R26.9): the `healthSession` if one exists, else the last session that sent a hook event, else the newest by mtime. Credits sum `usage_summary` records (`payload.promptTurnSummaries[].usage`) with the same incremental reader, extended by one accumulator. Model reads `modelId` from the session's `session.json` once per poll when its mtime changes. Unknown values draw `--`.
+
+## Hook server (R6, R8)
+
+### Binding and routes
+
+```ts
+const server = http.createServer(handler);
+server.listen(config.httpPort, '127.0.0.1');     // host is always explicit
+```
+
+| Method and path | Effect | Body |
+|---|---|---|
+| `POST /v1/hook/prompt-submit` | `SUBMIT` | hook JSON from stdin, may be empty |
+| `POST /v1/hook/agent-stop` | `STOP_HOOK` | hook JSON from stdin, may be empty |
+| `GET /v1/health` | none | answer: `{"status":"ok"}` only |
+
+### Request pipeline
+
+Each check runs in order and ends the request on failure. No check depends on a later one.
+
+1. `Host` header must equal `127.0.0.1:<port>` or `localhost:<port>`, else 403 (rebinding, R6.6).
+2. If the request has an `Origin` header, 403 (R6.5). This applies to every route and every method.
+3. Unknown path: 404.
+4. Method check: a state route with any method but POST gets 405 with `Allow: POST` (R6.3). GET on a state route can never reach the handler (R6.4).
+5. Read the body with a 64 KiB cap, counting bytes while streaming. Over the cap: 413 and the socket is destroyed.
+6. Parse JSON if the body is non-empty. Parse error: 400. Empty body is allowed.
+7. Extract `session_id`. If present and it fails the pattern: 400 (R6.9). If absent: `'unknown'`.
+8. Call the tracker. Answer 204 with no body.
+
+Handler exceptions are caught at the top, logged at warn level without the body, and answered with 500. Port in use (`EADDRINUSE`): `listen` error is logged once, the server stays unstarted, and the rest of the plugin runs (R6.11).
+
+Nothing logs a request body. The session id is logged at debug only (R29.6).
+
+### Hook definition and install (R8)
+
+`.kiro/hooks/phantomdeck-hooks.json` is shipped in the global v1 format observed in `~/.kiro/hooks/mxkiro-bridge.json`, with two hooks:
+
+```json
+{
+  "version": "v1",
+  "hooks": [
+    { "name": "phantomdeck-working", "trigger": "UserPromptSubmit",
+      "action": { "type": "command",
+        "command": "curl -s -m 2 -X POST --data-binary @- http://127.0.0.1:__PORT__/v1/hook/prompt-submit >/dev/null 2>&1; exit 0" },
+      "timeout": 5, "enabled": true },
+    { "name": "phantomdeck-idle", "trigger": "Stop",
+      "action": { "type": "command",
+        "command": "curl -s -m 2 -X POST --data-binary @- http://127.0.0.1:__PORT__/v1/hook/agent-stop >/dev/null 2>&1; exit 0" },
+      "timeout": 5, "enabled": true }
+  ]
+}
+```
+
+The hook forwards its raw stdin to the server, which extracts `session_id`. This reads `session_id` from stdin like the existing hook does, without needing Python (R8.5). `curl` sends no `Origin` header. The literal address avoids the `localhost` to `::1` resolution problem (R8.6).
+
+`install-hooks.ts`:
+
+- Reads the port from the config file, replaces `__PORT__`, and writes `~/.kiro/hooks/phantomdeck-hooks.json`.
+- Touches only that file. It lists nothing else in the directory and never opens `mxkiro-bridge.json` (R8.3).
+- Refuses to overwrite a file of that name whose hooks do not all start with `phantomdeck-`.
+- Is idempotent (compares content before writing), supports `--dry-run` and `--uninstall` (R8.4).
+- Prints each action it took.
+
+**Open dependency (Open Question 3).** Whether the IDE reads the v1 JSON from the workspace `.kiro/hooks` and whether a `.kiro.hook` file passes stdin is unverified. Spike S1 tests both formats with a harmless local listener. The result decides whether the repo also ships a `.kiro.hook` pair (R8.8). The server already accepts both (empty body means session `unknown`).
+
+## Scene library and scheduler (R13, R14)
+
+### Scene function
+
+```ts
+export type Mood = 'normal' | 'worried' | 'onfire';
+export interface SceneLibrary {
+  frameCount(m: Mood): number;                       // >= 1, read from scenes.json
+  tile(m: Mood, row: Row, col: Col, frame: number): ImageData | undefined;
+}
+export const sceneFrame = (frame: number, n: number) => ((frame % n) + n) % n;
+```
+
+`SceneLibrary` reads `imgs/generated/scenes/scenes.json` (written by the build: `{ normal: 6, worried: 5, onfire: 6 }`) and lazily loads `frame-FF-tile-TT.png` as base64 data URIs into a `Map`. Each file is read once (R14.7). On `WORK_START` it preloads the three moods' tiles in the background so a mood switch finds its tiles in memory. Frame counts come from the build output, never from constants, so any count of at least 1 works.
+
+The scene is the pure composition `tile(mood, row, col, sceneFrame(frame, frameCount(mood)))` (R14.1).
+
+### Scheduler
+
+```ts
+interface SchedulerDeps {
+  clock: { setInterval(fn: () => void, ms: number): Handle; clearInterval(h: Handle): void };
+  library: SceneLibrary;
+  deck: DeckPort;
+  getView(): { epoch: number; sceneCells: Pos[] };   // from the Renderer
+  getMood(): Mood;
+}
+```
+
+- **Start** (view gained scene cells): `frame = 0`, `setInterval(tick, intervalMs)`.
+- **Tick**:
+  1. Read `{epoch, sceneCells}` from the Renderer. Remember `epoch`.
+  2. If a previous tick's writes are still pending, return (skip, no queue, R14.8).
+  3. For each `pos` in `sceneCells` (never a Live key, never off-grid): `img = library.tile(getMood(), pos, frame)`. If `img` is missing, keep the key's current image and log once (R14.6). Else `deck.setImage(pos, img)` after checking `renderer.epoch === epoch` immediately before the call (R14.9).
+  4. `frame += 1`.
+- **Mood change.** The next tick calls `getMood()` and uses the new mood with `frame mod newCount`. No tick clears or blanks a key, so a switch shows a normal tile of the new mood (R14.5). The same `frame` counter continues, which keeps the ghost motion going.
+- **Stop** (view lost its scene cells): `clearInterval`. The Renderer has already incremented `epoch` and drawn the new view, so any tick that is mid-loop fails its epoch check on the next `setImage` and issues nothing more (R14.9).
+
+### Exclusion and restore rules
+
+The scheduler does not know about Sessions or Stop. It receives `sceneCells` from `resolveView`, which excludes Live keys. This puts the exclusion in one place (R9.2, R14.2).
+
+When a view changes, the Renderer applies this algorithm:
+
+1. `epoch += 1`.
+2. For every position, compute the new cell. For `key` cells, call `setImage(pos, imageFor(key))` and `setTitle(pos, '')`. For `scene` cells, do nothing yet; the scheduler draws on its next tick, and the first tick runs immediately after start.
+3. If the new view has scene cells and the scheduler is stopped, start it. If it has none and the scheduler is running, stop it.
+
+Rendering the key cells **after** the epoch bump and before any new scene tick is what removes the race between a drawer opening and a running beam.
+
+**Keys that appear later (R4.7, R14.10).** `SlotAction.onWillAppear` registers the key with the `KeyRegistry` (with its coordinates) and calls `renderer.renderPosition(pos)`, which resolves the cell for the current state: the scene tile of the current frame if the cell is `scene`, the drawer image if a drawer is open, the home image otherwise. A key that appears in the middle of a scene therefore never shows a stale frame, and a frozen frame cannot survive a stop.
+
+**Keys that disappear (R4.6).** `onWillDisappear` removes the key from the registry. If a drawer is open, the store dispatches `KEYS_LOST`. Page switches in the Stream Deck app make all 15 keys disappear and reappear; the drawer closes, the working state is untouched, and on return each key renders its cell for the current state.
+
+### DeckPort
+
+```ts
+interface DeckPort {
+  setImage(pos: Pos, image: string): Promise<void>;   // data URI or SVG string
+  setTitle(pos: Pos, title: string): Promise<void>;
+  showOk(pos: Pos): Promise<void>;
+  showAlert(pos: Pos): Promise<void>;
+  visiblePositions(): Pos[];
+}
+```
+
+The plugin implements it over the `KeyRegistry`. Tests implement it with a recording fake. All calls go through one WebSocket to the Stream Deck app in order, so "no call issued after restore" (checked by epoch) means no late frame lands after the restore. Spike S2 confirms this on hardware while measuring the frame rate; if the app reorders calls, a per-key promise chain is added to `DeckPort` without changing callers.
+
+## Asset build pipeline (R3, R13)
+
+`build-assets.ts` is a Node script using `sharp` (dev dependency). Input: `assets/`. Output: `packages/streamdeck-plugin/com.phantomdeck.deck.sdPlugin/imgs/generated/` (listed in `.gitignore`, not committed). It never opens an `assets/` file for writing.
+
+### Key icons
+
+For each `assets/icons/<name>.png` referenced by the Layout: `resize(144, 144, { kernel: 'lanczos3' })`, write `generated/keys/<name>.png` with fixed PNG settings (compression level, no metadata). Unreferenced files are reported as warnings, so a new icon is not silently unused.
+
+### Scenes
+
+For each mood directory, in file-name order, the script runs the steps in this order (R13.1):
+
+```mermaid
+flowchart LR
+  A[source frames ~1024x573] --> B[1 trim border artifacts]
+  B --> C[2 normalize to 720x432]
+  C --> D[3 correct background drift per scene]
+  D --> E[4 slice 15 tiles 144x144]
+  E --> F[5 write generated/scenes/mood/frame-FF-tile-TT.png]
+  F --> G[scenes.json frame counts + contact sheet preview]
+```
+
+1. **Trim.** For each edge, move inward up to 6 px while the mean luminance of that pixel line is below 24 (of 255), and cut that many pixels. The cap keeps real dark scene content from being eaten. Each frame is trimmed independently because artifact width varies by 1 to 2 px.
+2. **Normalize to 720x432.** The trimmed frames are about 1.78:1 and the deck is 5:3 (1.67:1). Two modes, same output size:
+   - `cover` (default): scale to height 432 and center-crop the width to 720. It loses about 6 % of the width.
+   - `letterbox`: scale to width 720 and add bars filled with the frame's own sampled background color.
+   The mode is a build flag, applied to all scenes (R13.3). The script writes a contact sheet of all 17 frames in both modes so the owner can pick by eye (Open Question 5). The ghost moves left to right, so I expect cropping to clip its entry and exit, but I have not seen all frames.
+3. **Background correction.** For each normalized frame, take the mean RGB of four 24x24 patches at the corners and use the median across the four as that frame's background `B_f`. The scene target is the per-channel median of `B_f` across the scene's frames. Each frame gets a per-channel offset `target - B_f` applied with `sharp.linear(1, offset)`. Using the median of four patches rejects a patch that happens to hold the pumpkin or the ghost. **Tolerance:** after correction, the per-channel difference of `B_f` between any two frames of a scene must be at most 2 of 255. The script re-measures and exits with an error above that (R13.4).
+4. **Slice.** `extract({ left: col*144, top: row*144, width: 144, height: 144 })` for the 15 positions. Tile index is `row*5 + col` (R13.5).
+5. **Write** and record `scenes.json` with each mood's frame count. A mood with zero source frames is a build error (R13.2).
+
+Determinism (R13.6): fixed PNG encoder settings, sorted file order, no timestamps. The test builds twice into temporary folders and compares bytes.
+
+## Placeholder and gauge image generation (R3.3, R26)
+
+Both are pure functions returning an SVG string, so they run in the plugin without a native image library and in tests without Stream Deck.
+
+```ts
+placeholderSvg(label: string): string   // 144x144 dark purple tile, label centered
+emptyTileSvg(): string                  // plain dark tile, no label
+gaugeSvg(title: string, value: string, fraction?: number): string
+```
+
+- **Style.** Dark-purple rounded tile (`#1b1030` to `#2a1650` vertical gradient), a thin neon-violet inner frame, label in bold sans-serif, light lavender fill with a dark outline for contrast. Same language as `halloween-design-language.md`.
+- **Text wrap** (`text-wrap.ts`, pure): split on spaces into at most two lines, choosing the split that minimizes the longer line. If a single word is too long, shrink the font size in steps (28, 24, 20, 17, 14 px) until the estimated width fits 124 px. Width is estimated as `0.58 * fontSize * charCount`. If it still does not fit at 14 px, truncate with an ellipsis. Labels in the Layout are short, so truncation does not occur for them.
+- **Gauge.** Title in small caps at the top, the value large in the middle, and optionally a bottom bar filled to `fraction`. The bar color follows the mood thresholds: lavender below worried, orange at worried, red at onfire. For Context % the fraction is the percentage. Media count uses `count / 100`.
+- **Font risk.** SVG text relies on fonts available to the Stream Deck app. Spike S2 renders each placeholder on hardware. If text renders badly, the fallback is to rasterize the same SVG at build time with `sharp` into `generated/keys/` and load PNGs. The pure wrap function and the call sites do not change.
+
+The renderer's `imageFor(key)` returns the art data URI if `key.art` is set (loaded once and cached), the gauge SVG for `stat` keys, `emptyTileSvg()` for `empty` keys, and `placeholderSvg(label)` otherwise. Unavailable keys use `placeholderSvg(label)` at reduced contrast.
+
+## Flows and the Automation Layer (R15 to R24, R29)
+
+### AutomationPort
+
+```ts
+interface AutomationPort {
+  pressShortcut(s: Shortcut): Promise<void>;
+  activateKiro(): Promise<'ok' | 'not-running'>;
+  isKiroFrontmost(): Promise<boolean>;                // bundle id dev.kiro.desktop
+  pasteboard: {
+    snapshot(): Promise<PasteboardSnapshot>;          // all items, all types
+    restore(s: PasteboardSnapshot): Promise<void>;
+    writeText(text: string): Promise<void>;           // via stdin, never in a script
+    readText(): Promise<string>;
+    writeFileRefs(paths: string[]): Promise<void>;    // NSURL file references
+  };
+  notify(title: string, message: string): Promise<void>;
+  captureRegion(): Promise<string | 'cancelled'>;     // ScreenCapturePort
+  captureFrame(destPath: string): Promise<void>;
+  toJpeg(src: string, dest: string, maxWidth: number, quality: number): Promise<void>;
+  extractFrames(video: string, destDir: string): Promise<string[]>;
+  tempDir(): Promise<TempDir>;                        // mkdtemp, 0700, auto-removal
+  delay(ms: number): Promise<void>;
+}
+```
+
+`MacAutomation` implements it with `execFile` and argument arrays only: `osascript -l JavaScript <script.js> <args...>` where each script is a static file in `scripts/jxa/` that reads `argv`, `pbcopy`/`pbpaste` through stdin and stdout, `sips`, `screencapture` and `ffmpeg`. No user, clipboard or path text is ever placed in a script or a shell string (R16.5, R29.2). `Shortcut` is `{ key: string; modifiers: ('cmd'|'shift'|'opt'|'ctrl')[] }` with named keys (arrows, return) sent by key code and characters sent as `keystroke`. A pure `parseShortcut`/`formatShortcut` pair handles the Dictation shortcut from the config file.
+
+### ClipboardSession (R16)
+
+```ts
+async function withClipboard<T>(ap: AutomationPort, fn: () => Promise<T>): Promise<T> {
+  return mutex.run(async () => {                         // one flow at a time (R16.3)
+    const snap = await ap.pasteboard.snapshot();         // all items and types (R16.1, R16.2)
+    try { return await fn(); }
+    finally { await ap.pasteboard.restore(snap); }       // success, failure, cancel
+  });
+}
+```
+
+If the mutex is held, `withClipboard` rejects at once with `BusyError`, and the `ActionRunner` maps it to `showAlert`. The snapshot reads every pasteboard item and each type's data (base64 over stdout) so images and files survive (R16.2). Spike S4 confirms restore of an image and of a file reference.
+
+### Chat focus (R16.7, R16.8, Open Question 2)
+
+`ChatFocusStrategy` has one implementation for now: `assumeFocused`, which activates Kiro and sends nothing else. A second strategy, `cmdShiftL`, is added only if the manual test (task S5) shows Cmd+Shift+L focuses the chat without attaching the file. The strategy is a config value; flows call `focus.ensure()` and never reference Cmd+L. The `ops` flow is the only code that sends Cmd+L, as an explicit step.
+
+### Flow table
+
+| Flow | Steps | Cmd+L | Clipboard |
+|---|---|---|---|
+| Snippet | activate Kiro, `writeText(' ' + text)`, Cmd+V | no | session |
+| Ops prompt | activate Kiro, Cmd+L, `writeText`, Cmd+V, Return | **yes** | session |
+| Git, Specs, Go! | activate Kiro, `writeText`, Cmd+V, Return | no | session |
+| Ask Kiro | see Basket | no | session |
+| Struct | frontmost check, Cmd+A, Cmd+C, read, build instruction, Cmd+V, Return | no | session |
+| Screenshot | capture, `toJpeg(1920, 80)`, `writeFileRefs`, Cmd+V | no | session |
+| Screen Rec | dialog, N captures, `toJpeg(1280, 70)`, per frame `writeFileRefs` and Cmd+V | no | session |
+| Phone Rec | receive, photo or `extractFrames`, `writeFileRefs`, Cmd+V | no | session |
+| Term to Chat | Cmd+Shift+R | no | none |
+| Voice | send configured shortcut | no | none |
+| Stop | tracker `STOP_KEY` | no | none |
+
+`submitsPrompt` is true for Ops, Git, Specs, Go! and Struct, so the PromptGuard applies to them. A unit test scans the flow modules and fails if `'l'` with `cmd` appears anywhere except the Ops flow (R15.6).
+
+### Basket (R17)
+
+The decision is a pure function, and the I/O shell around it is thin.
+
+```ts
+type Outcome = { kind: 'added'; count: number } | { kind: 'flushed'; count: number }
+             | { kind: 'empty' } | { kind: 'not-foreground' } | { kind: 'busy' }
+             | { kind: 'error'; message: string };
+
+function decide(copied: string, items: readonly string[], kiroFront: boolean):
+  { action: 'add'; item: string } | { action: 'empty' }
+  | { action: 'not-foreground' } | { action: 'flush'; text: string; count: number };
+```
+
+`decide` rules: `copied.trim() !== ''` gives `add` (selection present). Else with no items it gives `empty`. Else with Kiro not frontmost it gives `not-foreground`. Else `flush` with the items joined by a blank line.
+
+The shell (`press()`):
+
+1. If busy, return `busy`. Otherwise set busy.
+2. `withClipboard`: `writeText('')`, `pressShortcut(cmd+c)`, `delay(150)`, `copied = readText()`.
+3. Only compute `kiroFront` when needed (empty selection with items).
+4. Apply `decide`. `add`: push the trimmed text. `flush`: take the snapshot of items, `writeText(text)`, `pressShortcut(cmd+v)`, `delay(250)`. If any step throws, put the items back at the front in their original order and rethrow as `error`.
+5. The clipboard is restored by `withClipboard`'s `finally`, exactly once per press.
+6. Notifications and key feedback follow R17.2 to R17.6 from the outcome.
+
+```mermaid
+stateDiagram-v2
+  [*] --> Ready
+  Ready --> Busy: press
+  Busy --> Ready: added (items + 1)
+  Busy --> Ready: empty / not-foreground (items unchanged)
+  Busy --> Ready: flushed (items = [])
+  Busy --> Ready: error (items restored in order)
+  Busy --> Busy: press (rejected, busy)
+```
+
+Basket text lives in memory only. Logs carry counts and lengths (R17.8); the reference logged a 60-character preview, which is dropped.
+
+### Stop (R24)
+
+`ActionRunner` receives `RUN stop`. If idle: `showAlert` only. If working: `tracker.STOP_KEY`, which releases the deck through `WORK_END`. A `StopHandlers` map has keys `ide` and `cli`. The core registers `ide` (the tracker call above, no keystroke). `phantomdeck-cli` registers `cli`. The core selects the handler by the source of the current work, always `ide` in this spec.
+
+### Phone receiver (R21)
+
+- Binds `0.0.0.0` on `config.receiverPort` (default 9959, to avoid the reference's 9849 which sits next to the MX range) only after Phone Rec is pressed, closes on first valid upload or after 60 s. A second start while listening is ignored.
+- POST only on `/upload/<token>`; anything else is 404. Method other than POST on that path: 405. Content types `multipart/form-data`, `image/*`, `video/*` only, else 415. `busboy` parses multipart with a 50 MB `fileSize` limit; raw bodies are streamed to disk with the same limit.
+- The upload goes into a private temp directory under a generated name, never the client's file name.
+- Video: `extractFrames` runs `ffmpeg -vf fps=1,scale=1280:-2` (plus `transpose=1` for portrait, detected with `ffprobe`), keeps 8 frames spread evenly including the first and last, JPEG quality `-q:v 4`. A missing `ffmpeg` raises a notification that names it.
+- The notification shows host name and LAN addresses (from `os.networkInterfaces()`), IPv4 non-internal only.
+
+### Screen Rec (R20)
+
+The dialog (`osascript` `display dialog` with buttons Cancel, Long, Quick, run through a static script) returns the choice. Quick: 5 frames at 500 ms. Long: 10 frames at 800 ms. Frames are captured first and converted after, as in the reference, so the interval stays accurate. Missing Screen Recording permission shows up as an empty or failed capture; the flow checks that each file exists and is not empty, and raises the permission notification.
+
+## Error Handling
+
+### Classification
+
+```ts
+type FlowResult = { status: 'ok' } | { status: 'alert'; notify?: string } | { status: 'ignored' };
+```
+
+Flows return a `FlowResult` or throw a typed error. `ActionRunner.run()` is the only caller; it catches everything, so no key action can cause an unhandled rejection (R29.7). `SlotAction.onKeyDown` shows `showOk` for `ok` and `showAlert` for `alert`; `ignored` shows nothing.
+
+| Error | Source | Handling |
+|---|---|---|
+| `BusyError` | clipboard mutex, basket busy | `ignored` with `showAlert`; no state change |
+| `KiroNotRunning` | `activateKiro` | notification `Open Kiro first`; no keystroke; `alert` |
+| `NotFrontmost` | Ask Kiro flush, Struct | notification `Switch to Kiro first`; `alert` |
+| `PermissionError` | osascript error codes for Accessibility (`1002`, `-25211`), Automation (`-1743`), empty screen capture | notification naming the permission and the System Settings pane; `alert` |
+| `ToolMissing` | `ffmpeg`, `ffprobe` | notification naming the tool; `alert` |
+| `PasteFailed` | any step after the snapshot | clipboard restored by `finally`; basket items restored; `alert` |
+| `Cancelled` | screenshot Esc, Screen Rec Cancel | `ignored`; nothing left on disk |
+| `HookBadRequest` | hook server | 4xx; no state change; log at warn without body |
+| `PortInUse` | hook or receiver listen | log once; plugin keeps running; receiver key shows `alert` |
+| `HealthReadError` | file removed or unreadable | keep last cached values for that path; log at debug |
+| `SceneTileMissing` | scene library | keep current image; log once per tile |
+| `ProfileSwitchError` | `switchToProfile` | warn and continue (R28.3) |
+| `ConfigInvalid` | config file | log which field; use the default for it; never fail start-up |
+
+A permission error is distinguished from a generic failure by the exit code and stderr text of `osascript`, matched in one function (`classifyOsaError`) with unit tests on recorded sample strings. Unknown failures log the command name and exit code only, never the arguments, because arguments can contain prompt text (R29.6).
+
+### Temporary files
+
+`tempDir()` creates `os.tmpdir()/phantomdeck-<random>` with mode 0700 using `mkdtemp`. Flows own the directory with `try/finally` removal. Screenshots and recorded frames are removed 30 s after the last paste, and a start-up sweep removes `phantomdeck-*` directories older than one hour (R19.6, R20.6, R29.3). The 30 s delay is long enough for Kiro to read the attachment; the reference used 30 s for frames and 5 s for photos.
+
+### Logging
+
+One `Logger` interface passed into core; the plugin supplies `streamDeck.logger`. No `console` override, no files (R29.5). Info level carries event names and counts. Prompt text, clipboard text, file contents and secrets never appear at info. Session ids appear at debug.
+
+## Plugin surface
+
+### SlotAction
+
+One `SingletonAction` registered for `com.phantomdeck.deck.slot`.
+
+```ts
+onWillAppear(ev)    { registry.add(ev.action.id, coords(ev), ev.action); store.keyAppeared(pos); }
+onWillDisappear(ev) { registry.remove(ev.action.id); store.keyLost(pos); }
+onKeyDown(ev)       { return store.press(pos).then(r => feedback(ev.action, r)); }
+```
+
+Coordinates come from `ev.payload.coordinates`; events without coordinates (multi-action) are ignored, as in the reference.
+
+### DeckStore
+
+Owns `RouterState`, `WorkState`, the current mood and the epoch. It is in `packages/core`, so it runs in tests with fakes. Its public methods are `press(pos)`, `hookEvent(e)`, `keyAppeared(pos)`, `keyLost(pos)`, `tick(now)`, and it emits `view` changes to the Renderer. After each state change it evaluates registered auto-close predicates and the work-flag change.
+
+### ProfileManager (R28)
+
+As in the reference: `onApplicationDidLaunch` calls `switchToProfile(device.id, 'PhantomDeck')` for every connected device of type 0. The manifest lists `dev.kiro.desktop` under `ApplicationsToMonitor.mac` and no Windows entry. Errors are logged and ignored.
+
+### Manifest
+
+`SDKVersion 2`, `Nodejs.Version "24"`, OS mac 13 or later only, `CodePath bin/plugin.js`, one action (`slot`, Keypad controller, no title), one profile entry (`PhantomDeck`, DeviceType 0). Generated parts come from `generate-profile.ts`.
+
+## Correctness Properties
+
+Each property is a universal statement checked with fast-check over generated inputs. The IDs refer to the tables in Testing Strategy.
+
+### Property 1: Router safety
+For any event sequence, the Router ends in one valid screen, BACK returns to the parent, work start overrides any drawer, work end lands on home, and only Live keys act while working (RT-1 to RT-10).
+
+**Validates: Requirements 4, 5, 9**
+
+### Property 2: Work state follows hooks
+The deck is working if and only if at least one session has an unexpired deadline; duplicate, repeated and out-of-order hooks never corrupt it (WT-1 to WT-5).
+
+**Validates: Requirements 7, 10**
+
+### Property 3: Basket conservation
+No snippet is lost or duplicated, order is kept, and the user's clipboard is restored exactly once per press (BK-1 to BK-5).
+
+**Validates: Requirements 16, 17**
+
+### Property 4: Scene scheduling
+The frame index wraps for any frame count of at least 1, each animated key gets exactly one tile per tick, excluded keys get none, no image is issued after a stop or into an open drawer, and a mood switch never blanks a key (SC-1 to SC-8).
+
+**Validates: Requirements 4.3, 4.7, 14**
+
+### Property 5: Mood and health
+The mood is monotonic and equals the worse of its two axes; incremental reading equals a full parse; one file's cache never leaks into another's (MD-1, MD-2, HL-1 to HL-4).
+
+**Validates: Requirements 11, 12**
+
+### Property 6: Layout and image invariants
+The real layout is valid, broken layouts are rejected, the profile matches, labels wrap to at most two lines, slicing is lossless and shortcut parsing round-trips (LY-1 to LY-3, TX-1, SL-1, SH-1).
+
+**Validates: Requirements 1, 2, 3, 13, 23**
+
+### Property 7: Hook server isolation
+The server listens on 127.0.0.1 only, non-POST state requests, requests with an Origin header and bad Host headers never change state, and arbitrary bodies never crash it (HS-1 to HS-6).
+
+**Validates: Requirements 6**
+
+## Testing Strategy
+
+### Tooling
+
+vitest `5.1.0` and fast-check `4.10.2` (current `npm view` results), run with `vitest run`, no watch mode. No test sends a keystroke, writes the real pasteboard or opens a real network port outside `127.0.0.1` with port 0. Clocks and timers are injected. `AutomationPort`, `DeckPort`, `SceneLibrary` and the file system (for the health reader) have in-memory fakes in `packages/core/test/fakes/`. Test files match `**/*.test.ts` so the `testing.md` steering file loads when they are edited.
+
+### Properties checked with fast-check
+
+**Router** (`router.test.ts`). Arbitrary: a sequence of 0 to 60 events: `PRESS` at any of the 15 positions, `WORK_START`, `WORK_END`, `KEYS_LOST`, `AUTO_CLOSE(any drawer)`.
+
+| ID | Property |
+|---|---|
+| RT-1 | For any sequence, the state satisfies the invariant: `mode` is valid; `drawer` is null or a known drawer; in `working` the open drawer's opener is a Live key. |
+| RT-2 | From any state with a drawer open, `PRESS (0,0)` sets `drawer` to null and leaves `mode` unchanged (BACK returns to the parent). |
+| RT-3 | `WORK_START` from any state with `mode == idle` yields `{working, null}`: working overrides any open drawer. |
+| RT-4 | In `working` with no drawer, a `PRESS` at a non-Live position leaves the state unchanged and returns no effect. |
+| RT-5 | `WORK_END` from any state yields `{idle, null}`. |
+| RT-6 | Round trip: from home, open any available drawer, `WORK_START`, open Sessions, BACK, `WORK_END` ends in exactly `{idle, null}` and never has a drawer open while `mode` changed without cause (no lost or duplicated state). |
+| RT-7 | `WORK_START` while already `working` does not change the state (the Sessions drawer stays open). |
+| RT-8 | `resolveView`: a cell is `scene` if and only if `mode == working`, no drawer is open, and the key at that position is not an available `excludeFromAnimation` key. A drawer view never has a `scene` cell. |
+| RT-9 | `PRESS` on an `empty` or unavailable key never changes the state and returns no effect. |
+| RT-10 | Determinism: replaying the same sequence gives the same final state (the reducer is pure). |
+
+**Work tracker** (`work-tracker.test.ts`). Arbitrary: events with non-decreasing time.
+
+| ID | Property |
+|---|---|
+| WT-1 | `workActive` equals "at least one session has a deadline in the future". |
+| WT-2 | `STOP_HOOK` for an unknown id changes nothing. Repeating any `SUBMIT` only moves its deadline. |
+| WT-3 | After `STOP_KEY`, a `SUBMIT` within the window is ignored, and one after the window is accepted. |
+| WT-4 | A session with no event for the timeout is removed by `TICK`; `ACTIVITY` or `SUBMIT` moves the deadline later. |
+| WT-5 | With `SUBMIT(A)`, `SUBMIT(B)`, `STOP_HOOK(A)` the deck is still working; after `STOP_HOOK(B)` it is not (R10.3). |
+
+**Basket** (`basket.test.ts`). Model-based: the model is a list plus the clipboard content; commands are `select(text)`, `noSelection`, `kiroFront(bool)`, `failNextPaste`.
+
+| ID | Property |
+|---|---|
+| BK-1 | Conservation: after any sequence, `added == flushed + remaining`; no item is lost or duplicated. |
+| BK-2 | Order: flushed text lists items in the order they were added, and a failed flush leaves them in the original order. |
+| BK-3 | The user's clipboard after every press equals the clipboard before it, whatever the outcome. `restore` is called exactly once per press. |
+| BK-4 | A second press during an in-flight press returns `busy` and changes neither items nor clipboard. |
+| BK-5 | `decide` is total and exclusive: for any input exactly one of the four actions results, and `flush` only when `kiroFront` is true and items exist. |
+
+**Scene scheduler** (`scheduler.test.ts`) with a fake deck that records every `setImage` with the epoch at issue time, a fake library with `n` frames per mood (`n` from 1 to 12), and a manual clock.
+
+| ID | Property |
+|---|---|
+| SC-1 | Wrap: `tile(m, r, c, f) == tile(m, r, c, f + n)` and the index is always in `[0, n)`, for any `n >= 1` and any `f`, including negative values. |
+| SC-2 | Exactly one image per tick for each scene cell and none for Live keys or off-grid positions, for any set of excluded cells. |
+| SC-3 | Restore: after any run of ticks, mood changes and a stop, once the view is re-rendered, every visible key's last image equals its Resting image for the current state. |
+| SC-4 | No image is issued after the stop: every recorded call has an epoch equal to the epoch current at that moment. |
+| SC-5 | Mood switch: across any interleaving of ticks and mood changes, every issued image is a tile of some mood (never blank, empty or a placeholder). |
+| SC-6 | Skip rule: when writes are pending, a tick issues nothing and does not advance the queue. |
+| SC-7 | Drawer open during a scene: after the open, no scene image is issued to any position (the beam race). |
+| SC-8 | Late appearance: a key that appears during or after a scene shows the scene tile (scene running) or the Resting image (scene stopped). |
+
+**Mood and health** (`mood.test.ts`, `health.test.ts`).
+
+| ID | Property |
+|---|---|
+| MD-1 | Monotonic: raising `ctx` or `media` never lowers the mood. |
+| MD-2 | The mood equals the more severe of the two axes, and the boundaries 60, 75, 50 and 70 are exact. |
+| HL-1 | Appending blank, malformed or partial lines to a chunk does not change the parsed result; the last `contextUsage` wins; media is the sum of `images` lengths. |
+| HL-2 | Incremental equals full: for any file content and any split into chunks (including splits inside a line), the incremental reader's result equals the full parse. |
+| HL-3 | Isolation: reading A, then B, then A returns each file's own values (the global-mtime bug), for any number of files and any read order. |
+| HL-4 | `isValidSessionId` accepts only ids that contain no `/`, `\`, `.` sequence or NUL, and never an id that changes the joined path outside the sessions directory. |
+
+**Layout and images** (`layout.test.ts`, `images.test.ts`).
+
+| ID | Property |
+|---|---|
+| LY-1 | The real Layout passes `validateLayout`. |
+| LY-2 | Broken layouts (generated by deleting, duplicating or moving a key, or removing BACK) always fail validation with the offending id. |
+| LY-3 | The generated profile matches the Layout (R2.2). |
+| TX-1 | `wrapLabel(label)` returns at most two lines and an estimated width at or below 124 px for any label of 1 to 24 printable characters. |
+| SL-1 | Slice then stitch equals the original image for random images whose size is a multiple of the tile size. |
+| SH-1 | `parseShortcut(formatShortcut(s)) == s` for any valid shortcut. |
+
+**Hook server** (`hook-server.test.ts`) starts the real server on port 0.
+
+| ID | Property |
+|---|---|
+| HS-1 | `server.address().address == '127.0.0.1'`. |
+| HS-2 | For any method except POST on a state route: 405 and no tracker event. |
+| HS-3 | For any request that carries an `Origin` header (any value, including empty), any route: 403 and no tracker event. |
+| HS-4 | For any `Host` header other than the two allowed values: 403. |
+| HS-5 | For arbitrary byte bodies, up to and above the cap: the response is 2xx or 4xx, never a crash, and a following `GET /v1/health` still answers 200. |
+| HS-6 | A `session_id` that fails the pattern gives 400 and no event. |
+
+### Example-based tests
+
+Layout content (the exact tables of R1), `classifyOsaError` on recorded strings, Cmd+L scan (R15.6), no `console` or `/tmp` use in source, the scenario of R9.9 (Git drawer, Review Changes, `SUBMIT`, only Stop live), hook install dry run on a temporary home, deterministic asset build, mock-based flows for every key including cancellation paths, and the Stop honesty check (no keystroke is sent when Stop is pressed).
+
+### Manual and spike checks (not automatable)
+
+| ID | Check | Feeds |
+|---|---|---|
+| S1 | Which hook formats the IDE reads from `~/.kiro/hooks` and `.kiro/hooks`, whether stdin carries `session_id`, and whether the id equals the `sess_` directory name | R8, R11, Open Question 3 |
+| S2 | Frame rate of 15 `setImage` calls per tick, call ordering, SVG font rendering on hardware | R14, placeholder fallback |
+| S3 | `screencapture -i <path>` as capture method | R19 amendment |
+| S4 | Pasteboard snapshot and restore of an image and a file reference | R16.2 |
+| S5 | Does Cmd+Shift+L focus the chat without attaching the file | Open Question 2 |
+| S6 | Do file-reference attachments add to `images` in `user` records | Open Question 15 |
+| S7 | Profile file format: generate or commit | R2.3 |
+| S8 | Each Phase 2 shortcut (Cmd+Opt+Left, Cmd+Opt+Right, Cmd+W, Cmd+F, Cmd+T) and Term to Chat (Cmd+Shift+R) on the installed Kiro, recorded with the version in `docs/kiro-shortcut-verification.md` | R22, R25 |
+
+### Kiro features used in testing
+
+The router and scheduler properties are the places where a property test is likely to find a bug a unit test would miss. Any such find goes into `docs/kiro-usage-journal.md` with the date and a note on what a unit test would have missed (R30.10). Hooks planned for the task phase: run `vitest run` and `check-layout` after task completion, and validate the manifest on save.
+
+## Requirements coverage
+
+| Requirement | Design section |
+|---|---|
+| R1, R2, R3 | Layout as data; Asset build pipeline; Placeholder and gauge image generation |
+| R4, R5 | Navigation Router; Scene library and scheduler (restore, later keys) |
+| R6, R8 | Hook server |
+| R7, R10 | WorkTracker; PromptGuard |
+| R9 | Router view; Scene scheduler exclusion rules |
+| R11, R12, R26 | Health, mood and Stats |
+| R13, R14 | Asset build pipeline; Scene library and scheduler |
+| R15 to R24 | Flows and the Automation Layer |
+| R25 | Layout (Phase 2 availability); Testing S8; Open Question 2 strategy |
+| R27 | Extension points for `phantomdeck-cli`; Layout |
+| R28 | ProfileManager |
+| R29 | Error handling; Logging |
+| R30 | Testing strategy |
+| R31, R32 | Package structure (no dead code); documentation is a task item |
+
+## Open points carried into tasks
+
+- Spikes S1 to S8 run first or alongside the first tasks that depend on them.
+- `requirements.md` amendments are needed only if S3 succeeds (R19) or the owner rejects a decision in "Decisions that need owner approval".
+- `product.md` still says Sessions is a read-only listing, and `kiro-gotchas.md` is verified on 1.3.0 while 1.4.86 is installed. Both steering files need an update after approval.
