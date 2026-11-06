@@ -19,5 +19,7 @@ export {
   STOP_SUPPRESSION_MS,
 } from "./work/work-tracker";
 export type { WorkState, WorkEvent, WorkTrackerOptions, SessionId } from "./work/work-tracker";
+export { PromptGuard, PROMPT_GUARD_WINDOW_MS } from "./work/prompt-guard";
+export type { PromptGuardOptions } from "./work/prompt-guard";
 export { resolveView } from "./router/view";
 export type { Cell } from "./router/view";
