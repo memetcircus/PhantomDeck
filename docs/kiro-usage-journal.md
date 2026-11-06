@@ -1,0 +1,8 @@
+# PhantomDeck: Kiro usage journal
+
+This log feeds the Kiroween write-up. Each entry records a Kiro feature that was actually used and its concrete effect.
+
+| Date | Kiro feature | What we did | Concrete effect |
+|---|---|---|---|
+| 2026-11-04 | CLI investigation | Probed the Kiro CLI with Kiro (docs/kiro-cli-probe.md) before designing the CLI spec | Found the hidden `kiro-cli acp` mode and ruled out stdout parsing, which cannot answer approvals. |
+| 2026-11-04 | Steering | Set up working conventions and a usage strategy to make Kiro usage deliberate | Baseline for the write-up. |

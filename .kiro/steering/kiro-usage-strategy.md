@@ -1,0 +1,15 @@
+PhantomDeck is judged partly on how thoroughly it uses Kiro. While building it, actively use and favor these Kiro features, and after each meaningful use append one dated line to docs/kiro-usage-journal.md (what was used and the concrete effect). Never fabricate usage; only journal what actually happened.
+
+- Spec-driven development: two specs (phantomdeck-core, phantomdeck-cli), each requirements -> design -> tasks with my approval between phases. Prefer spec tasks over ad-hoc edits.
+
+- Steering docs: keep steering current; note which steering file prevented a mistake.
+
+- Agent hooks: use hooks for working/idle state, manifest validation, icon checks, and running tests after tasks; record what each hook automated.
+
+- Property-based testing: use fast-check for pure logic (drawer navigation state machine, animation scheduler); record any bug a property found that a unit test would have missed.
+
+- Kiro CLI: PhantomDeck itself integrates the Kiro CLI over ACP. Also, when a development task suits the CLI better than the IDE (bulk runs, repo-wide search), use it and record how it differed from the IDE.
+
+- Custom agents and Kiro powers: use them only if they earn their place during the build (for example a design-language reviewer agent for icons). If used, journal them.
+
+Out of scope on purpose: MCP, Windows, Kiro Crew. Do not add them.
