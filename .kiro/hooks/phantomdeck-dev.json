@@ -1,0 +1,40 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "phantomdeck-validate-manifest",
+      "description": "After the plugin manifest.json is saved, runs `streamdeck validate` on the PhantomDeck plugin and prints any problems. Skips with a message if the Elgato CLI or the plugin folder is missing.",
+      "trigger": "PostFileSave",
+      "matcher": "\\.sdPlugin/manifest\\.json$",
+      "action": {
+        "type": "command",
+        "command": "if [ ! -d packages/streamdeck-plugin/com.phantomdeck.deck.sdPlugin ]; then echo 'validate-manifest: plugin folder not found, skipped'; elif ! command -v streamdeck >/dev/null 2>&1; then echo 'validate-manifest: streamdeck CLI not installed (npm i -g @elgato/cli), skipped'; elif streamdeck validate packages/streamdeck-plugin/com.phantomdeck.deck.sdPlugin 2>&1; then echo 'validate-manifest: OK'; else echo 'validate-manifest: PROBLEMS FOUND, see output above'; exit 1; fi"
+      },
+      "timeout": 60,
+      "enabled": true
+    },
+    {
+      "name": "phantomdeck-check-icons",
+      "description": "After a file under assets/icons is saved, checks that every PNG there has the PNG signature and decodes to a real image width (macOS sips), and prints each failure.",
+      "trigger": "PostFileSave",
+      "matcher": "assets/icons/.*\\.png$",
+      "action": {
+        "type": "command",
+        "command": "fail=0; for f in assets/icons/*.png; do sig=$(head -c 8 \"$f\" | xxd -p); w=$(sips -g pixelWidth \"$f\" 2>/dev/null | awk '/pixelWidth/{print $2}'); if [ \"$sig\" != 89504e470d0a1a0a ] || ! [ \"$w\" -gt 0 ] 2>/dev/null; then echo \"INVALID PNG: $f\"; fail=1; fi; done; if [ $fail -eq 0 ]; then echo 'check-icons: all PNG files are valid'; else exit 1; fi"
+      },
+      "timeout": 30,
+      "enabled": true
+    },
+    {
+      "name": "phantomdeck-run-tests",
+      "description": "After a spec task finishes, runs the test suite once with `npm test -- --run` (no watch mode). Skips with a message until package.json exists.",
+      "trigger": "PostTaskExec",
+      "action": {
+        "type": "command",
+        "command": "if [ ! -f package.json ]; then echo 'run-tests: no package.json yet, skipped'; else npm test -- --run; fi"
+      },
+      "timeout": 300,
+      "enabled": true
+    }
+  ]
+}
