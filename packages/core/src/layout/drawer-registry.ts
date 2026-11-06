@@ -1,0 +1,90 @@
+import { DRAWER_IDS } from "./types";
+import type { DrawerId, Layout, Page } from "./types";
+import { validateLayout } from "./validate";
+import type { LayoutProblem, ValidateOptions } from "./validate";
+
+/** Small read-only view of the deck state that an auto-close predicate may inspect. */
+export interface AutoCloseSnapshot {
+  /** True while Kiro is working. */
+  readonly workActive: boolean;
+  /** The drawer that is currently open, or null on the home page. */
+  readonly openDrawer: DrawerId | null;
+}
+
+/** Returns true when the drawer must close. */
+export type AutoClosePredicate = (snapshot: AutoCloseSnapshot) => boolean;
+
+export class DrawerContributionError extends Error {
+  constructor(
+    readonly drawer: string,
+    readonly problems: readonly LayoutProblem[],
+  ) {
+    super(
+      `Invalid contribution for drawer "${drawer}":\n` +
+        problems.map((p) => `- [${p.rule}] ${p.id}: ${p.message}`).join("\n"),
+    );
+    this.name = "DrawerContributionError";
+  }
+}
+
+const isDrawerId = (id: string): id is DrawerId => (DRAWER_IDS as readonly string[]).includes(id);
+
+/**
+ * Lets another package replace a drawer page and register auto-close
+ * predicates (R4.9, R4.10, R27.4). All changes happen before the store starts;
+ * `freeze()` returns the final immutable layout and closes the registry.
+ */
+export class DrawerRegistry {
+  private drawers: Record<DrawerId, Page>;
+  private readonly autoClose = new Map<DrawerId, AutoClosePredicate>();
+  private frozen: Layout | null = null;
+
+  constructor(
+    private readonly base: Layout,
+    private readonly options: ValidateOptions,
+  ) {
+    this.drawers = { ...base.drawers };
+  }
+
+  /** Replace the page of a drawer. Throws `DrawerContributionError` when the page breaks a layout rule. */
+  contribute(id: DrawerId, page: Page): void {
+    this.assertOpen();
+    if (!isDrawerId(id)) {
+      throw new DrawerContributionError(String(id), [
+        { id: String(id), rule: "missing-target", message: `Unknown drawer "${String(id)}"` },
+      ]);
+    }
+    const candidate: Layout = { home: this.base.home, drawers: { ...this.drawers, [id]: page } };
+    const ownIds = new Set<string>([`drawer:${id}`, ...page.map((k) => k.id)]);
+    const problems = validateLayout(candidate, this.options).filter((p) => ownIds.has(p.id));
+    if (problems.length > 0) throw new DrawerContributionError(id, problems);
+    this.drawers[id] = page;
+  }
+
+  /** Register the predicate that closes `id` when it returns true. One predicate per drawer; a later call replaces it. */
+  setAutoClose(id: DrawerId, predicate: AutoClosePredicate): void {
+    this.assertOpen();
+    this.autoClose.set(id, predicate);
+  }
+
+  getAutoClose(id: DrawerId): AutoClosePredicate | undefined {
+    return this.autoClose.get(id);
+  }
+
+  /** Apply everything, deep-freeze the result and refuse further changes. Repeated calls return the same object. */
+  freeze(): Layout {
+    if (this.frozen === null) {
+      const drawers = {} as Record<DrawerId, Page>;
+      for (const d of DRAWER_IDS) drawers[d] = Object.freeze(this.drawers[d].map((k) => Object.freeze({ ...k })));
+      this.frozen = Object.freeze({
+        home: Object.freeze(this.base.home.map((k) => Object.freeze({ ...k }))),
+        drawers: Object.freeze(drawers),
+      });
+    }
+    return this.frozen;
+  }
+
+  private assertOpen(): void {
+    if (this.frozen !== null) throw new Error("DrawerRegistry is frozen; contributions must happen before the store starts");
+  }
+}
