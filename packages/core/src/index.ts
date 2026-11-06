@@ -10,5 +10,14 @@ export type { LayoutProblem, ValidateOptions } from "./layout/validate";
 export { route } from "./router/router";
 export * from "./router/types";
 export { isValidSessionId, candidateDirNames } from "./work/session-id";
+export {
+  createWorkState,
+  reduceWork,
+  workActive,
+  healthSession,
+  DEFAULT_INACTIVITY_TIMEOUT_MS,
+  STOP_SUPPRESSION_MS,
+} from "./work/work-tracker";
+export type { WorkState, WorkEvent, WorkTrackerOptions, SessionId } from "./work/work-tracker";
 export { resolveView } from "./router/view";
 export type { Cell } from "./router/view";
