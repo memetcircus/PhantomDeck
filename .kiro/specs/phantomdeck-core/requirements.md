@@ -26,7 +26,7 @@ Each phase leaves a working deck. The owner asked for a proposal on how to reach
 
 ### Not carried over from the references
 
-The following are excluded on purpose (see Requirement 32): Stop sending Cmd+Escape and claiming a verified cancel; Cmd+L on Struct and New Session; unregistered route handlers (`onStruct`, `onAskKiro`, `onInlineChat`, `onTerminalToChat`, `onSnippet`, `onScroll`, `onSessionNavigate`, `onModelSwitch`); unused code (`navigateSession`, `scrollKiro`, `replaceChatInput`, `KiroAutomation.askKiro`, `AVAILABLE_MODELS`, the unstarted `WsServer`); `mediaBlocked` and `MEDIA_BLOCK_MIN`; HTTP servers bound to all interfaces (except the phone receiver, Requirement 21); clipboard overwrites without restore; seeded billing numbers; `PageManager`; unregistered `WebConsoleAction`, `PagePrevAction` and the duplicate `HaltAction`; `/tmp` logging with console overrides; keystroke automation as a CLI path; an unchecked state machine; the beam-animator race.
+The following are excluded on purpose (see Requirement 32): Stop sending Cmd+Escape and claiming a verified cancel; direct Cmd+L presses in Struct, New Session and the file-paste flows (chat focus now comes only from the chat focus strategy, Requirement 16.7); unregistered route handlers (`onStruct`, `onAskKiro`, `onInlineChat`, `onTerminalToChat`, `onSnippet`, `onScroll`, `onSessionNavigate`, `onModelSwitch`); unused code (`navigateSession`, `scrollKiro`, `replaceChatInput`, `KiroAutomation.askKiro`, `AVAILABLE_MODELS`, the unstarted `WsServer`); `mediaBlocked` and `MEDIA_BLOCK_MIN`; HTTP servers bound to all interfaces (except the phone receiver, Requirement 21); clipboard overwrites without restore; seeded billing numbers; `PageManager`; unregistered `WebConsoleAction`, `PagePrevAction` and the duplicate `HaltAction`; `/tmp` logging with console overrides; keystroke automation as a CLI path; an unchecked state machine; the beam-animator race.
 
 ### Scope
 
@@ -54,7 +54,8 @@ In scope: macOS, Kiro IDE, classic MK.2. Out of scope on purpose: MCP, Windows, 
 - **Health**: context usage percent and media count read from a session's `messages.jsonl`.
 - **Automation Layer**: the interface that wraps keystrokes, clipboard, frontmost-app query, notifications, screen capture, image conversion and child processes. Tests inject a mock.
 - **Chat input**: the Kiro IDE chat text field.
-- **File-oriented prompt**: a prompt about the active editor file (Kiro Ops keys only).
+- **File-oriented prompt**: a prompt about the active editor file (Kiro Ops keys only). No keystroke attaches the file: on Kiro 1.4.86 Kiro already sees the active editor file (spike S5).
+- **Chat focus strategy**: the single component that puts keyboard focus in the chat input before a flow pastes. Its value is the config field `chatFocus`: `cmdL` (default), `assumeFocused` or `cmdShiftL`.
 - **Basket**: the in-memory queue of the Ask Kiro key.
 - **Receiver**: the temporary LAN HTTP server of the Phone Rec key.
 
@@ -87,7 +88,7 @@ Drawers (BACK is at `(0,0)` in all; slots not listed are `empty`):
 | Drawer | Row 0 (cols 1-4) | Row 1 | Behavior |
 |---|---|---|---|
 | Snippets | Be Honest, Don't Code Yet, Show Options, Explain Why | Keep Short, No Tests | paste text, do not send |
-| Kiro Ops | Criticize, Refactor, Write Tests, Explain | Fix Bug, Optimize, Review, Document, Simplify | file-context prompts with Cmd+L, sent |
+| Kiro Ops | Criticize, Refactor, Write Tests, Explain | Fix Bug, Optimize, Review, Document, Simplify | file-context prompts, sent after the chat focus step |
 | Rec | Screen Rec, Phone Rec | none | capture flows |
 | Git | Commit, Review Changes, PR Description, Resolve Conflicts | none | plain prompts, sent |
 | Sessions (Phase 2) | New Session, Previous Tab, Next Tab, Close Session | Find in Chat | keyboard shortcuts, all untested |
@@ -334,11 +335,11 @@ Proposal: when the user switches to another chat while one session works, the de
 #### Acceptance Criteria
 
 1. THE core SHALL hold all prompt, snippet and command texts in one catalogue, keeping the reference texts for Criticize, Refactor, Write Tests, Explain, Fix Bug, Optimize, Review, Document, Simplify, Commit, Start Spec, Understand Workspace and the six snippets.
-2. WHEN a Snippets key is pressed, THE core SHALL activate Kiro, paste the snippet text prefixed with one space at the cursor, and SHALL NOT press Enter and SHALL NOT press Cmd+L.
-3. WHEN a Kiro Ops key is pressed, THE core SHALL activate Kiro, press Cmd+L, paste the prompt and press Enter.
-4. WHEN a Git, Specs or Go! key is pressed, THE core SHALL activate Kiro, paste the text, press Enter, and SHALL NOT press Cmd+L. Go! sends the literal text `Go!`.
+2. WHEN a Snippets key is pressed, THE core SHALL activate Kiro, obtain chat focus through the chat focus strategy (Requirement 16.7), paste the snippet text prefixed with one space at the cursor, and SHALL NOT press Enter.
+3. WHEN a Kiro Ops key is pressed, THE core SHALL activate Kiro, obtain chat focus through the chat focus strategy (Requirement 16.7), paste the prompt and press Enter. THE core SHALL NOT attach the active file by any extra step, because Kiro 1.4.86 answered a question about the active editor file with no attachment (spike S5). THE prompt texts SHALL refer to the open file in words, for example "this file".
+4. WHEN a Git, Specs or Go! key is pressed, THE core SHALL activate Kiro, obtain chat focus through the chat focus strategy (Requirement 16.7), paste the text and press Enter. Go! sends the literal text `Go!`.
 5. THE catalogue SHALL mark Review Changes, PR Description, Resolve Conflicts, Next Task and Update Spec as `verified: false` (quality untested). Their texts are written in design.
-6. THE core SHALL use Cmd+L only for catalogue entries marked `fileContext: true`, which are exactly the Kiro Ops keys, and a test SHALL fail if any other entry uses it.
+6. THE catalogue SHALL mark the Kiro Ops entries `fileContext: true`, meaning only that the prompt text refers to the active file. The flag SHALL NOT change any keystroke. A test SHALL fail if any flow sends Cmd+L or Cmd+Shift+L other than through the chat focus strategy.
 7. EACH of these flows SHALL follow Requirement 16.
 
 ### Requirement 16: Chat focus and clipboard safety
@@ -353,8 +354,8 @@ Proposal: when the user switches to another chat while one session works, the de
 4. THE flow SHALL wait for the paste to complete before restoring the clipboard. The wait is set in design (reference: 200 ms).
 5. THE core SHALL deliver text to the clipboard through a pipe or the pasteboard API, and SHALL NOT splice prompt, clipboard or path text into AppleScript or shell source.
 6. IF Kiro is not running, THEN THE flow SHALL show a notification and send no keystroke.
-7. THE core SHALL NOT use Cmd+L in any flow that is not file-oriented. The reference used it in file-paste flows, Struct and New Session; this is dropped.
-8. THE flows that need the chat input but do not use Cmd+L SHALL state in the documentation that the chat input must already have focus until Open Question 2 is resolved.
+7. THE core SHALL obtain chat focus only through the chat focus strategy, selected by the config field `chatFocus`: `cmdL` presses Cmd+L (default), `assumeFocused` presses nothing, and `cmdShiftL` presses Cmd+Shift+L. On Kiro 1.4.86 (kiro-agent 1.1.718) Cmd+L focuses the chat input of the current session and adds no file chip. Cmd+Shift+L runs the same command with `newSession: true`, so every press opens a new session. No flow SHALL press either shortcut directly.
+8. WHERE `chatFocus` is `assumeFocused`, THE documentation SHALL state that the chat input must already have focus. THE documentation SHALL state that `cmdL` was verified on Kiro 1.4.86 only, that `cmdShiftL` opens a new session on each press, and that Cmd+L while the chat input already has focus is untested (Open Question 2).
 
 ### Requirement 17: Ask Kiro clipboard basket
 
@@ -366,7 +367,7 @@ Proposal: when the user switches to another chat while one session works, the de
 2. IF the clipboard now holds non-empty text, THEN THE Basket SHALL append it to the queue, restore the original clipboard, show the notification `Added to basket (n)`, and show `showOk`.
 3. IF the clipboard is empty and the Basket is empty, THEN THE Basket SHALL restore the clipboard, show `Nothing selected`, and show `showAlert`.
 4. IF the clipboard is empty and the Basket has items and Kiro is not frontmost (`dev.kiro.desktop`), THEN THE Basket SHALL keep the items, restore the clipboard, show `Switch to Kiro first`, and show `showAlert`.
-5. IF the clipboard is empty and the Basket has items and Kiro is frontmost, THEN THE Basket SHALL join the items with a blank line, paste them at the cursor with Cmd+V, SHALL NOT press Cmd+L, wait for the paste, restore the original clipboard, clear the queue, show a flushed notification, and show `showOk`.
+5. IF the clipboard is empty and the Basket has items and Kiro is frontmost, THEN THE Basket SHALL join the items with a blank line, obtain chat focus through the chat focus strategy (Requirement 16.7), paste them at the cursor with Cmd+V, wait for the paste, restore the original clipboard, clear the queue, show a flushed notification, and show `showOk`.
 6. IF the paste fails, THEN THE Basket SHALL put the items back in their original order, restore the clipboard, and show `showAlert`.
 7. WHILE a press is in progress, THE Basket SHALL reject a second press.
 8. THE Basket SHALL be in memory only, and SHALL log counts and lengths, never text.
@@ -378,7 +379,7 @@ Proposal: when the user switches to another chat while one session works, the de
 
 #### Acceptance Criteria
 
-1. WHEN Struct is pressed and Kiro is frontmost, THE core SHALL select all in the chat input, copy it, and read the text. THE core SHALL NOT press Cmd+L.
+1. WHEN Struct is pressed and Kiro is frontmost, THE core SHALL obtain chat focus through the chat focus strategy (Requirement 16.7), select all in the chat input, copy it, and read the text.
 2. IF the text is empty, THEN THE core SHALL restore the clipboard, do nothing else, and show `showAlert`.
 3. IF the text is not empty, THEN THE core SHALL replace the chat input with the fixed rewrite instruction followed by the quoted text, press Enter, and restore the clipboard.
 4. IF Kiro is not frontmost, THEN THE core SHALL show `Switch to Kiro first` and send no keystroke.
@@ -406,7 +407,7 @@ Proposal: when the user switches to another chat while one session works, the de
 1. WHEN Screen Rec is pressed, THE core SHALL show a dialog with Quick, Long and Cancel.
 2. WHEN Quick is chosen, THE core SHALL capture 5 frames at 500 ms intervals. WHEN Long is chosen, THE core SHALL capture 10 frames at 800 ms intervals. (These are the values the reference code uses; its comments state different numbers.)
 3. THE core SHALL convert each frame to JPEG at a maximum width of 1280 px and quality 70, in a private temporary directory.
-4. THE core SHALL paste each frame into the chat as a file reference, one after the other, following Requirement 16, and SHALL NOT use Cmd+L.
+4. THE core SHALL paste each frame into the chat as a file reference, one after the other, following Requirement 16, including the chat focus strategy.
 5. WHEN Cancel is chosen, THE core SHALL do nothing.
 6. THE core SHALL delete the frames after a delay and at the next startup.
 7. IF the macOS Screen Recording permission is missing, THEN THE core SHALL show a notification that names the permission.
@@ -435,7 +436,7 @@ Proposal: when the user switches to another chat while one session works, the de
 
 1. WHEN Term to Chat is pressed, THE core SHALL send Cmd+Shift+R (`kiroAgent.sendTerminalToChat`) to Kiro.
 2. THE shortcut is declared in Kiro 1.4.86's `package.json` without a `when` clause, and its behavior is **untested**. A manual verification step SHALL be recorded before implementation.
-3. THE flow SHALL NOT press Cmd+L and SHALL NOT write the clipboard.
+3. THE flow SHALL send only Cmd+Shift+R, without the chat focus step, and SHALL NOT write the clipboard.
 
 ### Requirement 23: Voice
 
@@ -484,7 +485,8 @@ Candidates (declared bindings, macOS, from `kiro.kiro-agent/package.json` 1.4.86
 | Close Session | Cmd+W (`kiroAgent.chat.closeSessionTab`) | same | outside chat focus, Cmd+W may close an editor tab or a window |
 | Find in Chat | Cmd+F (`kiroAgent.chat.openSearch`) | `kiroAgent.chatFocus` | needs chat focus |
 | New Session | Cmd+T (`kiroAgent.newSession`) | `kiroAgent.chatFocus && !kiroAgent.attachedSessionWindow` | needs chat focus first |
-| (focus helper) | Cmd+Shift+L (`kiroAgent.focusChatInput`) | none | the same command id as Cmd+L, so it may also attach the file (untested) |
+| Chat focus | Cmd+L (`kiroAgent.focusChatInput`) | none | verified on Kiro 1.4.86 (spike S5): focuses the chat input of the current session, adds no file chip. Used by the chat focus strategy, not a Sessions key |
+| New Session (alternative) | Cmd+Shift+L (`kiroAgent.focusChatInput` with `newSession: true`) | none | observed on Kiro 1.4.86 (spike S5): opens a new session, adds no file chip. Not a focus helper. Choosing between this and Cmd+T is left to design |
 
 ### Requirement 26: Stats drawer (Phase 2)
 
@@ -579,14 +581,14 @@ Candidates (declared bindings, macOS, from `kiro.kiro-agent/package.json` 1.4.86
 ## Open Questions
 
 1. **Phase 1 scope.** Approve the proposal (final home page and drawer engine in Phase 1), or choose the strict alternative with a throwaway flat page. See "Delivery phases".
-2. **How to focus the chat input without attaching the active file.** Cmd+L is forbidden for non-file flows. Cmd+Shift+L is bound to the same command id in Kiro's `package.json`, so it may attach the file too. This affects Snippets, Git, Specs, Go!, Struct, Ask Kiro flush, the three paste flows and the Sessions shortcuts, which all declare `kiroAgent.chatFocus`. Options: require the user to leave focus in the chat input, test Cmd+Shift+L by hand, or find another command.
+2. **How to focus the chat input without attaching the active file. Resolved by spike S5 (Kiro 1.4.86, kiro-agent 1.1.718).** Cmd+L focuses the chat input of the current session and adds no file chip, so the default strategy is `cmdL` (Requirement 16.7). Cmd+Shift+L opens a new session and is not a focus helper. Kiro answered a question about the open editor file with no chip, so Kiro Ops needs no attachment step (Requirement 15.3). **Still untested:** Cmd+L while the chat input already has focus, Cmd+L with the chat panel closed or no open session, whether an editor selection is sent, behavior on other Kiro versions, and one test question is thin evidence for how well Kiro Ops prompts work.
 3. **Hook formats.** `.kiro/hooks/*.kiro.hook` examples in other projects use `when: promptSubmit` / `agentStop` and `then: runCommand`. The global `~/.kiro/hooks/mxkiro-bridge.json` uses `UserPromptSubmit` / `Stop` and reads `session_id` from stdin. Not verified: which format each location reads, and whether a `.kiro.hook` command receives stdin JSON.
-4. **Kiro version.** `kiro-gotchas.md` was verified on 1.3.0; the installed Kiro is 1.4.86. Stop, Cmd+L and the shortcut facts need a re-check on 1.4.86.
+4. **Kiro version.** `kiro-gotchas.md` was verified on 1.3.0; the installed Kiro is 1.4.86. The Cmd+L facts were re-checked on 1.4.86 in spike S5 (Open Question 2). Stop and the other shortcut facts still need a re-check.
 5. **Scene values.** Crop or letterbox to 5:3. Frame interval and the real `setImage` rate over USB for 15 keys. Background tolerance. Trim threshold.
 6. **Profile generation.** Whether the `.streamDeckProfile` can be generated programmatically, or must be hand-made and tested (Requirement 2.3). A profile of 15 identical generic slot actions would make the match trivial. That is a design decision.
 7. **Multi-session behavior.** Approve the proposal in Requirement 10. Which session Stats shows at idle when the user switches tabs (no signal exists).
 8. **Drawers after a leaf action.** Proposal: the drawer stays open, so snippets can be stacked. Also: when Kiro becomes idle while the Sessions drawer is open from the working screen, the owner's rule returns to home and closes the drawer. Confirm.
-9. **Sessions drawer content.** `product.md` says Sessions is a read-only listing; the new layout has only shortcut keys. Update `product.md`, or add a listing in the free slots? Also confirm a double-press confirmation for Close Session, because Cmd+W outside the chat closes an editor tab or window. The brief names Cmd+Shift+L as the New Session candidate; in `package.json` it is the focus command, and New Session is Cmd+T.
+9. **Sessions drawer content.** `product.md` says Sessions is a read-only listing; the new layout has only shortcut keys. Update `product.md`, or add a listing in the free slots? Also confirm a double-press confirmation for Close Session, because Cmd+W outside the chat closes an editor tab or window. Spike S5 showed that Cmd+Shift+L opens a new session on Kiro 1.4.86, so it is a second New Session candidate next to Cmd+T.
 10. **Stats sources.** Whether IDE sessions write `usage_summary` records, and the unit. Whether `modelId` is a display-ready name.
 11. **WebSocket server.** Port 9957 is reserved in `tech.md`, but nothing in this spec needs it. The reference `WsServer` was dead code.
 12. **Phone Rec exposure.** Port number (reference used 9849, which could clash). A random URL path segment per run would limit upload by other LAN devices. Does a `video` upload via the iPhone Shortcut work with the content types in Requirement 21.4?
