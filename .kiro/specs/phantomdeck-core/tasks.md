@@ -13,7 +13,7 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
 - "Tests" lists what must pass before the commit. Property tests use fast-check and run with `vitest run`. No test sends a real keystroke or touches the real clipboard.
 - Tasks marked **(manual)** need the owner at the Deck or in Kiro. The runner stops at them, asks the owner for the result, records it in `docs/spikes/` (spikes) or `docs/kiro-shortcut-verification.md` (shortcuts), and commits only after the owner confirms.
 - Tasks marked **(spike)** answer an open question and may change a later task. The result goes in `docs/spikes/<id>.md`. If a spike changes a requirement or design decision, stop and ask the owner before continuing.
-- The first push to `origin` is blocked until the owner decides how to handle the history (author email and local paths; see the earlier scan). Do not run the first push before that decision.
+- Decision: the history was scanned; author email and reference paths are accepted. The first push is allowed.
 - Add a line to `docs/kiro-usage-journal.md` when a hook, property test, steering file or Kiro CLI run produces a concrete effect. Do not journal anything that did not happen. Run `date` before writing a date.
 - Phase 1 ends with a working deck: final home page, reference behaviors, Halloween icons, hook-driven working and idle, full-deck mood scenes. Phase 2 adds the Sessions drawer, Stats drawer, Kiro CLI stub and the live Sessions key.
 
