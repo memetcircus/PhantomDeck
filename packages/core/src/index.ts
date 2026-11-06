@@ -9,3 +9,5 @@ export type { AutoClosePredicate, AutoCloseSnapshot } from "./layout/drawer-regi
 export type { LayoutProblem, ValidateOptions } from "./layout/validate";
 export { route } from "./router/router";
 export * from "./router/types";
+export { resolveView } from "./router/view";
+export type { Cell } from "./router/view";
