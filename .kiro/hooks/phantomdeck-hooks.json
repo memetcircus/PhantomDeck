@@ -3,22 +3,22 @@
   "hooks": [
     {
       "name": "phantomdeck-working",
-      "description": "Tells the PhantomDeck hook server that Kiro started a turn. Reads session_id from the hook's stdin JSON (like mxkiro-bridge) and POSTs it to 127.0.0.1:9958, which switches the Stream Deck to the working screen. Always exits 0 so it never blocks a prompt.",
+      "description": "Tells the PhantomDeck hook server that Kiro started a turn. Forwards the hook's stdin JSON (which carries session_id) with POST /v1/hook/prompt-submit to 127.0.0.1:9958, which switches the Stream Deck to the working screen. Always exits 0 so it never blocks a prompt.",
       "trigger": "UserPromptSubmit",
       "action": {
         "type": "command",
-        "command": "SID=$(python3 -c \"import sys,json; print(json.load(sys.stdin).get('session_id',''))\"); curl -s -X POST \"http://127.0.0.1:9958/state/working?session=$SID\" || true"
+        "command": "curl -s -m 2 -X POST --data-binary @- http://127.0.0.1:9958/v1/hook/prompt-submit || true"
       },
       "timeout": 5,
       "enabled": true
     },
     {
       "name": "phantomdeck-idle",
-      "description": "Tells the PhantomDeck hook server that Kiro finished its turn, so the Stream Deck returns to the home page. POSTs to 127.0.0.1:9958 and always exits 0.",
+      "description": "Tells the PhantomDeck hook server that Kiro finished its turn with POST /v1/hook/agent-stop to 127.0.0.1:9958, so the Stream Deck returns to the home page. Forwards the hook's stdin JSON and always exits 0.",
       "trigger": "Stop",
       "action": {
         "type": "command",
-        "command": "curl -s -X POST http://127.0.0.1:9958/state/idle || true"
+        "command": "curl -s -m 2 -X POST --data-binary @- http://127.0.0.1:9958/v1/hook/agent-stop || true"
       },
       "timeout": 5,
       "enabled": true
