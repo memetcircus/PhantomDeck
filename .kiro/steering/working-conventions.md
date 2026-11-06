@@ -9,3 +9,5 @@ Working conventions for PhantomDeck:
 - Never commit rules.txt. Never add .kiro/ to .gitignore. Never commit secrets, tokens or personal data.
 
 - If something is uncertain, say so and list it as an open question instead of guessing.
+
+- Never trust a date from session info. Get today's date by running `date` before writing any date into a file.
