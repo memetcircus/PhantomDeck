@@ -44,7 +44,6 @@
 
 ## Clipboard and paste
 
-- Use Cmd+L only for file-oriented prompts.
 - Every paste flow saves the user's clipboard first and restores it afterwards.
 - The IDE does not accept raw clipboard images. Paste a file reference instead.
 
