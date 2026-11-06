@@ -22,37 +22,41 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
 ### Phase 1: Working Halloween deck
 
 - [ ] 1. Repository foundation
-  - [ ] 1.1 Create the npm workspace skeleton
+  - [x] 1.1 Create the npm workspace skeleton
     - Root `package.json` with workspaces `packages/core` and `packages/streamdeck-plugin`, `tsconfig.base.json`, per-package `tsconfig.json`, vitest config, fast-check, rollup config for the plugin, scripts `test` (`vitest run`), `build`, `typecheck`.
     - Add `.gitignore` entries for `imgs/generated/` and build output. Do not touch `.kiro/` rules.
     - Add one smoke test in `packages/core/test/smoke.test.ts`.
     - Tests: `npm test` passes; `npm run typecheck` passes; `npm run build` produces the plugin bundle placeholder.
     - _Requirements: 30.1_
-  - [ ] 1.2 Add the config module
+  - [x] 1.2 Add the config module
     - `config/defaults.ts` and `config/config.ts`: load `~/.config/phantomdeck/config.json` (path injectable), validate each field, fall back to the default per invalid field and report which field.
     - Fields: ports, receiver port and token, Dictation shortcut, chat focus strategy, scene interval, work timeout, thresholds, `shippedPhase` constant (default 1).
     - Tests: missing file gives defaults; each invalid field falls back alone; unknown fields are ignored; the file is never written by `load`.
     - _Requirements: 6.2, 12.6, 23.4, 29.5_
-  - [ ] 1.3 Add the Logger interface and the source hygiene test
+  - [x] 1.3 Add the Logger interface and the source hygiene test
     - `Logger` interface (`debug`, `info`, `warn`, `error`) in core; a silent test logger.
     - A test scans `packages/**/src` and fails on `console.` calls, `/tmp` literals and `child_process.exec(` with a template string.
     - Tests: the scan test passes on the current tree and fails on a planted bad file (use a temporary fixture directory).
     - _Requirements: 29.2, 29.5, 29.6, 32.1_
-  - [ ] 1.4 (spike) S7: profile file format
+  - [x] 1.4 (spike) S7: profile file format
     - Export a 15-slot profile from the Stream Deck app, inspect its structure, and record in `docs/spikes/S7-profile-format.md` whether it can be generated and how.
     - Result decides task 5.1 (generate or commit).
     - Tests: none (document check); the document states "generate" or "commit" explicitly.
     - _Requirements: 2.1, 2.3_
-  - [ ] 1.5 (spike, manual) S1: hook formats and session id
+  - [x] 1.5 (spike, manual) S1: hook formats and session id
     - Install a harmless local listener and test both hook formats (`~/.kiro/hooks/*.json` v1 and `.kiro/hooks/*.kiro.hook`): which the IDE reads from each location, whether stdin carries `session_id`, and whether the id equals the `sess_*` directory name.
     - Record the result in `docs/spikes/S1-hooks.md`.
     - Tests: none (document check); the document answers the three questions.
     - _Requirements: 8.2, 8.5, 8.8, 11.3_
-  - [ ] 1.6 (spike, manual) S5: chat focus without attaching the file
+  - [x] 1.6 (spike, manual) S5: chat focus without attaching the file
     - Test by hand in Kiro whether Cmd+Shift+L focuses the chat input without attaching the active file. Record the Kiro version.
     - Record in `docs/spikes/S5-chat-focus.md` and choose the default `chatFocus` strategy.
     - Tests: none (document check).
     - _Requirements: 16.7, 16.8_
+  - [ ] 1.7 Update the config for the `cmdL` chat focus strategy (follow-up to S5)
+    - `config/defaults.ts` and `config/config.ts`: `chatFocus` accepts `cmdL`, `assumeFocused` and `cmdShiftL`; the default is `cmdL`; any other value falls back to `cmdL` and is reported as `chatFocus`.
+    - Tests: update the existing config tests; missing file gives `cmdL`; each of the three values is accepted; an invalid value falls back alone and is reported; `load` still never writes the file.
+    - _Requirements: 6.2, 16.7_
 
 - [ ] 2. Layout as data
   - [ ] 2.1 Layout types, helpers and validator
@@ -259,8 +263,8 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - Tests: restore runs on success, throw and cancellation; second concurrent call rejects without touching the clipboard; restore is called exactly once per call (property over random success and failure sequences).
     - _Requirements: 16.1, 16.3, 16.4_
   - [ ] 13.8 Chat focus strategy
-    - `ChatFocusStrategy` with `assumeFocused` (activate Kiro only) and `cmdShiftL`, selected by config using the result of spike 1.6. Flows call `focus.ensure()` only.
-    - Tests: `assumeFocused` sends no keystroke; `cmdShiftL` sends exactly Cmd+Shift+L; not-running Kiro returns `KiroNotRunning` with no keystroke.
+    - `ChatFocusStrategy` with `cmdL` (default; activate Kiro, then Cmd+L), `assumeFocused` (activate Kiro only) and `cmdShiftL` (activate Kiro, then Cmd+Shift+L, which opens a new session), selected by the config field `chatFocus` (spike 1.6). Flows call `focus.ensure()` only. This module is the only place that builds Cmd+L or Cmd+Shift+L.
+    - Tests: `cmdL` sends exactly Cmd+L; `assumeFocused` sends no keystroke; `cmdShiftL` sends exactly Cmd+Shift+L; each value is selected from config; not-running Kiro returns `KiroNotRunning` with no keystroke.
     - _Requirements: 16.6, 16.7, 16.8_
   - [ ] 13.9 ActionRunner and feedback mapping
     - `ActionRunner.run(actionId)` looks up the flow, applies PromptGuard, catches every error, returns `FlowResult`; the slot action maps `ok` to `showOk`, `alert` to `showAlert`, `ignored` to nothing. Permission and missing-tool errors produce a notification that names the cause.
@@ -269,19 +273,19 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
 
 - [ ] 14. Prompt and snippet keys
   - [ ] 14.1 Catalogue
-    - `catalogue/prompts.ts`: all texts from the reference for Ops, snippets, Commit, Start Spec, Understand Workspace and Go!; new texts for Review Changes, PR Description, Resolve Conflicts, Next Task and Update Spec marked `verified: false`; `fileContext: true` only for the nine Ops entries.
-    - Tests: every `ActionId` in the Layout that is a prompt or snippet has a catalogue entry; exactly the nine Ops entries have `fileContext`; the five new entries are `verified: false`.
-    - _Requirements: 15.1, 15.5, 15.6_
+    - `catalogue/prompts.ts`: all texts from the reference for Ops, snippets, Commit, Start Spec, Understand Workspace and Go!; new texts for Review Changes, PR Description, Resolve Conflicts, Next Task and Update Spec marked `verified: false`; `fileContext: true` only for the nine Ops entries. The flag records only that the text refers to the open file and changes no keystroke; Ops texts name the file in words (for example "this file"), and a reference text that does not gets those words added and the change noted in the commit.
+    - Tests: every `ActionId` in the Layout that is a prompt or snippet has a catalogue entry; exactly the nine Ops entries have `fileContext`; every `fileContext` entry's text contains the word "file"; the five new entries are `verified: false`.
+    - _Requirements: 15.1, 15.3, 15.5, 15.6_
   - [ ] 14.2 Prompt send flows
-    - Flows for Ops (activate, Cmd+L, paste, Return), Git, Specs and Go! (activate, focus strategy, paste, Return), inside `withClipboard`, flagged `submitsPrompt`.
-    - Tests: with the fake port, the call sequence is exact for each flow type; Cmd+L appears only in Ops; clipboard restored after success and failure; the Go! text is literally `Go!`.
+    - Flows for Ops, Git, Specs and Go! (activate, `focus.ensure()`, paste, Return), inside `withClipboard`, flagged `submitsPrompt`. No flow attaches the active file by an extra step and none names a shortcut for focus.
+    - Tests: with the fake port, the call sequence is exact for each flow type under each `chatFocus` value; no flow builds Cmd+L or Cmd+Shift+L itself; clipboard restored after success and failure; the Go! text is literally `Go!`.
     - _Requirements: 15.3, 15.4, 15.7, 16.1, 16.7_
   - [ ] 14.3 Snippet flow
-    - Activate Kiro, focus strategy, paste the text prefixed with one space, no Return, no Cmd+L.
-    - Tests: sequence has no Return and no Cmd+L; the pasted text starts with one space; clipboard restored.
+    - Activate Kiro, `focus.ensure()`, paste the text prefixed with one space, no Return, no direct Cmd+L.
+    - Tests: sequence has no Return; the focus step is the only source of a focus keystroke; the pasted text starts with one space; clipboard restored.
     - _Requirements: 15.2, 16.1_
-  - [ ] 14.4 Cmd+L scan test
-    - A test scans flow modules and fails if a Cmd+L keystroke is built anywhere outside the Ops flow.
+  - [ ] 14.4 Focus shortcut scan test
+    - A test scans the source and fails if a Cmd+L or Cmd+Shift+L keystroke is built anywhere outside the `ChatFocusStrategy` module.
     - Tests: passes on the tree; fails on a planted fixture module.
     - _Requirements: 15.6, 16.7_
   - [ ] 14.5 Stop flow
@@ -289,7 +293,7 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - Tests: pressing Stop sends no keystroke (fake port records none); idle press alerts only; the store returns home and suppresses `SUBMIT` for the window; no source file contains a cancel claim string such as "cancel" in user-visible text.
     - _Requirements: 24.1, 24.2, 24.3, 24.4, 24.5_
   - [ ] 14.6 (manual) Prompt keys in Kiro
-    - Owner tests Snippets, Kiro Ops, Git, Specs and Go! in the real Kiro IDE with the chosen focus strategy. Record any key whose text needs a rewrite (the five new prompts).
+    - Owner tests Snippets, Kiro Ops, Git, Specs and Go! in the real Kiro IDE with the default `cmdL` strategy. Record any key whose text needs a rewrite (the five new prompts), whether Kiro Ops prompts see the open file, what Cmd+L does when the chat input already has focus, and what it does when no chat session is open.
     - Tests: owner confirms each key; results recorded in `docs/spikes/phase1-prompts.md`.
     - _Requirements: 15.2, 15.3, 15.4, 15.5_
 
@@ -299,9 +303,9 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - Tests: BK-5 total and exclusive; examples for add, empty, not-foreground and flush; flush text joins with a blank line.
     - _Requirements: 17.2, 17.3, 17.4, 17.5_
   - [ ] 15.2 Basket flow
-    - The shell around `decide`: busy flag, `withClipboard`, clear, Cmd+C, delay, read, decide, add or flush, restore items on failure, in-memory only, counts only in logs.
+    - The shell around `decide`: busy flag, `withClipboard`, clear, Cmd+C, delay, read, decide, add or flush (flush calls `focus.ensure()` before the paste), restore items on failure, in-memory only, counts only in logs.
     - Tests: BK-1 conservation, BK-2 order, BK-3 clipboard restored once per press, BK-4 busy rejection; failure on paste leaves items in the original order.
-    - _Requirements: 17.1, 17.6, 17.7, 17.8, 17.9_
+    - _Requirements: 17.1, 17.5, 17.6, 17.7, 17.8, 17.9_
   - [ ] 15.3 Basket feedback
     - Notifications `Added to basket (n)`, `Nothing selected`, `Switch to Kiro first`, flushed count; `showOk` for added and flushed, `showAlert` for the rest.
     - Tests: each outcome produces the exact notification text and feedback kind.
@@ -313,7 +317,7 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
 
 - [ ] 16. Struct
   - [ ] 16.1 Struct flow
-    - Frontmost check, Cmd+A, Cmd+C, read, empty text alerts, build the rewrite instruction with the quoted text, paste, Return, restore clipboard. No Cmd+L.
+    - Frontmost check, `focus.ensure()`, Cmd+A, Cmd+C, read, empty text alerts, build the rewrite instruction with the quoted text, paste, Return, restore clipboard.
     - Tests: sequence with the fake port; empty input produces `alert` and no paste; not frontmost produces the notification and no keystroke; clipboard restored on every path.
     - _Requirements: 18.1, 18.2, 18.3, 18.4_
 
@@ -327,13 +331,13 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - Tests: owner confirms; the document has a row with the Kiro version and the observed behavior.
     - _Requirements: 22.2_
   - [ ] 17.3 Term to Chat flow
-    - Send Cmd+Shift+R to Kiro. No Cmd+L, no clipboard writes. If 17.2 failed, the key stays inert and the failure is recorded.
+    - Send Cmd+Shift+R to Kiro. No focus step, no clipboard writes. If 17.2 failed, the key stays inert and the failure is recorded.
     - Tests: the fake port records exactly one shortcut and no pasteboard call.
     - _Requirements: 22.1, 22.3_
 
 - [ ] 18. Screenshot
   - [ ] 18.1 Screenshot flow with folder watching
-    - `ScreenCapturePort.captureRegion` (folder from `defaults read com.apple.screencapture location`, trigger interactive capture, accept any new png, jpg or heic file within 30 s, no name filter); flow: capture, private temp dir, `toJpeg(1920, 80)`, `writeFileRefs`, Cmd+V inside `withClipboard`, cleanup after delay.
+    - `ScreenCapturePort.captureRegion` (folder from `defaults read com.apple.screencapture location`, trigger interactive capture, accept any new png, jpg or heic file within 30 s, no name filter); flow: capture, private temp dir, `toJpeg(1920, 80)`, `writeFileRefs`, `focus.ensure()`, Cmd+V inside `withClipboard`, cleanup after delay.
     - Tests: fake folder: a new file with a non-English name is accepted; no new file means cancelled with nothing left on disk and the clipboard untouched; JPEG parameters passed; temp directory removed; clipboard restored.
     - _Requirements: 19.1, 19.2, 19.3, 19.4, 19.5, 19.6, 19.7_
   - [ ] 18.2 (spike, manual) S3: `screencapture -i`
@@ -347,7 +351,7 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
 
 - [ ] 19. Screen Rec
   - [ ] 19.1 Screen Rec flow
-    - Dialog (Cancel, Long, Quick); Quick 5 frames at 500 ms, Long 10 frames at 800 ms; capture first, then `toJpeg(1280, 70)`; paste each frame one after another inside one `withClipboard`; cleanup after 30 s and at start-up; missing permission produces the named notification.
+    - Dialog (Cancel, Long, Quick); Quick 5 frames at 500 ms, Long 10 frames at 800 ms; capture first, then `toJpeg(1280, 70)`; paste each frame one after another (`focus.ensure()` before the first paste) inside one `withClipboard`; cleanup after 30 s and at start-up; missing permission produces the named notification.
     - Tests: fake port: frame counts and intervals for each choice; Cancel does nothing; paste order; an empty capture file raises the permission notification; temp directory removed; clipboard restored once.
     - _Requirements: 20.1, 20.2, 20.3, 20.4, 20.5, 20.6, 20.7_
 
@@ -357,7 +361,7 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - Tests: real server on port 0: wrong path 404, wrong method 405, wrong type 415, oversize rejected, success closes the server, timeout closes it, second start ignored, client file name never used.
     - _Requirements: 21.1, 21.2, 21.3, 21.4, 21.5_
   - [ ] 20.2 Phone Rec flow
-    - Notification with host name and LAN IPv4 addresses and the full URL; photo pasted as a file reference; video through `ffprobe` and `ffmpeg` (1 fps, width 1280, portrait rotated), 8 frames spread evenly including first and last, pasted one by one; missing `ffmpeg` raises the named notification; cleanup.
+    - Notification with host name and LAN IPv4 addresses and the full URL; photo pasted as a file reference after `focus.ensure()`; video through `ffprobe` and `ffmpeg` (1 fps, width 1280, portrait rotated), 8 frames spread evenly including first and last, pasted one by one; missing `ffmpeg` raises the named notification; cleanup.
     - Tests: frame selection function (property: result has at most 8 items, includes first and last, is ordered, evenly spread); fake port sequences for photo and video; missing tool path.
     - _Requirements: 21.1, 21.6, 21.7, 21.8, 21.9_
   - [ ] 20.3 (manual) Phone Rec on hardware
@@ -373,7 +377,7 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
 
 - [ ] 22. Phase 1 documentation and steering
   - [ ] 22.1 README and setup guide
-    - Rewrite the README: macOS only, honest Stop description, installing the plugin, installing the hooks, Dictation shortcut, macOS permissions, ffmpeg, the iPhone Shortcut, the chat-focus precondition if it still applies.
+    - Rewrite the README: macOS only, honest Stop description, installing the plugin, installing the hooks, Dictation shortcut, macOS permissions, ffmpeg, the iPhone Shortcut, the `chatFocus` setting (`cmdL` default, `assumeFocused` needs the chat input focused by hand, `cmdShiftL` opens a new session on every press) and that Cmd+L was verified on Kiro 1.4.86 only.
     - Tests: a docs check script verifies the README contains no claim of Windows support and no sentence describing Stop as cancelling IDE work; links resolve.
     - _Requirements: 23.3, 24.2, 24.6, 31.1, 31.2, 31.3_
   - [ ] 22.2 Attribution
@@ -381,7 +385,7 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - Tests: a check script finds a NOTICE entry for each reference project from which a file declares adapted code.
     - _Requirements: 31.4_
   - [ ] 22.3 Steering updates
-    - Update `product.md` (Sessions drawer content and layout, phases) and `kiro-gotchas.md` (installed Kiro version, Cmd+Shift+L finding, hook format finding, results of spikes) after owner review.
+    - Update `product.md` (Sessions drawer content and layout, phases) and `kiro-gotchas.md` (installed Kiro version, the S5 findings for Cmd+L and Cmd+Shift+L, hook format finding, results of spikes) and fix the "Kiro 1.3.0" statements in `product.md` after owner review.
     - Tests: none (docs); owner approves the diff.
     - _Requirements: 25.7_
 
@@ -427,8 +431,8 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - Tests: owner confirms; flow test sends exactly Cmd+F.
     - _Requirements: 25.2, 25.3, 25.6_
   - [ ] 26.5 (manual) Verify and implement New Session
-    - Verify Cmd+T with chat focus; verify whether Cmd+Shift+L as the focus step attaches the file (uses the result of spike 1.6). Implement only a recipe that does not attach the active file.
-    - Tests: owner confirms; flow test never builds Cmd+L; sequence matches the verified recipe.
+    - Verify Cmd+T with chat focus. Spike 1.6 already observed that Cmd+Shift+L opens a new session with no file chip on Kiro 1.4.86; compare the two and let the owner choose one. Implement only a recipe that does not attach the active file.
+    - Tests: owner confirms; the flow builds no focus shortcut itself; sequence matches the verified recipe.
     - _Requirements: 25.2, 25.3, 25.5_
   - [ ] 26.6 (manual) Verify and implement Close Session
     - Verify Cmd+W with chat focus and check what Cmd+W does without it. Ask the owner whether to add a double-press confirmation (Open Question 9). Implement as decided.
@@ -515,533 +519,539 @@ Every wave holds one task, because each task is its own commit and push. Order f
   {
    "id": 6,
    "tasks": [
-    "2.1"
+    "1.7"
    ]
   },
   {
    "id": 7,
    "tasks": [
-    "2.2"
+    "2.1"
    ]
   },
   {
    "id": 8,
    "tasks": [
-    "2.3"
+    "2.2"
    ]
   },
   {
    "id": 9,
    "tasks": [
-    "3.1"
+    "2.3"
    ]
   },
   {
    "id": 10,
    "tasks": [
-    "3.2"
+    "3.1"
    ]
   },
   {
    "id": 11,
    "tasks": [
-    "3.3"
+    "3.2"
    ]
   },
   {
    "id": 12,
    "tasks": [
-    "4.1"
+    "3.3"
    ]
   },
   {
    "id": 13,
    "tasks": [
-    "4.2"
+    "4.1"
    ]
   },
   {
    "id": 14,
    "tasks": [
-    "4.3"
+    "4.2"
    ]
   },
   {
    "id": 15,
    "tasks": [
-    "5.1"
+    "4.3"
    ]
   },
   {
    "id": 16,
    "tasks": [
-    "5.2"
+    "5.1"
    ]
   },
   {
    "id": 17,
    "tasks": [
-    "6.1"
+    "5.2"
    ]
   },
   {
    "id": 18,
    "tasks": [
-    "6.2"
+    "6.1"
    ]
   },
   {
    "id": 19,
    "tasks": [
-    "6.3"
+    "6.2"
    ]
   },
   {
    "id": 20,
    "tasks": [
-    "6.4"
+    "6.3"
    ]
   },
   {
    "id": 21,
    "tasks": [
-    "7.1"
+    "6.4"
    ]
   },
   {
    "id": 22,
    "tasks": [
-    "7.2"
+    "7.1"
    ]
   },
   {
    "id": 23,
    "tasks": [
-    "7.3"
+    "7.2"
    ]
   },
   {
    "id": 24,
    "tasks": [
-    "7.4"
+    "7.3"
    ]
   },
   {
    "id": 25,
    "tasks": [
-    "7.5"
+    "7.4"
    ]
   },
   {
    "id": 26,
    "tasks": [
-    "7.6"
+    "7.5"
    ]
   },
   {
    "id": 27,
    "tasks": [
-    "8.1"
+    "7.6"
    ]
   },
   {
    "id": 28,
    "tasks": [
-    "8.2"
+    "8.1"
    ]
   },
   {
    "id": 29,
    "tasks": [
-    "8.3"
+    "8.2"
    ]
   },
   {
    "id": 30,
    "tasks": [
-    "9.1"
+    "8.3"
    ]
   },
   {
    "id": 31,
    "tasks": [
-    "9.2"
+    "9.1"
    ]
   },
   {
    "id": 32,
    "tasks": [
-    "10.1"
+    "9.2"
    ]
   },
   {
    "id": 33,
    "tasks": [
-    "10.2"
+    "10.1"
    ]
   },
   {
    "id": 34,
    "tasks": [
-    "11.1"
+    "10.2"
    ]
   },
   {
    "id": 35,
    "tasks": [
-    "11.2"
+    "11.1"
    ]
   },
   {
    "id": 36,
    "tasks": [
-    "11.3"
+    "11.2"
    ]
   },
   {
    "id": 37,
    "tasks": [
-    "11.4"
+    "11.3"
    ]
   },
   {
    "id": 38,
    "tasks": [
-    "12.1"
+    "11.4"
    ]
   },
   {
    "id": 39,
    "tasks": [
-    "12.2"
+    "12.1"
    ]
   },
   {
    "id": 40,
    "tasks": [
-    "12.3"
+    "12.2"
    ]
   },
   {
    "id": 41,
    "tasks": [
-    "12.4"
+    "12.3"
    ]
   },
   {
    "id": 42,
    "tasks": [
-    "12.5"
+    "12.4"
    ]
   },
   {
    "id": 43,
    "tasks": [
-    "12.6"
+    "12.5"
    ]
   },
   {
    "id": 44,
    "tasks": [
-    "13.1"
+    "12.6"
    ]
   },
   {
    "id": 45,
    "tasks": [
-    "13.2"
+    "13.1"
    ]
   },
   {
    "id": 46,
    "tasks": [
-    "13.3"
+    "13.2"
    ]
   },
   {
    "id": 47,
    "tasks": [
-    "13.4"
+    "13.3"
    ]
   },
   {
    "id": 48,
    "tasks": [
-    "13.5"
+    "13.4"
    ]
   },
   {
    "id": 49,
    "tasks": [
-    "13.6"
+    "13.5"
    ]
   },
   {
    "id": 50,
    "tasks": [
-    "13.7"
+    "13.6"
    ]
   },
   {
    "id": 51,
    "tasks": [
-    "13.8"
+    "13.7"
    ]
   },
   {
    "id": 52,
    "tasks": [
-    "13.9"
+    "13.8"
    ]
   },
   {
    "id": 53,
    "tasks": [
-    "14.1"
+    "13.9"
    ]
   },
   {
    "id": 54,
    "tasks": [
-    "14.2"
+    "14.1"
    ]
   },
   {
    "id": 55,
    "tasks": [
-    "14.3"
+    "14.2"
    ]
   },
   {
    "id": 56,
    "tasks": [
-    "14.4"
+    "14.3"
    ]
   },
   {
    "id": 57,
    "tasks": [
-    "14.5"
+    "14.4"
    ]
   },
   {
    "id": 58,
    "tasks": [
-    "14.6"
+    "14.5"
    ]
   },
   {
    "id": 59,
    "tasks": [
-    "15.1"
+    "14.6"
    ]
   },
   {
    "id": 60,
    "tasks": [
-    "15.2"
+    "15.1"
    ]
   },
   {
    "id": 61,
    "tasks": [
-    "15.3"
+    "15.2"
    ]
   },
   {
    "id": 62,
    "tasks": [
-    "15.4"
+    "15.3"
    ]
   },
   {
    "id": 63,
    "tasks": [
-    "16.1"
+    "15.4"
    ]
   },
   {
    "id": 64,
    "tasks": [
-    "17.1"
+    "16.1"
    ]
   },
   {
    "id": 65,
    "tasks": [
-    "17.2"
+    "17.1"
    ]
   },
   {
    "id": 66,
    "tasks": [
-    "17.3"
+    "17.2"
    ]
   },
   {
    "id": 67,
    "tasks": [
-    "18.1"
+    "17.3"
    ]
   },
   {
    "id": 68,
    "tasks": [
-    "18.2"
+    "18.1"
    ]
   },
   {
    "id": 69,
    "tasks": [
-    "18.3"
+    "18.2"
    ]
   },
   {
    "id": 70,
    "tasks": [
-    "19.1"
+    "18.3"
    ]
   },
   {
    "id": 71,
    "tasks": [
-    "20.1"
+    "19.1"
    ]
   },
   {
    "id": 72,
    "tasks": [
-    "20.2"
+    "20.1"
    ]
   },
   {
    "id": 73,
    "tasks": [
-    "20.3"
+    "20.2"
    ]
   },
   {
    "id": 74,
    "tasks": [
-    "21.1"
+    "20.3"
    ]
   },
   {
    "id": 75,
    "tasks": [
-    "22.1"
+    "21.1"
    ]
   },
   {
    "id": 76,
    "tasks": [
-    "22.2"
+    "22.1"
    ]
   },
   {
    "id": 77,
    "tasks": [
-    "22.3"
+    "22.2"
    ]
   },
   {
    "id": 78,
    "tasks": [
-    "23.1"
+    "22.3"
    ]
   },
   {
    "id": 79,
    "tasks": [
-    "24.1"
+    "23.1"
    ]
   },
   {
    "id": 80,
    "tasks": [
-    "24.2"
+    "24.1"
    ]
   },
   {
    "id": 81,
    "tasks": [
-    "25.1"
+    "24.2"
    ]
   },
   {
    "id": 82,
    "tasks": [
-    "26.1"
+    "25.1"
    ]
   },
   {
    "id": 83,
    "tasks": [
-    "26.2"
+    "26.1"
    ]
   },
   {
    "id": 84,
    "tasks": [
-    "26.3"
+    "26.2"
    ]
   },
   {
    "id": 85,
    "tasks": [
-    "26.4"
+    "26.3"
    ]
   },
   {
    "id": 86,
    "tasks": [
-    "26.5"
+    "26.4"
    ]
   },
   {
    "id": 87,
    "tasks": [
-    "26.6"
+    "26.5"
    ]
   },
   {
    "id": 88,
    "tasks": [
-    "27.1"
+    "26.6"
    ]
   },
   {
    "id": 89,
    "tasks": [
-    "27.2"
+    "27.1"
    ]
   },
   {
    "id": 90,
    "tasks": [
-    "27.3"
+    "27.2"
    ]
   },
   {
    "id": 91,
    "tasks": [
-    "27.4"
+    "27.3"
    ]
   },
   {
    "id": 92,
    "tasks": [
-    "28.1"
+    "27.4"
    ]
   },
   {
    "id": 93,
    "tasks": [
-    "29.1"
+    "28.1"
    ]
   },
   {
    "id": 94,
+   "tasks": [
+    "29.1"
+   ]
+  },
+  {
+   "id": 95,
    "tasks": [
     "29.2"
    ]
