@@ -1,6 +1,6 @@
 # PhantomDeck
 
-A Halloween-themed Elgato Stream Deck plugin for macOS and Windows that turns the Stream Deck into a haunted physical control panel for Kiro IDE.
+A Halloween-themed Elgato Stream Deck plugin for macOS that turns the Stream Deck into a haunted physical control panel for Kiro IDE and Kiro CLI.
 
 Built for Kiroween 2026, category Costume Contest.
 
