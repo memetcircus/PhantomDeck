@@ -1,0 +1,1051 @@
+# Implementation Plan: phantomdeck-core
+
+**Execution rule: After each task: run its tests; if they pass, make one commit (feat: <task name>) and push to origin main.**
+
+## Overview
+
+This plan implements `requirements.md` and `design.md` in two phases. Phase 1 ends with a working Halloween deck: final home page, reference behaviors, Halloween icons, hook-driven working and idle, and full-deck mood scenes. Phase 2 adds the Sessions drawer, Stats drawer, Kiro CLI stub and the live Sessions key. Tasks run strictly one at a time, so each task is one commit.
+
+## Notes
+
+
+- A task is a leaf item with a checkbox. Parent items group leaf tasks and are not run on their own.
+- "Tests" lists what must pass before the commit. Property tests use fast-check and run with `vitest run`. No test sends a real keystroke or touches the real clipboard.
+- Tasks marked **(manual)** need the owner at the Deck or in Kiro. The runner stops at them, asks the owner for the result, records it in `docs/spikes/` (spikes) or `docs/kiro-shortcut-verification.md` (shortcuts), and commits only after the owner confirms.
+- Tasks marked **(spike)** answer an open question and may change a later task. The result goes in `docs/spikes/<id>.md`. If a spike changes a requirement or design decision, stop and ask the owner before continuing.
+- The first push to `origin` is blocked until the owner decides how to handle the history (author email and local paths; see the earlier scan). Do not run the first push before that decision.
+- Add a line to `docs/kiro-usage-journal.md` when a hook, property test, steering file or Kiro CLI run produces a concrete effect. Do not journal anything that did not happen. Run `date` before writing a date.
+- Phase 1 ends with a working deck: final home page, reference behaviors, Halloween icons, hook-driven working and idle, full-deck mood scenes. Phase 2 adds the Sessions drawer, Stats drawer, Kiro CLI stub and the live Sessions key.
+
+## Tasks
+
+### Phase 1: Working Halloween deck
+
+- [ ] 1. Repository foundation
+  - [ ] 1.1 Create the npm workspace skeleton
+    - Root `package.json` with workspaces `packages/core` and `packages/streamdeck-plugin`, `tsconfig.base.json`, per-package `tsconfig.json`, vitest config, fast-check, rollup config for the plugin, scripts `test` (`vitest run`), `build`, `typecheck`.
+    - Add `.gitignore` entries for `imgs/generated/` and build output. Do not touch `.kiro/` rules.
+    - Add one smoke test in `packages/core/test/smoke.test.ts`.
+    - Tests: `npm test` passes; `npm run typecheck` passes; `npm run build` produces the plugin bundle placeholder.
+    - _Requirements: 30.1_
+  - [ ] 1.2 Add the config module
+    - `config/defaults.ts` and `config/config.ts`: load `~/.config/phantomdeck/config.json` (path injectable), validate each field, fall back to the default per invalid field and report which field.
+    - Fields: ports, receiver port and token, Dictation shortcut, chat focus strategy, scene interval, work timeout, thresholds, `shippedPhase` constant (default 1).
+    - Tests: missing file gives defaults; each invalid field falls back alone; unknown fields are ignored; the file is never written by `load`.
+    - _Requirements: 6.2, 12.6, 23.4, 29.5_
+  - [ ] 1.3 Add the Logger interface and the source hygiene test
+    - `Logger` interface (`debug`, `info`, `warn`, `error`) in core; a silent test logger.
+    - A test scans `packages/**/src` and fails on `console.` calls, `/tmp` literals and `child_process.exec(` with a template string.
+    - Tests: the scan test passes on the current tree and fails on a planted bad file (use a temporary fixture directory).
+    - _Requirements: 29.2, 29.5, 29.6, 32.1_
+  - [ ] 1.4 (spike) S7: profile file format
+    - Export a 15-slot profile from the Stream Deck app, inspect its structure, and record in `docs/spikes/S7-profile-format.md` whether it can be generated and how.
+    - Result decides task 5.1 (generate or commit).
+    - Tests: none (document check); the document states "generate" or "commit" explicitly.
+    - _Requirements: 2.1, 2.3_
+  - [ ] 1.5 (spike, manual) S1: hook formats and session id
+    - Install a harmless local listener and test both hook formats (`~/.kiro/hooks/*.json` v1 and `.kiro/hooks/*.kiro.hook`): which the IDE reads from each location, whether stdin carries `session_id`, and whether the id equals the `sess_*` directory name.
+    - Record the result in `docs/spikes/S1-hooks.md`.
+    - Tests: none (document check); the document answers the three questions.
+    - _Requirements: 8.2, 8.5, 8.8, 11.3_
+  - [ ] 1.6 (spike, manual) S5: chat focus without attaching the file
+    - Test by hand in Kiro whether Cmd+Shift+L focuses the chat input without attaching the active file. Record the Kiro version.
+    - Record in `docs/spikes/S5-chat-focus.md` and choose the default `chatFocus` strategy.
+    - Tests: none (document check).
+    - _Requirements: 16.7, 16.8_
+
+- [ ] 2. Layout as data
+  - [ ] 2.1 Layout types, helpers and validator
+    - `layout/types.ts` (`Pos`, `KeyDef`, `Page`, `Layout`, `DrawerId`, `ActionId`) and builder helpers (`action`, `opener`, `back`, `empty`).
+    - `validateLayout(layout, { iconsDir, flowIds })`: 15 entries per page, unique ids, BACK at index 0 of each drawer only, known `opens`, existing `art`, every `action` has a flow id, exactly two `excludeFromAnimation` keys.
+    - Tests: LY-2 (generated broken layouts always fail and name the key); example tests for each rule.
+    - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.7_
+  - [ ] 2.2 Declare the real layout
+    - `layout/deck-layout.ts` with the home page and all eight drawers exactly as in the requirement tables, `availableFrom` 1 or 2, art names from the icon list, `excludeFromAnimation` on Sessions and Stop.
+    - Tests: LY-1 (real layout validates); example test compares every position with the requirement tables; test lists keys with art versus placeholders and matches the two lists in R3.
+    - _Requirements: 1.5, 1.6, 3.7_
+  - [ ] 2.3 Drawer registry
+    - `DrawerRegistry.contribute(id, page)` (validated with the same rules) and `setAutoClose(id, predicate)`. Contributions are applied before the store starts and the result is frozen.
+    - Tests: valid contribution replaces the stub; a page without BACK at index 0 or with wrong length is rejected; an auto-close predicate can be registered and read back.
+    - _Requirements: 4.9, 4.10, 27.4_
+
+- [ ] 3. Navigation router
+  - [ ] 3.1 Router reducer
+    - `router/router.ts`: `route(state, event, layout, phase) -> [state, effect]` with the transition rules of the design (events `PRESS`, `WORK_START`, `WORK_END`, `KEYS_LOST`, `AUTO_CLOSE`).
+    - Tests: RT-1 invariants, RT-2 BACK, RT-3 work override, RT-4 non-live ignored, RT-5 work end, RT-7 repeated work start, RT-9 empty and unavailable keys, RT-10 determinism.
+    - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 5.7, 5.10, 5.12_
+  - [ ] 3.2 Router view
+    - `router/view.ts`: `resolveView(state, layout, phase)` returning 15 cells (`key` or `scene`).
+    - Tests: RT-8 (scene cell iff working, no drawer, key not an available excluded key); drawer views have no scene cell; Phase 1 shows a scene tile at the Sessions position, Phase 2 shows the Sessions key.
+    - _Requirements: 4.3, 5.7, 9.2, 9.3_
+  - [ ] 3.3 Router round-trip property
+    - Property test RT-6: home, open drawer, work start, open Sessions (phase 2 layout fixture), BACK, work end ends in `{idle, null}` with no lost or duplicated state.
+    - Tests: RT-6 passes for phase 1 and phase 2 fixtures.
+    - _Requirements: 5.8, 5.9, 5.11, 30.3_
+
+- [ ] 4. Work state
+  - [ ] 4.1 Session id validator
+    - `work/session-id.ts`: `isValidSessionId` (`/^[A-Za-z0-9_-]{1,128}$/`) and `candidateDirNames(id)` returning `[id, 'sess_' + id]` without duplicates.
+    - Tests: HL-4 (no accepted id can leave the sessions directory when joined); examples with `..`, `/`, `\`, NUL, empty and over-long ids.
+    - _Requirements: 6.9, 11.3_
+  - [ ] 4.2 WorkTracker
+    - `work/work-tracker.ts` pure state with events `SUBMIT`, `STOP_HOOK`, `STOP_KEY`, `ACTIVITY`, `TICK` and derived `workActive` and `healthSession`.
+    - Tests: WT-1 to WT-5.
+    - _Requirements: 7.1, 7.3, 7.4, 7.5, 7.6, 10.1, 10.2, 10.3, 10.4, 10.6_
+  - [ ] 4.3 PromptGuard
+    - `ActionRunner`-owned guard: arm after a `submitsPrompt` flow sends, drop further `submitsPrompt` flows while armed, disarm on `SUBMIT` or after 4000 ms, log one warning on timeout.
+    - Tests: injected clock; armed drops, disarm on submit, disarm on timeout with exactly one warning, no screen state change.
+    - _Requirements: 7.2, 7.7, 7.8_
+
+- [ ] 5. Profile and manifest
+  - [ ] 5.1 Manifest and profile generation
+    - Depends on spike 1.4. `generate-profile.ts` writes the manifest `Profiles` entry and the profile (or the committed profile is used if the spike says so). One action `com.phantomdeck.deck.slot` at all 15 positions, DeviceType 0, profile name `PhantomDeck`. Manifest: SDKVersion 2, Node 24, macOS 13+, `ApplicationsToMonitor.mac` = `dev.kiro.desktop`, no Windows entry.
+    - Tests: manifest validates against the Elgato schema if available offline, otherwise structural test.
+    - _Requirements: 2.1, 2.3, 2.5, 28.1_
+  - [ ] 5.2 `check-layout` script and profile comparison test
+    - `check-layout.ts` runs `validateLayout`, reads the generated or committed profile back and compares position count, action UUID, device type and profile name. Add it to `npm test`.
+    - Tests: LY-3 passes; a mutated profile fixture (missing position, wrong UUID, wrong device type) fails; changing the Layout without regenerating fails.
+    - _Requirements: 2.2, 2.4, 30.8_
+
+- [ ] 6. Images
+  - [ ] 6.1 Text wrap
+    - `images/text-wrap.ts`: split a label into at most two lines minimizing the longer line, shrink font size in steps 28, 24, 20, 17, 14, truncate with an ellipsis as a last resort, estimated width limit 124 px.
+    - Tests: TX-1 for labels of 1 to 24 printable characters; examples for "Don't Code Yet", "Understand Workspace", "Resolve Conflicts".
+    - _Requirements: 3.3_
+  - [ ] 6.2 Placeholder and empty tile SVG
+    - `images/placeholder.ts`: `placeholderSvg(label)`, `emptyTileSvg()`, and a reduced-contrast variant for unavailable keys. Dark-purple gradient, neon frame, centered label.
+    - Tests: output is valid SVG with width and height 144; label text appears escaped (a label with `&` and `<` does not break the markup); empty tile contains no text.
+    - _Requirements: 3.3, 3.4, 3.6_
+  - [ ] 6.3 Key icon build step
+    - `build-assets.ts` part 1: for each icon the Layout references, `resize(144, 144, lanczos3)` into `imgs/generated/keys/<name>.png` with fixed PNG settings. Warn on unreferenced icons. Never write into `assets/`.
+    - Tests: output is 144x144 PNG for every referenced icon; `assets/` is byte-identical before and after (hash compare); two runs give identical bytes.
+    - _Requirements: 3.1, 13.6, 13.7_
+  - [ ] 6.4 Key image resolver
+    - `imageFor(key, availability)` returning the art data URI (cached), gauge SVG for `stat` keys (placeholder gauge until task 27.1), empty tile, or placeholder SVG. Title is always cleared.
+    - Tests: art key returns the cached art; art file is read once per key; art-less key returns a placeholder; unavailable key returns the dimmed variant; `empty` returns the empty tile; BACK uses `back`.
+    - _Requirements: 3.2, 3.3, 3.4, 3.5, 3.6_
+
+- [ ] 7. Scene asset build
+  - [ ] 7.1 Border trim
+    - `scenes/trim.ts`: per edge, move inward up to 6 px while the mean luminance of the line is below 24, cut that many pixels, per frame.
+    - Tests: synthetic image with a 1 px and a 2 px dark border is trimmed exactly; a dark scene region wider than the cap is not eaten; an image with no border is unchanged.
+    - _Requirements: 13.1_
+  - [ ] 7.2 Normalize to 720x432
+    - `scenes/normalize.ts` with `cover` (default) and `letterbox` modes. Letterbox bars use the frame's sampled background color.
+    - Tests: output is exactly 720x432 for inputs of several sizes in both modes; aspect ratio of content is preserved.
+    - _Requirements: 13.1, 13.3_
+  - [ ] 7.3 Background drift correction
+    - `scenes/background.ts`: four 24x24 corner patches per frame, median as frame background, per-scene per-channel median target, per-channel offset with `linear(1, offset)`, re-measure and fail above tolerance 2/255.
+    - Tests: synthetic frames with known drift end within tolerance; a patch containing foreground content is rejected by the median; a scene that cannot be corrected makes the step fail with an error.
+    - _Requirements: 13.4_
+  - [ ] 7.4 Slicer
+    - `scenes/slice.ts`: extract 15 tiles of 144x144, tile index `row * 5 + col`.
+    - Tests: SL-1 slice then stitch equals the original for random images; tile naming `frame-FF-tile-TT.png`.
+    - _Requirements: 13.5, 13.8, 30.9_
+  - [ ] 7.5 Scene pipeline script
+    - `build-assets.ts` part 2: run trim, normalize, correct, slice for `assets/normal`, `assets/worried` and `assets/onfire`; write tiles and `scenes.json` (frame counts from the source file count); write a contact sheet of all frames in both modes; fail on zero frames.
+    - Tests: with fixture folders of 1, 3 and 7 frames the output has the right counts; zero frames fails; two runs are byte-identical; `assets/` is untouched; real run produces 6, 5 and 6 frames with 15 tiles each.
+    - _Requirements: 13.1, 13.2, 13.5, 13.6, 13.7_
+  - [ ] 7.6 (manual) Choose crop or letterbox
+    - Owner views the contact sheet from 7.5 and picks `cover` or `letterbox`. Set the build default and record the decision.
+    - Tests: build with the chosen default succeeds and writes the tiles.
+    - _Requirements: 13.3_
+
+- [ ] 8. Scene player
+  - [ ] 8.1 Scene library
+    - `scene/library.ts`: read `scenes.json`, lazily load tiles as data URIs, cache each once, `frameCount(mood)`, `tile(mood, row, col, frame)` with `sceneFrame` wrap, preload for all moods.
+    - Tests: SC-1 wrap for any frame count of at least 1 and negative frames; each file read once (fake reader counts); missing tile returns `undefined`.
+    - _Requirements: 14.1, 14.7_
+  - [ ] 8.2 Scene scheduler
+    - `scene/scheduler.ts` with injected clock, library, deck and view source: tick rules, skip when writes are pending, same frame counter across mood changes, epoch check before each `setImage`.
+    - Tests: SC-2 one image per scene cell and none for excluded or off-grid cells; SC-5 mood switch never blanks; SC-6 skip rule; missing tile keeps the current image and logs once.
+    - _Requirements: 14.2, 14.3, 14.4, 14.5, 14.6, 14.8_
+  - [ ] 8.3 Key registry and renderer
+    - `KeyRegistry` (id to position and action) and `Renderer.applyView` / `renderPosition`: bump epoch, draw key cells, start or stop the scheduler from the presence of scene cells, restore on stop, handle keys that appear later.
+    - Tests: SC-3 restore equals Resting image for the current state; SC-4 no image after stop; SC-7 no scene image after a drawer opens; SC-8 late appearance during and after a scene.
+    - _Requirements: 4.2, 4.3, 4.5, 4.7, 14.9, 14.10_
+
+- [ ] 9. DeckStore
+  - [ ] 9.1 DeckStore wiring
+    - `store.ts`: owns `RouterState`, `WorkState`, mood and epoch; `press`, `hookEvent`, `keyAppeared`, `keyLost`, `tick`; emits `WORK_START` and `WORK_END` only on a change of `workActive`; evaluates auto-close predicates after each change; passes `RUN` effects to a handler.
+    - Tests: duplicate `SUBMIT` emits one `WORK_START`; Stop key emits `WORK_END` and suppresses `SUBMIT` for the window; `keyLost` closes an open drawer and keeps working; auto-close predicate closes only its drawer.
+    - _Requirements: 4.6, 4.9, 5.5, 5.6, 7.1, 7.3, 7.5, 7.6, 8.9_
+  - [ ] 9.2 Working screen scenario test
+    - Scenario with fakes: open Git, press Review Changes (flow marked `submitsPrompt`), `SUBMIT` arrives, drawer closes, every position gets a scene tile except Stop, presses on other keys do nothing, `STOP_HOOK` returns to home with all keys restored.
+    - Tests: the scenario of R9.9 for Phase 1 (only Stop live).
+    - _Requirements: 9.1, 9.2, 9.3, 9.4, 9.6, 9.9_
+
+- [ ] 10. Hook server and hook install
+  - [ ] 10.1 Hook server
+    - `hooks/server.ts` per the design: listen on `127.0.0.1`, pipeline order Host, Origin, route, method, body cap 64 KiB, JSON, session id; routes `POST /v1/hook/prompt-submit`, `POST /v1/hook/agent-stop`, `GET /v1/health` returning only `{"status":"ok"}`; `EADDRINUSE` handled.
+    - Tests: HS-1 to HS-6 on a real server with port 0; port-in-use logs once and does not throw; health body has no ids or paths.
+    - _Requirements: 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 6.7, 6.8, 6.9, 6.10, 6.11, 30.7_
+  - [ ] 10.2 Hook definition and installer
+    - `.kiro/hooks/phantomdeck-hooks.json` in the format chosen by spike 1.5, with `__PORT__`. `install-hooks.ts`: reads port from config, writes only `phantomdeck-hooks.json`, refuses to overwrite a file whose hooks do not all start with `phantomdeck-`, idempotent, `--dry-run`, `--uninstall`, prints actions.
+    - Tests: with a temporary home directory containing a foreign `mxkiro-bridge.json`, install, reinstall, dry run and uninstall leave the foreign file byte-identical; the hook command contains `127.0.0.1`, `-X POST`, a timeout and `exit 0`; custom port is substituted.
+    - _Requirements: 8.1, 8.2, 8.3, 8.4, 8.5, 8.6, 8.7_
+
+- [ ] 11. Plugin shell and first working deck
+  - [ ] 11.1 Slot action, DeckPort and plugin entry
+    - `slot-action.ts`, `deck-port.ts`, `plugin.ts`, `mac-automation.ts` stub: register the slot action, map willAppear, willDisappear and keyDown to the store, implement `DeckPort` on the registry, start the hook server and the store, `streamDeck.connect()`. Rollup builds `bin/plugin.js`.
+    - Tests: unit tests of `SlotAction` with a fake SDK event (coordinates mapped, events without coordinates ignored); `npm run build` succeeds.
+    - _Requirements: 2.5, 4.6, 4.7, 29.5_
+  - [ ] 11.2 Profile auto-switch
+    - `profile-manager.ts`: on application launch switch every connected DeviceType 0 device to `PhantomDeck`; log and continue on failure.
+    - Tests: fake SDK: launch event switches each connected classic device and skips others; a rejected switch logs a warning and does not throw.
+    - _Requirements: 28.2, 28.3, 28.4_
+  - [ ] 11.3 (manual) First deck check
+    - Link the plugin, install the profile, install the hooks with task 10.2, submit a prompt in Kiro. Confirm: the home page shows icons and placeholders; a prompt turns the deck into the normal scene with only Stop live; Stop and the agent stop hook return home.
+    - Tests: owner confirms each item; record in `docs/spikes/phase1-first-deck.md`.
+    - _Requirements: 3.2, 3.3, 9.1, 9.2, 9.6_
+  - [ ] 11.4 (spike, manual) S2: frame rate, ordering and SVG fonts
+    - Measure the achievable `setImage` rate for 15 keys, check that a stop leaves no late frame, and check placeholder text on hardware. Set `sceneFrameIntervalMs`. If SVG text is poor, record the rasterize-at-build fallback and open a task for it.
+    - Tests: owner confirms; interval default updated and recorded in `docs/spikes/S2-render.md`.
+    - _Requirements: 14.3, 14.9, 3.3_
+
+- [ ] 12. Session health and mood
+  - [ ] 12.1 Health parser
+    - `health/parser.ts`: pure chunk parser returning the last `contextUsage` percentage and the sum of `images` lengths for `user` records; skips blank, malformed and partial lines.
+    - Tests: HL-1; examples from a real `messages.jsonl` shape (synthetic data in the test, not copied from the user's sessions).
+    - _Requirements: 11.1, 11.2_
+  - [ ] 12.2 Incremental reader
+    - `health/reader.ts`: per absolute path `{mtimeMs, size, offset, remainder, usage, media}`, read only appended bytes, reset on truncation, bounded work for large files.
+    - Tests: HL-2 incremental equals full parse for any chunking; HL-3 isolation across files in any read order; truncation resets; unchanged mtime and size causes no read.
+    - _Requirements: 11.4, 11.6, 30.6_
+  - [ ] 12.3 Session locator
+    - `health/locator.ts`: find the session directory for a validated id (candidates from 4.1) under `~/.kiro/sessions/*`; no hash computation; no id means newest `sess_*/messages.jsonl`; an id that is not found means unknown health; cache found paths; retry misses at most every 3 s.
+    - Tests: fake file tree: exact id found with and without `sess_` prefix; unknown id returns unknown, not the newest file; no id returns the newest; retry rate limited; directories that are not `sess_*` are ignored in fallback.
+    - _Requirements: 11.3, 11.5_
+  - [ ] 12.4 Mood function
+    - `health/mood.ts` with the thresholds from config (60, 75, 50, 70).
+    - Tests: MD-1 monotonic; MD-2 more severe axis wins and the exact boundaries; unknown health gives `normal`.
+    - _Requirements: 12.1, 12.2, 12.3, 12.4, 12.5, 12.6, 12.8_
+  - [ ] 12.5 Health polling wired to the store
+    - Poll the working session every 3000 ms while `workActive`, read once on `WORK_START`, send `ACTIVITY` when a file grows, set the mood in the store, apply the mood only while working.
+    - Tests: fake clock and file system: poll starts on work start, stops on work end; a context change moves the mood to `worried` and then `onfire`; idle never polls; mood changes mid-scene go through the scheduler without a blank (integration with 8.2).
+    - _Requirements: 9.7, 11.7, 12.7_
+  - [ ] 12.6 (manual) Mood check on hardware
+    - Owner runs a Kiro session and confirms the mood scene follows context usage (use a long session or a test file with lowered thresholds in config).
+    - Tests: owner confirms normal, worried and onfire scenes each appear; record in `docs/spikes/phase1-mood.md`.
+    - _Requirements: 12.2, 14.5_
+
+- [ ] 13. Automation layer
+  - [ ] 13.1 AutomationPort and shortcuts
+    - `automation/port.ts` interface as in the design; `automation/shortcut.ts` with `parseShortcut` and `formatShortcut`; in-memory fake `AutomationPort` for tests.
+    - Tests: SH-1 round trip; invalid shortcut strings are rejected with a message; the fake records calls in order.
+    - _Requirements: 29.1_
+  - [ ] 13.2 Temporary directories
+    - `automation/temp-dir.ts`: `mkdtemp` under `os.tmpdir()` with prefix `phantomdeck-`, mode 0700, removal helper, start-up sweep of directories older than one hour.
+    - Tests: directory mode is 0700; names are unique; sweep removes old `phantomdeck-*` directories and leaves others; removal on thrown error.
+    - _Requirements: 19.6, 20.6, 29.3_
+  - [ ] 13.3 osascript error classification
+    - `classifyOsaError(exitCode, stderr)` returning `PermissionError(kind)`, `KiroNotRunning` or `Unknown`.
+    - Tests: recorded sample stderr strings for Accessibility, Automation and Screen Recording; unknown errors never include the arguments in the message.
+    - _Requirements: 29.4, 29.6_
+  - [ ] 13.4 MacAutomation basics
+    - `mac-automation.ts` and static JXA scripts: `pressShortcut`, `activateKiro`, `isKiroFrontmost` (bundle id `dev.kiro.desktop`), `notify`, `delay`. All through `execFile` with argument arrays; scripts read `argv`.
+    - Tests: with a mocked `execFile`, each call builds the expected argument array, passes text only as an argument, and never uses a shell string.
+    - _Requirements: 16.6, 29.1, 29.2_
+  - [ ] 13.5 Pasteboard primitives
+    - JXA scripts and wrappers for `snapshot`, `restore`, `writeText` (stdin), `readText`, `writeFileRefs`. Snapshot stores every item and type.
+    - Tests: mocked `execFile` for argument construction; snapshot serialization round-trips arbitrary binary data (property test over random byte arrays).
+    - _Requirements: 16.1, 16.2, 16.5_
+  - [ ] 13.6 (spike, manual) S4: pasteboard restore on a real Mac
+    - Copy an image, then a file, then rich text; run snapshot, overwrite, restore; confirm each is intact.
+    - Tests: owner confirms; record in `docs/spikes/S4-pasteboard.md`. If restore fails for a type, record which and open a task.
+    - _Requirements: 16.2_
+  - [ ] 13.7 ClipboardSession
+    - `withClipboard`: mutex, snapshot first, restore in `finally`, `BusyError` for a second concurrent flow.
+    - Tests: restore runs on success, throw and cancellation; second concurrent call rejects without touching the clipboard; restore is called exactly once per call (property over random success and failure sequences).
+    - _Requirements: 16.1, 16.3, 16.4_
+  - [ ] 13.8 Chat focus strategy
+    - `ChatFocusStrategy` with `assumeFocused` (activate Kiro only) and `cmdShiftL`, selected by config using the result of spike 1.6. Flows call `focus.ensure()` only.
+    - Tests: `assumeFocused` sends no keystroke; `cmdShiftL` sends exactly Cmd+Shift+L; not-running Kiro returns `KiroNotRunning` with no keystroke.
+    - _Requirements: 16.6, 16.7, 16.8_
+  - [ ] 13.9 ActionRunner and feedback mapping
+    - `ActionRunner.run(actionId)` looks up the flow, applies PromptGuard, catches every error, returns `FlowResult`; the slot action maps `ok` to `showOk`, `alert` to `showAlert`, `ignored` to nothing. Permission and missing-tool errors produce a notification that names the cause.
+    - Tests: a flow that throws never rejects the runner; each error class maps to the expected `FlowResult` and notification; a rejected promise inside a flow does not surface as an unhandled rejection.
+    - _Requirements: 29.4, 29.7, 7.7_
+
+- [ ] 14. Prompt and snippet keys
+  - [ ] 14.1 Catalogue
+    - `catalogue/prompts.ts`: all texts from the reference for Ops, snippets, Commit, Start Spec, Understand Workspace and Go!; new texts for Review Changes, PR Description, Resolve Conflicts, Next Task and Update Spec marked `verified: false`; `fileContext: true` only for the nine Ops entries.
+    - Tests: every `ActionId` in the Layout that is a prompt or snippet has a catalogue entry; exactly the nine Ops entries have `fileContext`; the five new entries are `verified: false`.
+    - _Requirements: 15.1, 15.5, 15.6_
+  - [ ] 14.2 Prompt send flows
+    - Flows for Ops (activate, Cmd+L, paste, Return), Git, Specs and Go! (activate, focus strategy, paste, Return), inside `withClipboard`, flagged `submitsPrompt`.
+    - Tests: with the fake port, the call sequence is exact for each flow type; Cmd+L appears only in Ops; clipboard restored after success and failure; the Go! text is literally `Go!`.
+    - _Requirements: 15.3, 15.4, 15.7, 16.1, 16.7_
+  - [ ] 14.3 Snippet flow
+    - Activate Kiro, focus strategy, paste the text prefixed with one space, no Return, no Cmd+L.
+    - Tests: sequence has no Return and no Cmd+L; the pasted text starts with one space; clipboard restored.
+    - _Requirements: 15.2, 16.1_
+  - [ ] 14.4 Cmd+L scan test
+    - A test scans flow modules and fails if a Cmd+L keystroke is built anywhere outside the Ops flow.
+    - Tests: passes on the tree; fails on a planted fixture module.
+    - _Requirements: 15.6, 16.7_
+  - [ ] 14.5 Stop flow
+    - `flows/stop.ts`: working means `STOP_KEY` via the store and nothing else; idle means `showAlert`; `StopHandlers` map with an `ide` handler.
+    - Tests: pressing Stop sends no keystroke (fake port records none); idle press alerts only; the store returns home and suppresses `SUBMIT` for the window; no source file contains a cancel claim string such as "cancel" in user-visible text.
+    - _Requirements: 24.1, 24.2, 24.3, 24.4, 24.5_
+  - [ ] 14.6 (manual) Prompt keys in Kiro
+    - Owner tests Snippets, Kiro Ops, Git, Specs and Go! in the real Kiro IDE with the chosen focus strategy. Record any key whose text needs a rewrite (the five new prompts).
+    - Tests: owner confirms each key; results recorded in `docs/spikes/phase1-prompts.md`.
+    - _Requirements: 15.2, 15.3, 15.4, 15.5_
+
+- [ ] 15. Ask Kiro basket
+  - [ ] 15.1 Basket decision function
+    - `flows/basket.ts` `decide(copied, items, kiroFront)` pure.
+    - Tests: BK-5 total and exclusive; examples for add, empty, not-foreground and flush; flush text joins with a blank line.
+    - _Requirements: 17.2, 17.3, 17.4, 17.5_
+  - [ ] 15.2 Basket flow
+    - The shell around `decide`: busy flag, `withClipboard`, clear, Cmd+C, delay, read, decide, add or flush, restore items on failure, in-memory only, counts only in logs.
+    - Tests: BK-1 conservation, BK-2 order, BK-3 clipboard restored once per press, BK-4 busy rejection; failure on paste leaves items in the original order.
+    - _Requirements: 17.1, 17.6, 17.7, 17.8, 17.9_
+  - [ ] 15.3 Basket feedback
+    - Notifications `Added to basket (n)`, `Nothing selected`, `Switch to Kiro first`, flushed count; `showOk` for added and flushed, `showAlert` for the rest.
+    - Tests: each outcome produces the exact notification text and feedback kind.
+    - _Requirements: 17.2, 17.3, 17.4, 17.5, 17.6_
+  - [ ] 15.4 (manual) Basket on hardware
+    - Owner selects text in two apps, presses Ask Kiro twice, switches to Kiro, presses it again with nothing selected, and checks the pasted text and the restored clipboard.
+    - Tests: owner confirms; recorded in `docs/spikes/phase1-basket.md`.
+    - _Requirements: 17.1, 17.2, 17.5_
+
+- [ ] 16. Struct
+  - [ ] 16.1 Struct flow
+    - Frontmost check, Cmd+A, Cmd+C, read, empty text alerts, build the rewrite instruction with the quoted text, paste, Return, restore clipboard. No Cmd+L.
+    - Tests: sequence with the fake port; empty input produces `alert` and no paste; not frontmost produces the notification and no keystroke; clipboard restored on every path.
+    - _Requirements: 18.1, 18.2, 18.3, 18.4_
+
+- [ ] 17. Voice and Term to Chat
+  - [ ] 17.1 Voice flow
+    - Send the configured Dictation shortcut to the frontmost app; without a configured shortcut show the setup notification and `showAlert` and send nothing.
+    - Tests: configured shortcut is sent exactly once; missing shortcut sends nothing and notifies.
+    - _Requirements: 23.1, 23.2, 23.4_
+  - [ ] 17.2 (spike, manual) S8a: verify Term to Chat shortcut
+    - Verify Cmd+Shift+R (`kiroAgent.sendTerminalToChat`) by hand on the installed Kiro. Record the result and version in `docs/kiro-shortcut-verification.md`.
+    - Tests: owner confirms; the document has a row with the Kiro version and the observed behavior.
+    - _Requirements: 22.2_
+  - [ ] 17.3 Term to Chat flow
+    - Send Cmd+Shift+R to Kiro. No Cmd+L, no clipboard writes. If 17.2 failed, the key stays inert and the failure is recorded.
+    - Tests: the fake port records exactly one shortcut and no pasteboard call.
+    - _Requirements: 22.1, 22.3_
+
+- [ ] 18. Screenshot
+  - [ ] 18.1 Screenshot flow with folder watching
+    - `ScreenCapturePort.captureRegion` (folder from `defaults read com.apple.screencapture location`, trigger interactive capture, accept any new png, jpg or heic file within 30 s, no name filter); flow: capture, private temp dir, `toJpeg(1920, 80)`, `writeFileRefs`, Cmd+V inside `withClipboard`, cleanup after delay.
+    - Tests: fake folder: a new file with a non-English name is accepted; no new file means cancelled with nothing left on disk and the clipboard untouched; JPEG parameters passed; temp directory removed; clipboard restored.
+    - _Requirements: 19.1, 19.2, 19.3, 19.4, 19.5, 19.6, 19.7_
+  - [ ] 18.2 (spike, manual) S3: `screencapture -i`
+    - Test `screencapture -i <private path>` as capture method: cancel leaves no file, needs which permission, behavior with the floating thumbnail. If it works, ask the owner to amend R19.1 to R19.3, then replace the watcher in a follow-up task.
+    - Tests: owner confirms; result in `docs/spikes/S3-screencapture.md`.
+    - _Requirements: 19.1, 19.2, 19.3_
+  - [ ] 18.3 (manual) Screenshot on hardware
+    - Owner takes a screenshot, cancels one, and checks the chat attachment, the Desktop and the clipboard.
+    - Tests: owner confirms; recorded in `docs/spikes/phase1-screenshot.md`.
+    - _Requirements: 19.3, 19.4, 19.5_
+
+- [ ] 19. Screen Rec
+  - [ ] 19.1 Screen Rec flow
+    - Dialog (Cancel, Long, Quick); Quick 5 frames at 500 ms, Long 10 frames at 800 ms; capture first, then `toJpeg(1280, 70)`; paste each frame one after another inside one `withClipboard`; cleanup after 30 s and at start-up; missing permission produces the named notification.
+    - Tests: fake port: frame counts and intervals for each choice; Cancel does nothing; paste order; an empty capture file raises the permission notification; temp directory removed; clipboard restored once.
+    - _Requirements: 20.1, 20.2, 20.3, 20.4, 20.5, 20.6, 20.7_
+
+- [ ] 20. Phone Rec
+  - [ ] 20.1 Receiver
+    - `receiver/phone-receiver.ts`: starts on demand on `receiverPort`, `0.0.0.0`, path `/upload/<token>`, POST only, content types multipart, `image/*`, `video/*`, 50 MB limit with `busboy`, private temp dir, generated file name, closes on first valid upload or after 60 s, one start at a time. Generate and store the token on first use.
+    - Tests: real server on port 0: wrong path 404, wrong method 405, wrong type 415, oversize rejected, success closes the server, timeout closes it, second start ignored, client file name never used.
+    - _Requirements: 21.1, 21.2, 21.3, 21.4, 21.5_
+  - [ ] 20.2 Phone Rec flow
+    - Notification with host name and LAN IPv4 addresses and the full URL; photo pasted as a file reference; video through `ffprobe` and `ffmpeg` (1 fps, width 1280, portrait rotated), 8 frames spread evenly including first and last, pasted one by one; missing `ffmpeg` raises the named notification; cleanup.
+    - Tests: frame selection function (property: result has at most 8 items, includes first and last, is ordered, evenly spread); fake port sequences for photo and video; missing tool path.
+    - _Requirements: 21.1, 21.6, 21.7, 21.8, 21.9_
+  - [ ] 20.3 (manual) Phone Rec on hardware
+    - Owner builds the iPhone Shortcut for the URL, sends a photo and a short video, checks the attachments, and confirms the receiver closes afterwards.
+    - Tests: owner confirms; Shortcut steps recorded for the docs task.
+    - _Requirements: 21.3, 21.6, 21.7_
+
+- [ ] 21. (spike, manual) S6: media count validity
+  - [ ] 21.1 Check whether file-reference attachments count as images
+    - Send a screenshot through the Screenshot key, then read the session's `messages.jsonl` and see whether `images` grew.
+    - Tests: owner confirms; result in `docs/spikes/S6-media-count.md`. If not counted, record the consequence for the media mood and ask the owner how to proceed.
+    - _Requirements: 11.1, 12.3_
+
+- [ ] 22. Phase 1 documentation and steering
+  - [ ] 22.1 README and setup guide
+    - Rewrite the README: macOS only, honest Stop description, installing the plugin, installing the hooks, Dictation shortcut, macOS permissions, ffmpeg, the iPhone Shortcut, the chat-focus precondition if it still applies.
+    - Tests: a docs check script verifies the README contains no claim of Windows support and no sentence describing Stop as cancelling IDE work; links resolve.
+    - _Requirements: 23.3, 24.2, 24.6, 31.1, 31.2, 31.3_
+  - [ ] 22.2 Attribution
+    - Update `NOTICE` with the reference projects and the copyright holders read from their LICENSE files; add source file header comments where code is adapted.
+    - Tests: a check script finds a NOTICE entry for each reference project from which a file declares adapted code.
+    - _Requirements: 31.4_
+  - [ ] 22.3 Steering updates
+    - Update `product.md` (Sessions drawer content and layout, phases) and `kiro-gotchas.md` (installed Kiro version, Cmd+Shift+L finding, hook format finding, results of spikes) after owner review.
+    - Tests: none (docs); owner approves the diff.
+    - _Requirements: 25.7_
+
+- [ ] 23. Phase 1 checkpoint
+  - [ ] 23.1 Full verification
+    - Run the full suite, typecheck, `check-layout`, asset build and plugin build. Owner runs the end-to-end list: profile switch on Kiro launch, every Phase 1 key, working screen with all three moods, Stop, hook install and uninstall.
+    - Tests: all green; owner confirms the list; record in `docs/spikes/phase1-acceptance.md`.
+    - _Requirements: 9.9, 28.2, 30.1_
+
+### Phase 2: Sessions, Stats, CLI stub and live Sessions key
+
+- [ ] 24. Live Sessions key and working-screen completion
+  - [ ] 24.1 Enable the Sessions opener
+    - Set `shippedPhase` to 2. The Sessions opener becomes available; on the working screen it is a Live key and opens the Sessions drawer; BACK from that drawer returns to the working screen.
+    - Tests: RT-4 and RT-8 with the phase 2 layout; RT-6 and RT-7 for the Sessions path; WORK_END while in the Sessions drawer lands on home; scheduler suspends while the drawer is open and resumes on BACK.
+    - _Requirements: 5.8, 5.9, 9.3, 9.5, 14.11_
+  - [ ] 24.2 Phase 2 scenario test
+    - Scenario: open Git, press Review Changes, `SUBMIT` arrives; only Sessions and Stop remain visible; open Sessions; BACK returns to the scene; `STOP_HOOK` returns home.
+    - Tests: the full scenario of R9.9 with both Live keys.
+    - _Requirements: 9.9, 5.11_
+
+- [ ] 25. Multiple sessions
+  - [ ] 25.1 Multi-session integration test
+    - Integration of tracker, store and router: sessions A and B working, `STOP_HOOK(A)` keeps the working screen, `STOP_HOOK(B)` returns home; mood follows the most recently submitted working session; per-session timeout.
+    - Tests: WT-5 at store level; mood source test; timeout of one session does not end the other.
+    - _Requirements: 10.2, 10.3, 10.4, 10.6_
+
+- [ ] 26. Sessions drawer shortcut keys
+  - [ ] 26.1 Verification document and inert keys
+    - Create `docs/kiro-shortcut-verification.md` with one row per shortcut, status `untested`. Every Sessions key except any already verified renders its placeholder and ignores presses.
+    - Tests: catalogue marks every Sessions shortcut `verified: false`; a pressed unverified key sends no keystroke.
+    - _Requirements: 25.1, 25.2, 25.4_
+  - [ ] 26.2 (manual) Verify and implement Previous Tab
+    - Verify Cmd+Opt+Left on the installed Kiro with the chat focused and not focused; record. If it works, implement the flow and mark `verified: true`.
+    - Tests: owner confirms; flow test sends exactly Cmd+Opt+Left; the key is inert while `verified: false`.
+    - _Requirements: 25.2, 25.3, 25.6_
+  - [ ] 26.3 (manual) Verify and implement Next Tab
+    - Same for Cmd+Opt+Right.
+    - Tests: owner confirms; flow test sends exactly Cmd+Opt+Right.
+    - _Requirements: 25.2, 25.3, 25.6_
+  - [ ] 26.4 (manual) Verify and implement Find in Chat
+    - Same for Cmd+F with the chat focused.
+    - Tests: owner confirms; flow test sends exactly Cmd+F.
+    - _Requirements: 25.2, 25.3, 25.6_
+  - [ ] 26.5 (manual) Verify and implement New Session
+    - Verify Cmd+T with chat focus; verify whether Cmd+Shift+L as the focus step attaches the file (uses the result of spike 1.6). Implement only a recipe that does not attach the active file.
+    - Tests: owner confirms; flow test never builds Cmd+L; sequence matches the verified recipe.
+    - _Requirements: 25.2, 25.3, 25.5_
+  - [ ] 26.6 (manual) Verify and implement Close Session
+    - Verify Cmd+W with chat focus and check what Cmd+W does without it. Ask the owner whether to add a double-press confirmation (Open Question 9). Implement as decided.
+    - Tests: owner confirms; flow test matches the decision (single press, or second press within the confirm window).
+    - _Requirements: 25.2, 25.3, 25.6_
+
+- [ ] 27. Stats drawer
+  - [ ] 27.1 Gauge SVG
+    - `images/gauge.ts`: `gaugeSvg(title, value, fraction?)` with color steps lavender, orange, red following the mood thresholds.
+    - Tests: valid SVG at 144x144; unknown value draws `--`; bar width follows the fraction; color step boundaries match the thresholds.
+    - _Requirements: 26.2, 26.5_
+  - [ ] 27.2 Credits and model sources
+    - Extend the reader with a credits accumulator (sum of `payload.promptTurnSummaries[].usage` in `usage_summary` records) and read `modelId` from `session.json` when its mtime changes.
+    - Tests: parser accumulates credits for synthetic records; incremental equals full for credits too (extend HL-2); missing `modelId` gives unknown; no source is assumed when no `usage_summary` exists.
+    - _Requirements: 26.3, 26.4_
+  - [ ] 27.3 (spike, manual) Verify Stats sources
+    - Run an IDE session, then check that `usage_summary` and `modelId` appear and what the unit is. If not, record it and ask the owner how the Credits and Model keys should behave.
+    - Tests: owner confirms; recorded in `docs/spikes/phase2-stats-sources.md`.
+    - _Requirements: 26.3, 26.4_
+  - [ ] 27.4 Stats drawer wiring
+    - Stat keys draw values from the health session (hook session, else last hook session, else newest by mtime); poll at the health interval while the drawer is open; pressing a stat key refreshes at once; no remaining-credits key.
+    - Tests: fake reader: values update on the poll tick; refresh on press; session selection order; polling stops when the drawer closes; the layout has no remaining-credits key.
+    - _Requirements: 26.1, 26.2, 26.6, 26.7, 26.8, 26.9_
+
+- [ ] 28. Kiro CLI stub
+  - [ ] 28.1 Stub drawer and contribution check
+    - The Kiro CLI opener at `(2,3)` opens the stub (BACK plus one placeholder at `(0,1)`). Add a test contribution that replaces the stub through the registry without touching core files.
+    - Tests: opener opens the stub; BACK closes it; a contribution replaces the stub and is validated; no source file in core references ACP, `kiro-cli` or approval.
+    - _Requirements: 27.1, 27.2, 27.3, 27.4_
+
+- [ ] 29. Phase 2 documentation and checkpoint
+  - [ ] 29.1 Documentation update
+    - Update the README and setup guide for the Sessions and Stats drawers, the verified shortcuts and the Stats data sources; update steering files with the verified facts.
+    - Tests: docs check script passes; owner approves the steering diff.
+    - _Requirements: 31.1, 31.2_
+  - [ ] 29.2 Phase 2 acceptance
+    - Run the full suite, typecheck, `check-layout`, builds. Owner runs the end-to-end list: Sessions key during work, each verified shortcut, Stats values, CLI stub, two parallel sessions.
+    - Tests: all green; owner confirms the list; record in `docs/spikes/phase2-acceptance.md`.
+    - _Requirements: 9.5, 10.2, 25.1, 26.1, 27.2, 30.1_
+
+## Task Dependency Graph
+
+Every wave holds one task, because each task is its own commit and push. Order follows the numbering. Parent items complete when their sub-tasks complete.
+
+```json
+{
+ "waves": [
+  {
+   "id": 0,
+   "tasks": [
+    "1.1"
+   ]
+  },
+  {
+   "id": 1,
+   "tasks": [
+    "1.2"
+   ]
+  },
+  {
+   "id": 2,
+   "tasks": [
+    "1.3"
+   ]
+  },
+  {
+   "id": 3,
+   "tasks": [
+    "1.4"
+   ]
+  },
+  {
+   "id": 4,
+   "tasks": [
+    "1.5"
+   ]
+  },
+  {
+   "id": 5,
+   "tasks": [
+    "1.6"
+   ]
+  },
+  {
+   "id": 6,
+   "tasks": [
+    "2.1"
+   ]
+  },
+  {
+   "id": 7,
+   "tasks": [
+    "2.2"
+   ]
+  },
+  {
+   "id": 8,
+   "tasks": [
+    "2.3"
+   ]
+  },
+  {
+   "id": 9,
+   "tasks": [
+    "3.1"
+   ]
+  },
+  {
+   "id": 10,
+   "tasks": [
+    "3.2"
+   ]
+  },
+  {
+   "id": 11,
+   "tasks": [
+    "3.3"
+   ]
+  },
+  {
+   "id": 12,
+   "tasks": [
+    "4.1"
+   ]
+  },
+  {
+   "id": 13,
+   "tasks": [
+    "4.2"
+   ]
+  },
+  {
+   "id": 14,
+   "tasks": [
+    "4.3"
+   ]
+  },
+  {
+   "id": 15,
+   "tasks": [
+    "5.1"
+   ]
+  },
+  {
+   "id": 16,
+   "tasks": [
+    "5.2"
+   ]
+  },
+  {
+   "id": 17,
+   "tasks": [
+    "6.1"
+   ]
+  },
+  {
+   "id": 18,
+   "tasks": [
+    "6.2"
+   ]
+  },
+  {
+   "id": 19,
+   "tasks": [
+    "6.3"
+   ]
+  },
+  {
+   "id": 20,
+   "tasks": [
+    "6.4"
+   ]
+  },
+  {
+   "id": 21,
+   "tasks": [
+    "7.1"
+   ]
+  },
+  {
+   "id": 22,
+   "tasks": [
+    "7.2"
+   ]
+  },
+  {
+   "id": 23,
+   "tasks": [
+    "7.3"
+   ]
+  },
+  {
+   "id": 24,
+   "tasks": [
+    "7.4"
+   ]
+  },
+  {
+   "id": 25,
+   "tasks": [
+    "7.5"
+   ]
+  },
+  {
+   "id": 26,
+   "tasks": [
+    "7.6"
+   ]
+  },
+  {
+   "id": 27,
+   "tasks": [
+    "8.1"
+   ]
+  },
+  {
+   "id": 28,
+   "tasks": [
+    "8.2"
+   ]
+  },
+  {
+   "id": 29,
+   "tasks": [
+    "8.3"
+   ]
+  },
+  {
+   "id": 30,
+   "tasks": [
+    "9.1"
+   ]
+  },
+  {
+   "id": 31,
+   "tasks": [
+    "9.2"
+   ]
+  },
+  {
+   "id": 32,
+   "tasks": [
+    "10.1"
+   ]
+  },
+  {
+   "id": 33,
+   "tasks": [
+    "10.2"
+   ]
+  },
+  {
+   "id": 34,
+   "tasks": [
+    "11.1"
+   ]
+  },
+  {
+   "id": 35,
+   "tasks": [
+    "11.2"
+   ]
+  },
+  {
+   "id": 36,
+   "tasks": [
+    "11.3"
+   ]
+  },
+  {
+   "id": 37,
+   "tasks": [
+    "11.4"
+   ]
+  },
+  {
+   "id": 38,
+   "tasks": [
+    "12.1"
+   ]
+  },
+  {
+   "id": 39,
+   "tasks": [
+    "12.2"
+   ]
+  },
+  {
+   "id": 40,
+   "tasks": [
+    "12.3"
+   ]
+  },
+  {
+   "id": 41,
+   "tasks": [
+    "12.4"
+   ]
+  },
+  {
+   "id": 42,
+   "tasks": [
+    "12.5"
+   ]
+  },
+  {
+   "id": 43,
+   "tasks": [
+    "12.6"
+   ]
+  },
+  {
+   "id": 44,
+   "tasks": [
+    "13.1"
+   ]
+  },
+  {
+   "id": 45,
+   "tasks": [
+    "13.2"
+   ]
+  },
+  {
+   "id": 46,
+   "tasks": [
+    "13.3"
+   ]
+  },
+  {
+   "id": 47,
+   "tasks": [
+    "13.4"
+   ]
+  },
+  {
+   "id": 48,
+   "tasks": [
+    "13.5"
+   ]
+  },
+  {
+   "id": 49,
+   "tasks": [
+    "13.6"
+   ]
+  },
+  {
+   "id": 50,
+   "tasks": [
+    "13.7"
+   ]
+  },
+  {
+   "id": 51,
+   "tasks": [
+    "13.8"
+   ]
+  },
+  {
+   "id": 52,
+   "tasks": [
+    "13.9"
+   ]
+  },
+  {
+   "id": 53,
+   "tasks": [
+    "14.1"
+   ]
+  },
+  {
+   "id": 54,
+   "tasks": [
+    "14.2"
+   ]
+  },
+  {
+   "id": 55,
+   "tasks": [
+    "14.3"
+   ]
+  },
+  {
+   "id": 56,
+   "tasks": [
+    "14.4"
+   ]
+  },
+  {
+   "id": 57,
+   "tasks": [
+    "14.5"
+   ]
+  },
+  {
+   "id": 58,
+   "tasks": [
+    "14.6"
+   ]
+  },
+  {
+   "id": 59,
+   "tasks": [
+    "15.1"
+   ]
+  },
+  {
+   "id": 60,
+   "tasks": [
+    "15.2"
+   ]
+  },
+  {
+   "id": 61,
+   "tasks": [
+    "15.3"
+   ]
+  },
+  {
+   "id": 62,
+   "tasks": [
+    "15.4"
+   ]
+  },
+  {
+   "id": 63,
+   "tasks": [
+    "16.1"
+   ]
+  },
+  {
+   "id": 64,
+   "tasks": [
+    "17.1"
+   ]
+  },
+  {
+   "id": 65,
+   "tasks": [
+    "17.2"
+   ]
+  },
+  {
+   "id": 66,
+   "tasks": [
+    "17.3"
+   ]
+  },
+  {
+   "id": 67,
+   "tasks": [
+    "18.1"
+   ]
+  },
+  {
+   "id": 68,
+   "tasks": [
+    "18.2"
+   ]
+  },
+  {
+   "id": 69,
+   "tasks": [
+    "18.3"
+   ]
+  },
+  {
+   "id": 70,
+   "tasks": [
+    "19.1"
+   ]
+  },
+  {
+   "id": 71,
+   "tasks": [
+    "20.1"
+   ]
+  },
+  {
+   "id": 72,
+   "tasks": [
+    "20.2"
+   ]
+  },
+  {
+   "id": 73,
+   "tasks": [
+    "20.3"
+   ]
+  },
+  {
+   "id": 74,
+   "tasks": [
+    "21.1"
+   ]
+  },
+  {
+   "id": 75,
+   "tasks": [
+    "22.1"
+   ]
+  },
+  {
+   "id": 76,
+   "tasks": [
+    "22.2"
+   ]
+  },
+  {
+   "id": 77,
+   "tasks": [
+    "22.3"
+   ]
+  },
+  {
+   "id": 78,
+   "tasks": [
+    "23.1"
+   ]
+  },
+  {
+   "id": 79,
+   "tasks": [
+    "24.1"
+   ]
+  },
+  {
+   "id": 80,
+   "tasks": [
+    "24.2"
+   ]
+  },
+  {
+   "id": 81,
+   "tasks": [
+    "25.1"
+   ]
+  },
+  {
+   "id": 82,
+   "tasks": [
+    "26.1"
+   ]
+  },
+  {
+   "id": 83,
+   "tasks": [
+    "26.2"
+   ]
+  },
+  {
+   "id": 84,
+   "tasks": [
+    "26.3"
+   ]
+  },
+  {
+   "id": 85,
+   "tasks": [
+    "26.4"
+   ]
+  },
+  {
+   "id": 86,
+   "tasks": [
+    "26.5"
+   ]
+  },
+  {
+   "id": 87,
+   "tasks": [
+    "26.6"
+   ]
+  },
+  {
+   "id": 88,
+   "tasks": [
+    "27.1"
+   ]
+  },
+  {
+   "id": 89,
+   "tasks": [
+    "27.2"
+   ]
+  },
+  {
+   "id": 90,
+   "tasks": [
+    "27.3"
+   ]
+  },
+  {
+   "id": 91,
+   "tasks": [
+    "27.4"
+   ]
+  },
+  {
+   "id": 92,
+   "tasks": [
+    "28.1"
+   ]
+  },
+  {
+   "id": 93,
+   "tasks": [
+    "29.1"
+   ]
+  },
+  {
+   "id": 94,
+   "tasks": [
+    "29.2"
+   ]
+  }
+ ]
+}
+```
