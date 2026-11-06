@@ -1,0 +1,600 @@
+# Requirements Document
+
+## Introduction
+
+PhantomDeck is a Halloween-themed Elgato Stream Deck plugin for macOS that turns a classic 15-key Stream Deck MK.2 (5x3, DeviceType 0) into a physical control panel for Kiro IDE. This spec, `phantomdeck-core`, covers the device-agnostic core (`packages/core`) and the Stream Deck surface (`packages/streamdeck-plugin`) for the IDE. The Kiro CLI drawer, ACP, approvals and real cancel belong to the separate spec `phantomdeck-cli`. This spec only reserves the CLI key and the drawer mechanism.
+
+The requirements keep behavior that already works in two read-only references and add the new layout, working screen and mood scenes:
+
+- `kirocan-streamdeck`: clipboard basket, session health parser, ghost animator design, screenshot, screen record and phone flows, prompt and snippet catalogue, profile auto-switch.
+- `musedeck`: overlay drawers, input priority, BACK at (0,0), force-close, key-level `excludeFromAnimation`, state-machine-to-UI approach.
+
+Facts in this document come from the steering files, `docs/kiro-cli-probe.md`, the reference source, the installed Kiro (`1.4.86`, its `kiro.kiro-agent/package.json` keybindings) and `~/.kiro/sessions` on the owner's machine. Anything not verified is marked **untested** or listed under "Open Questions". Nothing here is guessed.
+
+### Delivery phases
+
+Each phase leaves a working deck. The owner asked for a proposal on how to reach Phase 1 without throwaway work.
+
+**Proposal for Phase 1 (needs owner approval, Open Question 1).** Phase 1 already uses the final home page and the final layout data. Almost every reference behavior lives inside a drawer (Snippets, Kiro Ops, Git Commit, Start Spec, Rec). A flat 15-key Phase 1 page would be thrown away in Phase 2. So Phase 1 also contains the data-driven drawer engine and a minimal router (home, drawer, working). Keys whose feature arrives in Phase 2 carry `availableFrom: 2` in the layout. They render as plain dark tiles with their label and ignore presses. Phase 2 removes the flag. No code is rewritten.
+
+| Phase | Content |
+|---|---|
+| 1 | Final layout data and generated profile; icon pipeline and placeholders; drawer engine; minimal router; hook server and hook install; working screen with only Stop live; session health and mood; scene build and scene player; every reference behavior; new prompt keys in Git and Specs drawers; Voice; profile auto-switch. Drawers Snippets, Kiro Ops, Git, Specs and Rec are live. |
+| 2 | Sessions drawer and its shortcut keys (each gated by manual verification); Stats drawer; Kiro CLI stub drawer; Sessions key live on the working screen with BACK returning to it; multi-session work tracking; full router property tests. |
+
+**Alternative (strict reading of the brief).** Phase 1 is a flat page of the reference keys, and Phase 2 introduces the home page and drawers. This costs one throwaway layout, one throwaway profile and a second round of profile generation.
+
+### Not carried over from the references
+
+The following are excluded on purpose (see Requirement 32): Stop sending Cmd+Escape and claiming a verified cancel; Cmd+L on Struct and New Session; unregistered route handlers (`onStruct`, `onAskKiro`, `onInlineChat`, `onTerminalToChat`, `onSnippet`, `onScroll`, `onSessionNavigate`, `onModelSwitch`); unused code (`navigateSession`, `scrollKiro`, `replaceChatInput`, `KiroAutomation.askKiro`, `AVAILABLE_MODELS`, the unstarted `WsServer`); `mediaBlocked` and `MEDIA_BLOCK_MIN`; HTTP servers bound to all interfaces (except the phone receiver, Requirement 21); clipboard overwrites without restore; seeded billing numbers; `PageManager`; unregistered `WebConsoleAction`, `PagePrevAction` and the duplicate `HaltAction`; `/tmp` logging with console overrides; keystroke automation as a CLI path; an unchecked state machine; the beam-animator race.
+
+### Scope
+
+In scope: macOS, Kiro IDE, classic MK.2. Out of scope on purpose: MCP, Windows, Kiro Crew, any CLI behavior (`phantomdeck-cli`), approve and deny keys.
+
+## Glossary
+
+- **Deck**: the physical classic 15-key Stream Deck MK.2.
+- **Position**: a key location `(row, col)`, row 0-2 and col 0-4. Tile index is `row * 5 + col`.
+- **Layout**: the single data declaration of every page and every key (Requirement 1).
+- **Home page**: the 5x3 page shown while Kiro is idle.
+- **Drawer**: a page that takes over all 15 positions and is opened by an opener key. Drawers are overlays rendered by the plugin, not Stream Deck profile pages (Open Question 2 in `product.md` is treated as "overlay" because it is proposed there).
+- **Opener key**: a home key marked `>` that opens a drawer.
+- **BACK key**: the up-arrow key at `(0,0)` in every drawer.
+- **Screen**: the current state of the Deck: `home`, `drawer(id)` or `working`.
+- **Router**: the pure reducer that owns the Screen (Requirement 5).
+- **Working screen**: the full-deck mood scene with the live keys on top.
+- **Live key**: a key that keeps its resting image and accepts presses on the working screen. Marked `excludeFromAnimation` in the Layout.
+- **Resting image**: the image a position shows for the current Screen when no scene plays.
+- **Scene**: the frame sequence for one mood, sliced into one tile per position.
+- **Mood**: `normal`, `worried` or `onfire`.
+- **Hook Server**: the local HTTP server that receives Kiro hook events.
+- **Hook event**: `prompt-submit` (Kiro started a turn) or `agent-stop` (Kiro finished). Kiro's own names differ by hook format (Open Question 3).
+- **Work session**: one Kiro IDE chat session, identified by the `session_id` in the hook payload.
+- **Health**: context usage percent and media count read from a session's `messages.jsonl`.
+- **Automation Layer**: the interface that wraps keystrokes, clipboard, frontmost-app query, notifications, screen capture, image conversion and child processes. Tests inject a mock.
+- **Chat input**: the Kiro IDE chat text field.
+- **File-oriented prompt**: a prompt about the active editor file (Kiro Ops keys only).
+- **Basket**: the in-memory queue of the Ask Kiro key.
+- **Receiver**: the temporary LAN HTTP server of the Phone Rec key.
+
+## Requirements
+
+### Requirement 1: Single-source deck layout
+
+**User Story:** As the owner, I want the whole layout declared as data in one place, so that the router, the renderer, the profile and the tests can never disagree.
+
+#### Acceptance Criteria
+
+1. THE Layout SHALL be one plain-data module in `packages/core` that declares the home page and every drawer, and every consumer (Router, renderer, profile generator, tests) SHALL read positions and key identities only from it.
+2. THE Layout SHALL declare for each key: `id`, `label`, `kind` (`action`, `opener`, `back`, `stat`, `empty`), `art` (an icon file name or none), `action` or `opens`, `excludeFromAnimation`, and `availableFrom` (phase number).
+3. THE Layout SHALL define exactly 15 positions for the home page and for each drawer, and every unused position SHALL be an explicit `empty` key rendered as a plain dark tile.
+4. THE Layout SHALL place a `back` key at `(0,0)` of every drawer, and no other key at `(0,0)` of any drawer.
+5. THE Layout SHALL define the home page as in the table below, and each drawer as in the tables that follow.
+6. THE Layout SHALL set `excludeFromAnimation` to true on exactly two keys: Sessions at `(0,4)` and Stop at `(2,4)`.
+7. IF the Layout contains a duplicate key id, an opener to an unknown drawer, a page that does not have 15 positions, a drawer without BACK at `(0,0)`, or an `art` file that does not exist in `assets/icons`, THEN the build and the test run SHALL fail with the offending id.
+
+Home page (`>` opens a drawer):
+
+| Row \ Col | 0 | 1 | 2 | 3 | 4 |
+|---|---|---|---|---|---|
+| 0 | Screenshot | Voice | Snippets > | Kiro Ops > | Sessions > |
+| 1 | Struct | Git > | Specs > | Go! | Ask Kiro |
+| 2 | Term to Chat | Stats > | Rec > | Kiro CLI > | Stop |
+
+Drawers (BACK is at `(0,0)` in all; slots not listed are `empty`):
+
+| Drawer | Row 0 (cols 1-4) | Row 1 | Behavior |
+|---|---|---|---|
+| Snippets | Be Honest, Don't Code Yet, Show Options, Explain Why | Keep Short, No Tests | paste text, do not send |
+| Kiro Ops | Criticize, Refactor, Write Tests, Explain | Fix Bug, Optimize, Review, Document, Simplify | file-context prompts with Cmd+L, sent |
+| Rec | Screen Rec, Phone Rec | none | capture flows |
+| Git | Commit, Review Changes, PR Description, Resolve Conflicts | none | plain prompts, sent |
+| Sessions (Phase 2) | New Session, Previous Tab, Next Tab, Close Session | Find in Chat | keyboard shortcuts, all untested |
+| Specs | Start Spec, Understand Workspace, Next Task, Update Spec | none | plain prompts, sent, quality untested |
+| Stats (Phase 2) | Context %, Media count, Credits this session, Model | none | live values drawn on the key |
+| Kiro CLI (Phase 2 stub) | one placeholder key at `(0,1)` | none | contents come from `phantomdeck-cli` |
+
+### Requirement 2: Shipped profile matches the layout
+
+**User Story:** As the owner, I want the shipped Stream Deck profile to match the Layout, so that a key never does something different from what the Layout says.
+
+#### Acceptance Criteria
+
+1. THE build SHALL generate the profile entries (action UUID per position, profile name, DeviceType 0) from the Layout, and SHALL NOT rely on hand-edited position lists.
+2. THE test suite SHALL read the generated profile and compare it with the Layout position by position, and SHALL fail on any difference in position count, action identity or device type.
+3. THE guarantee SHALL be the comparison test, not the generator: IF the profile format cannot be produced programmatically (Open Question 6), THEN a hand-made profile SHALL be committed and the same test SHALL parse it and compare it.
+4. WHEN the Layout changes, THE build SHALL fail until the profile is regenerated or updated to match.
+5. THE profile SHALL contain a PhantomDeck action on all 15 positions, because a drawer takes over all 15 keys.
+
+### Requirement 3: Key images, icons and placeholders
+
+**User Story:** As a user, I want every key to show Halloween art or a clear placeholder, so that the deck is readable and consistent.
+
+#### Acceptance Criteria
+
+1. THE build SHALL downscale each source icon in `assets/icons` (472x472) to 144x144 PNG into a generated folder, and SHALL NOT modify or write into `assets/`.
+2. WHERE a key has an `art` entry, THE renderer SHALL show that icon, and SHALL clear the Stream Deck title so that the label baked into the art is not doubled.
+3. WHERE a key has no art and is not `empty`, THE renderer SHALL generate a 144x144 placeholder: a dark-purple tile with a centered text label of at most two lines, legible at key size, taken from the Layout `label`.
+4. THE renderer SHALL render `empty` keys as a plain dark tile without a label.
+5. THE renderer SHALL render the BACK key from `back.png`.
+6. WHERE a key is `availableFrom` a later phase than the shipped phase, THE renderer SHALL render it as a dark tile with its label and THE Router SHALL ignore its presses.
+7. THE Layout SHALL use art and placeholders exactly as listed below.
+
+Keys with finished art (use the file by name; image content was not visually checked here):
+
+| Page | Keys |
+|---|---|
+| Home | Screenshot (`screenshot`), Struct (`struct`), Go! (`go`), Ask Kiro (`ask_kiro`), Term to Chat (`term_to_chat`), Stop (`stop`) |
+| All drawers | BACK (`back`) |
+| Snippets | Be Honest (`be_honest`), Don't Code Yet (`dont_code_yet`), Show Options (`show_options`), Explain Why (`explain_why`), Keep Short (`keep_short`), No Tests (`no_tests`) |
+| Kiro Ops | Criticize (`criticize`), Refactor (`refactor`), Write Tests (`write_tests`), Explain (`explain`), Fix Bug (`fix_bug`), Optimize (`optimize`), Review (`review`), Document (`document`), Simplify (`simplify`) |
+| Rec | Screen Rec (`screen_rec`), Phone Rec (`phone_rec`) |
+| Git | Commit (`commit`) |
+| Specs | Start Spec (`start_spec`), Understand Workspace (`understand`) |
+| Sessions | New Session (`new_session`) |
+
+Keys that need a generated text placeholder:
+
+| Page | Keys |
+|---|---|
+| Home (9 openers and inputs) | Voice, Snippets, Kiro Ops, Sessions, Git, Specs, Stats, Rec, Kiro CLI |
+| Git | Review Changes, PR Description, Resolve Conflicts |
+| Specs | Next Task, Update Spec |
+| Sessions | Previous Tab, Next Tab, Close Session, Find in Chat |
+| Kiro CLI stub | the stub key at `(0,1)` |
+
+Display keys (not art, not placeholders): Stats Context %, Media count, Credits this session and Model draw live values (Requirement 26).
+
+Note: `new_session.png` exists, so the Sessions drawer's New Session key uses art, although the brief listed Sessions drawer keys as placeholders.
+
+### Requirement 4: Drawer mechanism
+
+**User Story:** As a user, I want drawers that take over the whole deck and always let me go back, so that I never get stuck.
+
+#### Acceptance Criteria
+
+1. THE drawer engine SHALL be one data-driven implementation that renders any drawer from the Layout, and SHALL NOT use one hand-written class per drawer.
+2. WHEN a drawer opens, THE engine SHALL set the drawer image on all 15 visible positions in one pass.
+3. WHEN a drawer opens, THE engine SHALL stop or suspend any running scene before the first drawer image is set, and no scene frame SHALL be applied after that point.
+4. WHILE a drawer is open, THE Router SHALL give every key press to the drawer before any page action runs.
+5. WHEN BACK at `(0,0)` is pressed, THE Router SHALL close the drawer and restore the parent Screen's resting images on all positions.
+6. WHEN a drawer is open and any of its 15 keys disappears from the Deck, THE engine SHALL force-close the drawer so that no stuck state remains.
+7. WHEN a key appears while a drawer is open, THE engine SHALL render that key's drawer image, not the home image.
+8. WHEN an `empty` or unavailable key is pressed in a drawer, THE engine SHALL do nothing.
+9. THE drawer definition SHALL support an optional auto-close condition evaluated on each state change, so that `phantomdeck-cli` can close its drawer when the agent leaves the waiting-approval state. THE core SHALL define no approval drawer.
+10. THE drawer engine SHALL accept key contributions for a drawer id from outside the core, and SHALL validate them against the invariants of Requirement 1 (BACK at `(0,0)`, 15 positions).
+
+### Requirement 5: Navigation router
+
+**User Story:** As the owner, I want one pure router that owns the Screen, so that navigation is predictable and testable.
+
+#### Acceptance Criteria
+
+1. THE Router SHALL be a pure function `(state, event) -> state` with no I/O. Rendering and automation SHALL be derived from state changes outside it.
+2. THE Router state SHALL hold exactly one current Screen (`home`, `drawer(id)` or `working`) and, for a drawer opened from the working screen, the working parent.
+3. WHEN an opener key is pressed on `home`, THE Router SHALL move to `drawer(id)` with parent `home`.
+4. WHEN BACK is pressed in `drawer(id)`, THE Router SHALL move to the parent Screen.
+5. WHEN a work-start event arrives in any Screen, THE Router SHALL move to `working` and discard any open drawer.
+6. WHEN a work-end event arrives in any Screen, THE Router SHALL move to `home` and discard any open drawer.
+7. WHILE the Screen is `working`, THE Router SHALL accept presses only on Live keys, and SHALL ignore all others without calling any automation.
+8. WHEN Sessions is pressed on `working` (Phase 2), THE Router SHALL move to `drawer(sessions)` with parent `working`.
+9. WHEN BACK is pressed in `drawer(sessions)` whose parent is `working` and work is still active, THE Router SHALL move to `working`.
+10. WHEN a leaf action key is pressed in a drawer, THE Router SHALL keep the drawer open unless the action starts work (Open Question 8).
+11. FOR ALL event sequences, THE Router SHALL end in exactly one valid Screen, SHALL keep a parent depth of at most one, and SHALL NOT lose or duplicate the work flag or the open drawer.
+12. THE Router SHALL map a press at a position, given the state, to exactly one result: navigate, run action id, or ignore.
+
+### Requirement 6: Hook Server security and routes
+
+**User Story:** As the owner, I want the hook server to be local-only and hard to abuse from a browser, so that a web page cannot drive my deck.
+
+#### Acceptance Criteria
+
+1. THE Hook Server SHALL listen on `127.0.0.1` only, passing the host explicitly, and SHALL NOT listen on any other interface.
+2. THE default ports SHALL be HTTP 9958 and WebSocket 9957 (reserved, Open Question 11), and the HTTP port SHALL be configurable.
+3. THE Hook Server SHALL accept state-changing routes (`prompt-submit`, `agent-stop`) by POST only, and SHALL answer any other method on them with 405 and an `Allow` header without changing state.
+4. THE Hook Server SHALL NOT change state on any GET request.
+5. IF a request carries an `Origin` header, THEN THE Hook Server SHALL reject it with 403 before routing, on every route.
+6. IF the `Host` header is not `127.0.0.1:<port>` or `localhost:<port>`, THEN THE Hook Server SHALL reject the request with 403 (DNS rebinding).
+7. THE Hook Server SHALL NOT require a token, because hook files are committed to the repository.
+8. THE Hook Server SHALL cap the request body size, answer 400 for malformed JSON, 404 for unknown routes, and SHALL NOT crash on any input.
+9. THE Hook Server SHALL accept a `session_id` only if it matches a strict pattern (letters, digits, `_`, `-`, bounded length), because the id is later used to build a file path. Otherwise it SHALL reject the event with 400.
+10. THE read-only health route SHALL return only a status flag, and SHALL NOT return session ids, prompt text or paths.
+11. IF the HTTP port is already in use, THEN THE plugin SHALL log the error and keep all non-hook keys working, and SHALL NOT crash.
+
+### Requirement 7: Work state from hooks
+
+**User Story:** As a user, I want the deck to enter the working state only when Kiro really starts a turn, so that it never lies about what Kiro is doing.
+
+#### Acceptance Criteria
+
+1. WHEN a valid `prompt-submit` event arrives, THE core SHALL mark that Work session as working.
+2. THE core SHALL NOT enter working because a deck key was pressed (no optimistic working state).
+3. WHEN a valid `agent-stop` event arrives, THE core SHALL mark that Work session as idle.
+4. IF no `agent-stop` event arrives for a working Work session within a timeout, THEN THE core SHALL mark it idle. The timeout value is set in design, and a new `prompt-submit` for the same session SHALL restart it.
+5. WHEN Stop is pressed, THE core SHALL mark all Work sessions idle and SHALL ignore `prompt-submit` events for the following suppression window (reference: 5000 ms; the value is set in design).
+6. THE core SHALL tolerate duplicate, repeated and out-of-order hook events: a repeated `prompt-submit` SHALL only restart the timeout, and an `agent-stop` for an idle session SHALL be a no-op.
+7. WHEN a key that submits a prompt fires, THE core SHALL ignore further prompt-submitting keys until the `prompt-submit` event arrives or a guard timeout elapses (value set in design), and SHALL NOT change the Screen during that time.
+8. IF the guard timeout elapses without a `prompt-submit` event, THEN THE core SHALL log one warning that the hooks may not be installed.
+
+### Requirement 8: Hook definitions and install step
+
+**User Story:** As the owner, I want the hooks shipped in the repo and installed globally without touching my other hooks.
+
+#### Acceptance Criteria
+
+1. THE repository SHALL contain the PhantomDeck hook definitions under `.kiro/hooks`.
+2. THE install step SHALL copy them to `~/.kiro/hooks`, because hooks there are global and fire in every workspace.
+3. THE install step SHALL create or overwrite only the files it owns (name prefix `phantomdeck`), and SHALL NOT read, modify or delete any other file in `~/.kiro/hooks`, including `mxkiro-bridge.json`.
+4. THE install step SHALL be idempotent, SHALL offer a dry run, and SHALL offer an uninstall that removes only the files it owns.
+5. THE working hook SHALL deliver the `session_id` from the hook's stdin JSON to the Hook Server, the way the existing `mxkiro-bridge` hook obtains it (the transport is set in design; forwarding the raw stdin avoids a Python dependency).
+6. THE hook commands SHALL call `127.0.0.1` by literal address, use POST, use a short curl timeout, produce no output, and exit 0 even when PhantomDeck is not running, so that Kiro is never blocked.
+7. THE installed hook commands SHALL use the configured HTTP port.
+8. IF the hook formats differ between `.kiro/hooks` and `~/.kiro/hooks`, THEN THE repo SHALL ship each file in the format its location accepts (Open Question 3).
+9. WHEN a hook in the workspace and the global copy both fire, THE core SHALL handle the duplicates by Requirement 7.6.
+
+### Requirement 9: Working screen
+
+**User Story:** As a user, I want the whole deck to become a haunted scene while Kiro works, with only the keys I need still live.
+
+#### Acceptance Criteria
+
+1. WHEN Kiro starts working, THE Deck SHALL leave the open page or drawer and show the working screen.
+2. THE working screen SHALL play the current Mood scene across all 15 positions except Live keys.
+3. THE Live keys SHALL be Sessions at `(0,4)` and Stop at `(2,4)`, shown with their normal icons. In Phase 1 only Stop is live, because the Sessions drawer ships in Phase 2, and the Sessions position shows its scene tile.
+4. WHEN a non-live key is pressed on the working screen, THE Deck SHALL ignore the press, and SHALL NOT send any keystroke or prompt.
+5. WHEN Sessions is pressed on the working screen (Phase 2), THE Deck SHALL open the Sessions drawer with all its keys live and the scene suspended.
+6. WHEN Kiro becomes idle, THE Deck SHALL stop the scene, restore every key and show the home page.
+7. WHEN the working screen starts, THE Deck SHALL pick the Mood from an immediate health read, and SHALL start playing without waiting for that read.
+8. THE working screen SHALL NOT display prompt text.
+9. Example: GIVEN the user opened Git and pressed Review Changes WHEN Kiro submits the prompt THEN the Git drawer closes AND every position shows scene tiles AND only Sessions (Phase 2) and Stop remain visible with their normal icons AND pressing any other key does nothing.
+
+### Requirement 10: Work state across multiple sessions
+
+**User Story:** As a user with several Kiro chats, I want the deck to stay honest when I switch between them.
+
+#### Acceptance Criteria
+
+1. THE core SHALL track working state per Work session id.
+2. WHILE at least one Work session is working, THE Deck SHALL show the working screen.
+3. WHEN `agent-stop` arrives for one Work session, THE core SHALL remove only that session. THE Deck SHALL return to the home page only when no Work session is working.
+4. THE Mood SHALL follow the health of the most recently prompt-submitted Work session that is still working.
+5. THE core SHALL NOT depend on knowing which chat tab is in the foreground, because Kiro gives no signal for it.
+6. THE timeout of Requirement 7.4 SHALL apply per Work session.
+
+Proposal: when the user switches to another chat while one session works, the deck keeps the working screen for the session that works. The Deck does not follow the foreground tab. See Open Question 7.
+
+### Requirement 11: Session health reading
+
+**User Story:** As a user, I want the ghost mood to follow real context usage and media count of the working session.
+
+#### Acceptance Criteria
+
+1. THE health reader SHALL parse `messages.jsonl` lines of the form `{"payload": ...}`, SHALL keep the last `payload.value.usagePercentage` where `payload.key == "contextUsage"`, and SHALL sum `payload.images.length` over records with `payload.type == "user"`.
+2. THE health reader SHALL skip blank and malformed lines, including a partially written last line.
+3. THE health reader SHALL locate the file by globbing `~/.kiro/sessions/*/sess_<id>/messages.jsonl` for the exact validated session id, and SHALL NOT compute the workspace hash.
+4. THE health reader SHALL cache per file path, keyed by path with the file's mtime and size, so that switching to an older session shows that session's own health.
+5. IF no session id was provided, THEN THE health reader SHALL use the most recently modified `sess_*/messages.jsonl`. IF a provided id is not found, THEN it SHALL report unknown health, shown as `normal`.
+6. THE health reader SHALL re-read a file only when its mtime or size changed, and SHALL NOT block the event loop for a large file.
+7. WHILE a Work session is working, THE health reader SHALL poll its file at an interval (reference: 3000 ms) and SHALL read once immediately at work start.
+8. THE health reader SHALL NOT log file contents.
+
+### Requirement 12: Mood selection
+
+**User Story:** As a user, I want the scene to show a worried or burning ghost when my session is getting too long.
+
+#### Acceptance Criteria
+
+1. THE mood function SHALL be pure and map `(contextPercent, mediaCount)` to `normal`, `worried` or `onfire`.
+2. THE context rule SHALL be: 60 percent or more is `worried`, 75 percent or more is `onfire`. These match the reference and are consistent with the 80 percent `summarizationThreshold` seen in the probe notes (`kiro-cli-probe.md`).
+3. THE media rule SHALL be: 50 or more is `worried`, 70 or more is `onfire`. These are the reference values. The reference limit of 100 media segments is **unverified**.
+4. THE mood SHALL be the more severe of the context result and the media result.
+5. THE mood function SHALL be monotonic: raising either input SHALL NOT lower the mood.
+6. THE thresholds SHALL be constants in one place.
+7. THE mood SHALL apply only while Kiro works, and SHALL NOT change the idle deck.
+8. THE core SHALL NOT refuse media keys near the media limit in this spec (`product.md` open question 3). The reference constants `MEDIA_BLOCK_MIN` and `mediaBlocked` are dropped.
+
+### Requirement 13: Scene asset build
+
+**User Story:** As the owner, I want the scene frames converted into clean per-key tiles at build time.
+
+#### Acceptance Criteria
+
+1. THE build SHALL process the frames of `assets/normal` (6), `assets/worried` (5) and `assets/onfire` (6) in this order: trim dark border artifacts on every edge, normalize every frame to one size at the 5:3 deck ratio (720x432), correct background color, slice into 15 tiles of 144x144, write to a generated folder.
+2. THE build SHALL derive the frame count of each scene from the number of source files, accept any count of at least one, and fail with a clear message for zero frames.
+3. THE build SHALL reach 5:3 by cropping or by letterboxing, as chosen in design (Open Question 5), and SHALL apply the same choice to all scenes.
+4. THE build SHALL correct per-frame background color drift so that, within one scene, the background color measured in a defined region differs between any two frames by no more than a tolerance set in design.
+5. THE build SHALL name tiles by mood, frame and tile index `row * 5 + col`.
+6. THE build SHALL be deterministic: the same inputs SHALL produce byte-identical outputs.
+7. THE build SHALL NOT modify or write into `assets/`, and the generated folder SHALL NOT be committed.
+8. FOR ALL synthetic images, slicing and re-stitching the 15 tiles SHALL reproduce the normalized frame.
+
+### Requirement 14: Scene player
+
+**User Story:** As a user, I want a smooth full-deck animation that never flashes blank and always cleans up.
+
+#### Acceptance Criteria
+
+1. THE scene SHALL be a pure function of `(mood, row, col, frame)`, returning the tile of frame `frame mod N` where N is that mood's frame count and N is at least 1.
+2. WHEN a tick fires, THE scheduler SHALL set exactly one tile on each animated position and none on Live keys or on positions outside the 5x3 grid.
+3. THE scheduler SHALL animate by `setImage` calls on a timer, because the Deck has no GIF support. The interval is set in design after measuring the achievable rate (Open Question 5).
+4. THE scheduler SHALL use an injected clock and timer, so that tests do not wait.
+5. WHEN the Mood changes while the scene plays, THE scheduler SHALL use the new Mood from the next tick and SHALL NOT show a blank, cleared or placeholder frame.
+6. IF a tile is missing, THEN THE scheduler SHALL keep the key's current image, log once, and SHALL NOT clear the key.
+7. THE scheduler SHALL read each tile from disk once and cache it.
+8. IF the previous `setImage` calls have not completed, THEN THE scheduler SHALL skip the tick instead of queuing.
+9. WHEN the scene stops, THE scheduler SHALL set the Resting image of the current Screen on every visible key, including keys inside an open drawer, and no tick SHALL set an image after that.
+10. WHEN a key appears while a scene plays, THE scheduler SHALL show that key's scene tile. WHEN a key appears while no scene plays, THE renderer SHALL show its Resting image.
+11. WHEN the Sessions drawer opens over the working screen, THE scheduler SHALL suspend, and WHEN BACK returns to the working screen, it SHALL resume.
+
+### Requirement 15: Prompt, snippet and command keys
+
+**User Story:** As a developer, I want one-press prompts and snippets for Kiro.
+
+#### Acceptance Criteria
+
+1. THE core SHALL hold all prompt, snippet and command texts in one catalogue, keeping the reference texts for Criticize, Refactor, Write Tests, Explain, Fix Bug, Optimize, Review, Document, Simplify, Commit, Start Spec, Understand Workspace and the six snippets.
+2. WHEN a Snippets key is pressed, THE core SHALL activate Kiro, paste the snippet text prefixed with one space at the cursor, and SHALL NOT press Enter and SHALL NOT press Cmd+L.
+3. WHEN a Kiro Ops key is pressed, THE core SHALL activate Kiro, press Cmd+L, paste the prompt and press Enter.
+4. WHEN a Git, Specs or Go! key is pressed, THE core SHALL activate Kiro, paste the text, press Enter, and SHALL NOT press Cmd+L. Go! sends the literal text `Go!`.
+5. THE catalogue SHALL mark Review Changes, PR Description, Resolve Conflicts, Next Task and Update Spec as `verified: false` (quality untested). Their texts are written in design.
+6. THE core SHALL use Cmd+L only for catalogue entries marked `fileContext: true`, which are exactly the Kiro Ops keys, and a test SHALL fail if any other entry uses it.
+7. EACH of these flows SHALL follow Requirement 16.
+
+### Requirement 16: Chat focus and clipboard safety
+
+**User Story:** As a user, I want my clipboard back after every key, and no key that attaches a file I did not mean.
+
+#### Acceptance Criteria
+
+1. WHEN a flow writes the clipboard, THE Automation Layer SHALL snapshot all pasteboard items and types first, and SHALL restore them afterwards on success, failure and cancellation.
+2. THE restore SHALL preserve non-text content (images, files), not only plain text.
+3. THE Automation Layer SHALL run one clipboard flow at a time, and WHEN a second flow is requested while one runs, it SHALL be rejected with `showAlert`.
+4. THE flow SHALL wait for the paste to complete before restoring the clipboard. The wait is set in design (reference: 200 ms).
+5. THE core SHALL deliver text to the clipboard through a pipe or the pasteboard API, and SHALL NOT splice prompt, clipboard or path text into AppleScript or shell source.
+6. IF Kiro is not running, THEN THE flow SHALL show a notification and send no keystroke.
+7. THE core SHALL NOT use Cmd+L in any flow that is not file-oriented. The reference used it in file-paste flows, Struct and New Session; this is dropped.
+8. THE flows that need the chat input but do not use Cmd+L SHALL state in the documentation that the chat input must already have focus until Open Question 2 is resolved.
+
+### Requirement 17: Ask Kiro clipboard basket
+
+**User Story:** As a developer, I want to collect text from several apps and paste it into Kiro in one go.
+
+#### Acceptance Criteria
+
+1. WHEN Ask Kiro is pressed, THE Basket SHALL save the clipboard, clear it, send Cmd+C, wait briefly, and read the clipboard.
+2. IF the clipboard now holds non-empty text, THEN THE Basket SHALL append it to the queue, restore the original clipboard, show the notification `Added to basket (n)`, and show `showOk`.
+3. IF the clipboard is empty and the Basket is empty, THEN THE Basket SHALL restore the clipboard, show `Nothing selected`, and show `showAlert`.
+4. IF the clipboard is empty and the Basket has items and Kiro is not frontmost (`dev.kiro.desktop`), THEN THE Basket SHALL keep the items, restore the clipboard, show `Switch to Kiro first`, and show `showAlert`.
+5. IF the clipboard is empty and the Basket has items and Kiro is frontmost, THEN THE Basket SHALL join the items with a blank line, paste them at the cursor with Cmd+V, SHALL NOT press Cmd+L, wait for the paste, restore the original clipboard, clear the queue, show a flushed notification, and show `showOk`.
+6. IF the paste fails, THEN THE Basket SHALL put the items back in their original order, restore the clipboard, and show `showAlert`.
+7. WHILE a press is in progress, THE Basket SHALL reject a second press.
+8. THE Basket SHALL be in memory only, and SHALL log counts and lengths, never text.
+9. FOR ALL sequences of add, flush and failure events, THE Basket SHALL neither lose nor duplicate an item, SHALL keep item order, and SHALL restore the clipboard exactly once per press.
+
+### Requirement 18: Struct
+
+**User Story:** As a developer, I want my rough chat input rewritten into a clean prompt.
+
+#### Acceptance Criteria
+
+1. WHEN Struct is pressed and Kiro is frontmost, THE core SHALL select all in the chat input, copy it, and read the text. THE core SHALL NOT press Cmd+L.
+2. IF the text is empty, THEN THE core SHALL restore the clipboard, do nothing else, and show `showAlert`.
+3. IF the text is not empty, THEN THE core SHALL replace the chat input with the fixed rewrite instruction followed by the quoted text, press Enter, and restore the clipboard.
+4. IF Kiro is not frontmost, THEN THE core SHALL show `Switch to Kiro first` and send no keystroke.
+
+### Requirement 19: Screenshot
+
+**User Story:** As a developer, I want to grab a screen region and attach it to the chat.
+
+#### Acceptance Criteria
+
+1. WHEN Screenshot is pressed, THE core SHALL record the screenshot folder contents (from `defaults read com.apple.screencapture location`, default Desktop), trigger macOS interactive region capture, and wait up to 30 seconds for a new image file.
+2. THE core SHALL accept any new image file (png, jpg, heic) created after the trigger, and SHALL NOT filter by file name, because screenshot names depend on the system language.
+3. IF no file appears (user cancelled), THEN THE core SHALL leave no files and no clipboard change, and show no error beyond `showAlert`.
+4. WHEN a file appears, THE core SHALL move it into a private temporary directory (mode 0700, unique per run), convert it to JPEG at a maximum width of 1920 px and quality 80, and paste it into the chat as a file reference.
+5. THE core SHALL NOT use raw clipboard images, because the IDE does not accept them.
+6. THE core SHALL delete the temporary files after Kiro has had time to read them, and SHALL remove stale PhantomDeck temporary directories at startup.
+7. THE paste step SHALL follow Requirement 16.
+
+### Requirement 20: Screen Rec
+
+**User Story:** As a developer, I want a few screen frames sent to the chat.
+
+#### Acceptance Criteria
+
+1. WHEN Screen Rec is pressed, THE core SHALL show a dialog with Quick, Long and Cancel.
+2. WHEN Quick is chosen, THE core SHALL capture 5 frames at 500 ms intervals. WHEN Long is chosen, THE core SHALL capture 10 frames at 800 ms intervals. (These are the values the reference code uses; its comments state different numbers.)
+3. THE core SHALL convert each frame to JPEG at a maximum width of 1280 px and quality 70, in a private temporary directory.
+4. THE core SHALL paste each frame into the chat as a file reference, one after the other, following Requirement 16, and SHALL NOT use Cmd+L.
+5. WHEN Cancel is chosen, THE core SHALL do nothing.
+6. THE core SHALL delete the frames after a delay and at the next startup.
+7. IF the macOS Screen Recording permission is missing, THEN THE core SHALL show a notification that names the permission.
+
+### Requirement 21: Phone Rec and LAN receiver
+
+**User Story:** As a developer, I want to send a photo or short video from my iPhone to the chat.
+
+#### Acceptance Criteria
+
+1. WHEN Phone Rec is pressed, THE core SHALL start the Receiver on its own configurable port, separate from the Hook Server, and show a notification with the host name and the LAN addresses.
+2. THE Receiver is the only listener allowed on a LAN interface. Binding to all interfaces is a conscious exception, needed because the iPhone connects over the LAN. This requirement is the spec decision for it.
+3. THE Receiver SHALL listen only while a transfer is awaited, SHALL close after the first valid upload or after 60 seconds, and SHALL accept only one start at a time.
+4. THE Receiver SHALL accept POST only, accept `multipart/form-data`, `image/*` and `video/*`, cap the body at 50 MB, and answer a bad type with 415.
+5. THE Receiver SHALL store the upload in a private temporary directory, and SHALL NOT use the client's file name.
+6. WHEN a photo arrives, THE core SHALL paste it as a file reference.
+7. WHEN a video arrives, THE core SHALL extract frames with ffmpeg at 1 frame per second, scale to a width of 1280 px, rotate portrait video to landscape, cap at 8 frames spread evenly including the first and last, and paste each as a file reference.
+8. IF `ffmpeg` is not installed, THEN THE core SHALL show a notification that names it.
+9. THE paste steps SHALL follow Requirement 16, and THE core SHALL delete all temporary files afterwards.
+
+### Requirement 22: Term to Chat
+
+**User Story:** As a developer, I want to send terminal output to the Kiro chat.
+
+#### Acceptance Criteria
+
+1. WHEN Term to Chat is pressed, THE core SHALL send Cmd+Shift+R (`kiroAgent.sendTerminalToChat`) to Kiro.
+2. THE shortcut is declared in Kiro 1.4.86's `package.json` without a `when` clause, and its behavior is **untested**. A manual verification step SHALL be recorded before implementation.
+3. THE flow SHALL NOT press Cmd+L and SHALL NOT write the clipboard.
+
+### Requirement 23: Voice
+
+**User Story:** As a user, I want to dictate into Kiro with one key.
+
+#### Acceptance Criteria
+
+1. WHEN Voice is pressed and a Dictation shortcut is configured, THE core SHALL send that shortcut to the frontmost app.
+2. IF no shortcut is configured, THEN THE core SHALL show a notification that explains the setup, show `showAlert`, and send no keystroke.
+3. THE documentation SHALL describe the one-time setup: assign a Dictation shortcut in macOS Keyboard settings and enter it in the plugin.
+4. Where the shortcut is stored is decided in design (Open Question 13).
+
+### Requirement 24: Stop
+
+**User Story:** As a user, I want Stop to be honest about what it does.
+
+#### Acceptance Criteria
+
+1. WHEN Stop is pressed on the working screen, THE core SHALL mark all Work sessions idle and return the Deck to the home page. It SHALL NOT send Cmd+Escape, Ctrl+C or any other keystroke.
+2. THE core SHALL NOT display, log or document Stop as a cancel for IDE work, because Kiro has no cancel shortcut in 1.3.0 (re-check on 1.4.86, Open Question 4).
+3. WHEN Stop is pressed while idle, THE core SHALL do nothing except `showAlert`.
+4. THE core SHALL expose a Stop handler per work source (`ide`, `cli`) and SHALL implement only `ide`. `phantomdeck-cli` registers the `cli` handler that sends a real `session/cancel`.
+5. THE core SHALL contain no approve or deny key.
+6. THE next README update SHALL describe this behavior, as required by `product.md`.
+
+### Requirement 25: Sessions drawer (Phase 2)
+
+**User Story:** As a user, I want session shortcut keys, gated by verification so that none does something unexpected.
+
+#### Acceptance Criteria
+
+1. THE Sessions drawer SHALL contain New Session, Previous Tab, Next Tab, Close Session at row 0 and Find in Chat at row 1 col 0, with BACK at `(0,0)`.
+2. THE catalogue SHALL mark every shortcut `verified: false` for Kiro 1.3.0. The candidates from Kiro 1.4.86's `package.json` are listed below and are **untested**.
+3. BEFORE a shortcut key is implemented, THE tasks SHALL contain a manual verification step that records the result and the Kiro version in a repo document.
+4. UNTIL its verification is recorded, THE key SHALL render with its placeholder and ignore presses.
+5. THE New Session key SHALL NOT attach the active editor file.
+6. THE keys SHALL work on the Sessions drawer opened from home and from the working screen.
+7. THE Sessions drawer SHALL NOT claim to list sessions. `product.md` says "read-only listing"; the new layout has no listing keys (Open Question 9).
+
+Candidates (declared bindings, macOS, from `kiro.kiro-agent/package.json` 1.4.86):
+
+| Key | Candidate | Declared `when` | Concern |
+|---|---|---|---|
+| Previous Tab | Cmd+Opt+Left (`kiroAgent.chat.previousSessionTab`) | `kiroAgent.chatFocus && !kiroAgent.attachedSessionWindow` | needs chat focus |
+| Next Tab | Cmd+Opt+Right (`kiroAgent.chat.nextSessionTab`) | same | needs chat focus |
+| Close Session | Cmd+W (`kiroAgent.chat.closeSessionTab`) | same | outside chat focus, Cmd+W may close an editor tab or a window |
+| Find in Chat | Cmd+F (`kiroAgent.chat.openSearch`) | `kiroAgent.chatFocus` | needs chat focus |
+| New Session | Cmd+T (`kiroAgent.newSession`) | `kiroAgent.chatFocus && !kiroAgent.attachedSessionWindow` | needs chat focus first |
+| (focus helper) | Cmd+Shift+L (`kiroAgent.focusChatInput`) | none | the same command id as Cmd+L, so it may also attach the file (untested) |
+
+### Requirement 26: Stats drawer (Phase 2)
+
+**User Story:** As a user, I want live numbers about my session on the keys.
+
+#### Acceptance Criteria
+
+1. THE Stats drawer SHALL contain Context %, Media count, Credits this session and Model at row 0 cols 1-4, with BACK at `(0,0)`.
+2. THE Context % and Media count keys SHALL draw the values from the health reader (Requirement 11) as a value on the key image.
+3. THE Credits key SHALL draw the credits spent in the session. The candidate source is the sum of `payload.promptTurnSummaries[].usage` in `usage_summary` records of `messages.jsonl`. This shape was observed in a v3 session on this machine, and whether IDE sessions produce it and what the unit is **are unverified** (Open Question 10).
+4. THE Model key SHALL draw the model of the session. The candidate source is `modelId` in the session's `session.json`, observed as a string.
+5. WHEN a value is unknown, THE key SHALL draw `--`.
+6. WHILE the Stats drawer is open, THE core SHALL refresh the values at the health poll interval.
+7. THE Stats drawer SHALL NOT contain a remaining-credits key, because no balance source was found.
+8. WHEN a Stats key is pressed, THE core SHALL refresh the values at once.
+9. THE session shown SHALL be the most recent Work session that sent a hook event, otherwise the newest session by mtime.
+
+### Requirement 27: Kiro CLI reserved key and stub drawer (Phase 2)
+
+**User Story:** As the owner, I want the CLI key reserved so that `phantomdeck-cli` can plug in without touching the core.
+
+#### Acceptance Criteria
+
+1. THE home page SHALL contain the Kiro CLI opener at `(2,3)`.
+2. WHEN it is pressed, THE Router SHALL open a stub drawer with BACK at `(0,0)` and one placeholder key at `(0,1)`.
+3. THE core SHALL contain no ACP code, no `kiro-cli` process, no approval logic and no cancel.
+4. THE drawer contribution mechanism of Requirement 4.10 SHALL be the only way `phantomdeck-cli` replaces the stub.
+
+### Requirement 28: Profile auto-switch
+
+**User Story:** As a user, I want the PhantomDeck profile to appear when Kiro launches.
+
+#### Acceptance Criteria
+
+1. THE manifest SHALL list `dev.kiro.desktop` under `ApplicationsToMonitor` for macOS, because `onApplicationDidLaunch` only fires for listed apps.
+2. WHEN Kiro launches, THE plugin SHALL switch every connected device of DeviceType 0 to the PhantomDeck profile.
+3. IF the switch fails, THEN THE plugin SHALL log a warning and continue.
+4. THE plugin SHALL react to launch only, as in the reference. The SDK does not report focus.
+
+### Requirement 29: Automation layer, process hygiene and logging
+
+**User Story:** As the owner, I want automation to be testable and safe.
+
+#### Acceptance Criteria
+
+1. THE Automation Layer SHALL be an interface covering keystrokes, clipboard, frontmost-app query, notifications, screen capture, image conversion, file-reference paste and child processes, and tests SHALL inject a mock.
+2. THE implementation SHALL start child processes with argument arrays (no shell string), and SHALL pass untrusted values as arguments or by stdin.
+3. THE core SHALL create temporary files only in private, unique directories, and SHALL remove them on success, failure and startup.
+4. WHEN a macOS permission error occurs (Accessibility, Automation, Screen Recording), THE core SHALL show a notification that names the permission and the key SHALL show `showAlert`.
+5. THE core SHALL log through the Stream Deck logger, SHALL NOT write log files to `/tmp`, and SHALL NOT override `console`.
+6. THE core SHALL NOT log prompt text, clipboard text, file contents or secrets at info level, and SHALL log session ids only at debug level.
+7. THE core SHALL NOT crash on an unhandled rejection from any key action.
+
+### Requirement 30: Tests
+
+**User Story:** As the owner, I want property-based tests on the pure logic, so that regressions of the known reference bugs are caught.
+
+#### Acceptance Criteria
+
+1. THE test suite SHALL use vitest and fast-check, SHALL run one-shot, and SHALL NOT send a real keystroke or touch the real clipboard.
+2. THE basket state machine SHALL have property tests for Requirement 17.9.
+3. THE Router SHALL have property tests: BACK from a drawer returns to its parent; `working` overrides any drawer; during `working` only Live keys are accepted; work-end always lands on `home`; home to drawer to working and back never loses or duplicates state (Requirement 5.11).
+4. THE scene scheduler SHALL have property tests: for any frame count of at least 1 the frame index wraps; each animated position gets exactly one tile per tick; excluded positions get none; after stop every key holds its Resting image; a mood switch never produces a blank frame.
+5. THE mood function SHALL have a monotonicity property test.
+6. THE health reader SHALL have a regression test: reading file A, then B, then A returns each file's own values (the reference global-mtime bug).
+7. THE Hook Server tests SHALL check the `127.0.0.1` bind, POST-only state routes, Origin rejection, Host rejection and malformed bodies.
+8. THE Layout tests SHALL check Requirement 1.7 and Requirement 2.2.
+9. THE tile slicer SHALL have the slice and re-stitch property test of Requirement 13.8.
+10. WHEN a property test finds a bug, THE owner SHALL record it in `docs/kiro-usage-journal.md` with the date.
+
+### Requirement 31: Setup documentation and attribution
+
+**User Story:** As a new user, I want clear setup steps.
+
+#### Acceptance Criteria
+
+1. THE documentation SHALL describe: installing the plugin, installing the hooks, the Dictation shortcut, macOS permissions (Accessibility, Automation, Screen Recording, Notifications), installing ffmpeg for Phone Rec videos, and the iPhone Shortcut for Phone Rec.
+2. THE documentation SHALL describe Stop honestly (Requirement 24).
+3. THE documentation SHALL state macOS only. The current README says "macOS and Windows"; this conflicts with `product.md` (Open Question 14).
+4. WHERE code is adapted from a reference project, THE repository SHALL keep the attribution that Apache-2.0 requires (both reference `LICENSE` files are Apache License 2.0 by header; the copyright holder lines were not recorded yet) in `NOTICE`.
+
+### Requirement 32: Dead code is not carried over
+
+**User Story:** As the owner, I want only working code taken from the references.
+
+#### Acceptance Criteria
+
+1. THE repository SHALL NOT contain any item listed in "Not carried over from the references".
+2. THE core SHALL NOT call `kiro-cli serve`.
+3. THE repository SHALL NOT contain seeded usage or billing values.
+
+## Open Questions
+
+1. **Phase 1 scope.** Approve the proposal (final home page and drawer engine in Phase 1), or choose the strict alternative with a throwaway flat page. See "Delivery phases".
+2. **How to focus the chat input without attaching the active file.** Cmd+L is forbidden for non-file flows. Cmd+Shift+L is bound to the same command id in Kiro's `package.json`, so it may attach the file too. This affects Snippets, Git, Specs, Go!, Struct, Ask Kiro flush, the three paste flows and the Sessions shortcuts, which all declare `kiroAgent.chatFocus`. Options: require the user to leave focus in the chat input, test Cmd+Shift+L by hand, or find another command.
+3. **Hook formats.** `.kiro/hooks/*.kiro.hook` examples in other projects use `when: promptSubmit` / `agentStop` and `then: runCommand`. The global `~/.kiro/hooks/mxkiro-bridge.json` uses `UserPromptSubmit` / `Stop` and reads `session_id` from stdin. Not verified: which format each location reads, and whether a `.kiro.hook` command receives stdin JSON.
+4. **Kiro version.** `kiro-gotchas.md` was verified on 1.3.0; the installed Kiro is 1.4.86. Stop, Cmd+L and the shortcut facts need a re-check on 1.4.86.
+5. **Scene values.** Crop or letterbox to 5:3. Frame interval and the real `setImage` rate over USB for 15 keys. Background tolerance. Trim threshold.
+6. **Profile generation.** Whether the `.streamDeckProfile` can be generated programmatically, or must be hand-made and tested (Requirement 2.3). A profile of 15 identical generic slot actions would make the match trivial. That is a design decision.
+7. **Multi-session behavior.** Approve the proposal in Requirement 10. Which session Stats shows at idle when the user switches tabs (no signal exists).
+8. **Drawers after a leaf action.** Proposal: the drawer stays open, so snippets can be stacked. Also: when Kiro becomes idle while the Sessions drawer is open from the working screen, the owner's rule returns to home and closes the drawer. Confirm.
+9. **Sessions drawer content.** `product.md` says Sessions is a read-only listing; the new layout has only shortcut keys. Update `product.md`, or add a listing in the free slots? Also confirm a double-press confirmation for Close Session, because Cmd+W outside the chat closes an editor tab or window. The brief names Cmd+Shift+L as the New Session candidate; in `package.json` it is the focus command, and New Session is Cmd+T.
+10. **Stats sources.** Whether IDE sessions write `usage_summary` records, and the unit. Whether `modelId` is a display-ready name.
+11. **WebSocket server.** Port 9957 is reserved in `tech.md`, but nothing in this spec needs it. The reference `WsServer` was dead code.
+12. **Phone Rec exposure.** Port number (reference used 9849, which could clash). A random URL path segment per run would limit upload by other LAN devices. Does a `video` upload via the iPhone Shortcut work with the content types in Requirement 21.4?
+13. **Voice.** Where the Dictation shortcut is stored (global plugin settings). Whether Kiro should be activated before the shortcut.
+14. **README.** It says macOS and Windows. Windows is out of scope.
+15. **Media count validity.** Whether file-reference attachments (used by all paste flows) appear as `images` in `user` records. If not, the media count and the media mood cannot reflect PhantomDeck's own media. One manual test answers it.
+16. **Tooling versions.** Node.js version and Stream Deck SDK patch version are still open (`tech.md`).
+
+### Values deferred to design
+
+Working timeout; Stop suppression window; prompt guard timeout; clipboard restore delay; frame interval; health poll interval confirmation; request body cap; configuration source for ports, thresholds and the Dictation shortcut; hook transport (stdin forwarding); texts of the five new prompts.
