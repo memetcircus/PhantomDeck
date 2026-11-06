@@ -12,7 +12,9 @@ Facts about Kiro IDE and Kiro CLI that PhantomDeck depends on. Check them agains
 - **Hook format (verified on 1.4.86, spike S1):** use the v1 `.json` format in `.kiro/hooks/` with the triggers `UserPromptSubmit` and `Stop`. The `.kiro.hook` (when/then) format did not fire in Kiro IDE 1.4.86 and must not be relied on. Global hooks in `~/.kiro/hooks/` also fire, for every workspace, so filter on `cwd`. The same hook installed in both places sends each turn twice.
 - The hook stdin payload carries `session_id`, `hook_event_name` and `cwd`, plus `prompt` on `UserPromptSubmit`. `session_id` is the full `sess_<uuid>` directory name.
 
-- Cmd+L focuses the chat input and attaches the active editor file as context. Use it only for file-oriented prompts (Criticize, Refactor, Explain and similar). Do not use it for Struct, New Session, Go!, Git Commit, Ask Kiro or snippets.
+- Cmd+L focuses the chat input. **Kiro 1.4.86 (kiro-agent 1.1.718), verified by hand in spike S5:** it adds no file chip, so it is a side-effect-free "focus the chat input in the current session". **Kiro 1.3.0:** it also attached the active editor file as context. That older behavior was NOT reproduced on 1.4.86. Whether the file attaches in other cases (editor selection, other file types) is untested. How Kiro Ops gets file context on 1.4.86 is an open question. Until the spec changes, keep Cmd+L out of Struct, New Session, Go!, Git Commit, Ask Kiro and snippets.
+- Cmd+Shift+L opens a **new chat session** on 1.4.86 and adds no file chip. Never use it as a focus helper. This conflicts with Kiro's `package.json`, which lists it as the same command as Cmd+L. The cause is unexplained.
+- Default `chatFocus` strategy for 1.4.86 is `cmdL` (see docs/spikes/S5-chat-focus.md). Cmd+L pressed while the input is already focused is untested.
 - No keyboard shortcut cancels an IDE generation in 1.3.0. Ctrl+C and Cmd+Escape both fail, even when pressed by hand.
 - Kiro IDE does not accept raw clipboard images. Paste a file reference instead.
 - IDE working and idle state is reliable only through Kiro hooks: `UserPromptSubmit` (working) and `Stop` (idle). Do not infer state from keystrokes or timing.
@@ -65,5 +67,5 @@ These came from the analysis of kirocan-streamdeck. Each one is a bug to avoid.
 
 1. Health cache keyed on one global mtime. Cache per session file path. A single global value shows the previous session's health after switching to an older session.
 2. Optimistic WORKING with no timeout. Enter working only on the `UserPromptSubmit` hook. Return to idle on `Stop`, or after a timeout if that hook never arrives.
-3. Cmd+L on tasks that are not file-oriented. Struct and New Session both attached the active file to the chat.
+3. Cmd+L on tasks that are not file-oriented. On Kiro 1.3.0, Struct and New Session both attached the active file to the chat (not reproduced on 1.4.86, where Cmd+L adds no chip).
 4. Overwriting the user's clipboard. Save the clipboard before any paste flow and restore it afterwards.
