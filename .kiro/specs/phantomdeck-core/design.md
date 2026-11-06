@@ -774,7 +774,7 @@ The shell (`press()`):
 1. If busy, return `busy`. Otherwise set busy.
 2. `withClipboard`: `writeText('')`, `pressShortcut(cmd+c)`, `delay(150)`, `copied = readText()`.
 3. Only compute `kiroFront` when needed (empty selection with items).
-4. Apply `decide`. `add`: push the trimmed text. `flush`: take the snapshot of items, `writeText(text)`, `pressShortcut(cmd+v)`, `delay(250)`. If any step throws, put the items back at the front in their original order and rethrow as `error`.
+4. Apply `decide`. `add`: push the trimmed text. `flush`: take the snapshot of items, `focus.ensure()`, `writeText(text)`, `pressShortcut(cmd+v)`, `delay(250)`. If any step throws, put the items back at the front in their original order and rethrow as `error`.
 5. The clipboard is restored by `withClipboard`'s `finally`, exactly once per press.
 6. Notifications and key feedback follow R17.2 to R17.6 from the outcome.
 
