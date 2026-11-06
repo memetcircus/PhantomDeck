@@ -7,12 +7,15 @@ Facts about Kiro IDE and Kiro CLI that PhantomDeck depends on. Check them agains
 - **Stop:** Stop stays on the working screen. For IDE work it only releases the deck to idle and never claims to cancel. For a CLI task it sends a real `session/cancel`. The README documents this.
 - **Hook server security:** bind to `127.0.0.1` only. State-changing routes are POST only. Reject any request that carries an `Origin` header. No token, because hook files are committed to the repo.
 
-## Kiro IDE (verified on 1.3.0 unless noted)
+## Kiro IDE (observed version: Kiro 1.4.86; facts marked 1.3.0 were verified on 1.3.0 and not rechecked)
+
+- **Hook format (verified on 1.4.86, spike S1):** use the v1 `.json` format in `.kiro/hooks/` with the triggers `UserPromptSubmit` and `Stop`. The `.kiro.hook` (when/then) format did not fire in Kiro IDE 1.4.86 and must not be relied on. Global hooks in `~/.kiro/hooks/` also fire, for every workspace, so filter on `cwd`. The same hook installed in both places sends each turn twice.
+- The hook stdin payload carries `session_id`, `hook_event_name` and `cwd`, plus `prompt` on `UserPromptSubmit`. `session_id` is the full `sess_<uuid>` directory name.
 
 - Cmd+L focuses the chat input and attaches the active editor file as context. Use it only for file-oriented prompts (Criticize, Refactor, Explain and similar). Do not use it for Struct, New Session, Go!, Git Commit, Ask Kiro or snippets.
 - No keyboard shortcut cancels an IDE generation in 1.3.0. Ctrl+C and Cmd+Escape both fail, even when pressed by hand.
 - Kiro IDE does not accept raw clipboard images. Paste a file reference instead.
-- IDE working and idle state is reliable only through Kiro hooks: `promptSubmit` (working) and `agentStop` (idle). Do not infer state from keystrokes or timing.
+- IDE working and idle state is reliable only through Kiro hooks: `UserPromptSubmit` (working) and `Stop` (idle). Do not infer state from keystrokes or timing.
 - The IDE never gets approve or deny keys. Only the CLI does, through ACP `session/request_permission`.
 - `kiro chat` opens a prompt inside the IDE window. It does not print an answer to the terminal.
 - Cmd+Opt+Arrow session switching is unverified. The owner will test it by hand.
@@ -61,6 +64,6 @@ Other:
 These came from the analysis of kirocan-streamdeck. Each one is a bug to avoid.
 
 1. Health cache keyed on one global mtime. Cache per session file path. A single global value shows the previous session's health after switching to an older session.
-2. Optimistic WORKING with no timeout. Enter working only on the `promptSubmit` hook. Return to idle on `agentStop`, or after a timeout if that hook never arrives.
+2. Optimistic WORKING with no timeout. Enter working only on the `UserPromptSubmit` hook. Return to idle on `Stop`, or after a timeout if that hook never arrives.
 3. Cmd+L on tasks that are not file-oriented. Struct and New Session both attached the active file to the chat.
 4. Overwriting the user's clipboard. Save the clipboard before any paste flow and restore it afterwards.

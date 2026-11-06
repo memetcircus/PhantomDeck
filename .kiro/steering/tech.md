@@ -36,8 +36,10 @@
 
 ## Kiro IDE
 
-- Working and idle state comes only from Kiro hooks: `promptSubmit` and `agentStop`.
-- Hook files are committed under `.kiro/hooks/`.
+- Working and idle state comes only from Kiro hooks: the `UserPromptSubmit` trigger (working) and the `Stop` trigger (idle).
+- Hook files are committed under `.kiro/hooks/` in the v1 `.json` format (`"version": "v1"`, `trigger`, `action.command`). The `.kiro.hook` (when/then) format did not fire in Kiro IDE 1.4.86 (spike S1) and must not be relied on.
+- Observed IDE version: Kiro 1.4.86.
+- The hook payload on stdin carries `session_id`, `hook_event_name` and `cwd` (and `prompt` on submit, never log it). `session_id` equals the `sess_*` directory name.
 - Keystrokes, clipboard, screenshots and AppleScript or JXA calls sit behind an OS-automation interface, so tests can mock them.
 
 ## Clipboard and paste
