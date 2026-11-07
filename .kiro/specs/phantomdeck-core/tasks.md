@@ -101,12 +101,12 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - Tests: injected clock; armed drops, disarm on submit, disarm on timeout with exactly one warning, no screen state change.
     - _Requirements: 7.2, 7.7, 7.8_
 
-- [ ] 5. Profile and manifest
-  - [ ] 5.1 Manifest and profile generation
+- [x] 5. Profile and manifest
+  - [x] 5.1 Manifest and profile generation
     - Depends on spike 1.4. `generate-profile.ts` writes the manifest `Profiles` entry and the profile (or the committed profile is used if the spike says so). One action `com.phantomdeck.deck.slot` at all 15 positions, DeviceType 0, profile name `PhantomDeck`. Manifest: SDKVersion 2, Node 24, macOS 13+, `ApplicationsToMonitor.mac` = `dev.kiro.desktop`, no Windows entry.
     - Tests: manifest validates against the Elgato schema if available offline, otherwise structural test.
     - _Requirements: 2.1, 2.3, 2.5, 28.1_
-  - [ ] 5.2 `check-layout` script and profile comparison test
+  - [x] 5.2 `check-layout` script and profile comparison test
     - `check-layout.ts` runs `validateLayout`, reads the generated or committed profile back and compares position count, action UUID, device type and profile name. Add it to `npm test`.
     - Tests: LY-3 passes; a mutated profile fixture (missing position, wrong UUID, wrong device type) fails; changing the Layout without regenerating fails.
     - _Requirements: 2.2, 2.4, 30.8_
