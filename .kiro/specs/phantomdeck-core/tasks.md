@@ -101,7 +101,7 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - Tests: injected clock; armed drops, disarm on submit, disarm on timeout with exactly one warning, no screen state change.
     - _Requirements: 7.2, 7.7, 7.8_
 
-- [~] 5. Profile and manifest
+- [ ] 5. Profile and manifest
   - [ ] 5.1 Manifest and profile generation
     - Depends on spike 1.4. `generate-profile.ts` writes the manifest `Profiles` entry and the profile (or the committed profile is used if the spike says so). One action `com.phantomdeck.deck.slot` at all 15 positions, DeviceType 0, profile name `PhantomDeck`. Manifest: SDKVersion 2, Node 24, macOS 13+, `ApplicationsToMonitor.mac` = `dev.kiro.desktop`, no Windows entry.
     - Tests: manifest validates against the Elgato schema if available offline, otherwise structural test.
@@ -129,7 +129,7 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - Tests: art key returns the cached art; art file is read once per key; art-less key returns a placeholder; unavailable key returns the dimmed variant; `empty` returns the empty tile; BACK uses `back`.
     - _Requirements: 3.2, 3.3, 3.4, 3.5, 3.6_
 
-- [~] 7. Scene asset build
+- [x] 7. Scene asset build
   - [x] 7.1 Border trim
     - `scenes/trim.ts`: per edge, move inward up to 6 px while the mean luminance of the line is below 24, cut that many pixels, per frame.
     - Tests: synthetic image with a 1 px and a 2 px dark border is trimmed exactly; a dark scene region wider than the cap is not eaten; an image with no border is unchanged.
@@ -189,7 +189,7 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - Tests: with a temporary home directory containing a foreign `mxkiro-bridge.json`, install, reinstall, dry run and uninstall leave the foreign file byte-identical; the hook command contains `127.0.0.1`, `-X POST`, a timeout and `exit 0`; custom port is substituted.
     - _Requirements: 8.1, 8.2, 8.3, 8.4, 8.5, 8.6, 8.7_
 
-- [x] 11. Plugin shell and first working deck
+- [~] 11. Plugin shell and first working deck
   - [x] 11.1 Slot action, DeckPort and plugin entry
     - `slot-action.ts`, `deck-port.ts`, `plugin.ts`, `mac-automation.ts` stub: register the slot action, map willAppear, willDisappear and keyDown to the store, implement `DeckPort` on the registry, start the hook server and the store, `streamDeck.connect()`. Rollup builds `bin/plugin.js`.
     - Tests: unit tests of `SlotAction` with a fake SDK event (coordinates mapped, events without coordinates ignored); `npm run build` succeeds.
