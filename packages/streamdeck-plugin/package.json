@@ -5,9 +5,13 @@
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
-    "build": "rollup -c rollup.config.mjs"
+    "build": "rollup -c rollup.config.mjs",
+    "build:keys": "vite-node scripts/run-build-assets.ts"
   },
   "dependencies": {
     "@phantomdeck/core": "*"
+  },
+  "devDependencies": {
+    "sharp": "^0.35.5"
   }
 }

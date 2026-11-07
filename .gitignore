@@ -19,7 +19,7 @@ Thumbs.db
 # can see how Kiro was used. Keep .kiro/ tracked.
 
 # Generated key and scene images (built from assets/, never edited by hand)
-imgs/generated/
+**/imgs/generated/
 # Build output
 build/
 coverage/
