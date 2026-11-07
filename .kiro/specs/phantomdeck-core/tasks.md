@@ -156,15 +156,15 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - _Requirements: 13.3_
 
 - [x] 8. Scene player
-  - [~] 8.1 Scene library
+  - [x] 8.1 Scene library
     - `scene/library.ts`: read `scenes.json`, lazily load tiles as data URIs, cache each once, `frameCount(mood)`, `tile(mood, row, col, frame)` with `sceneFrame` wrap, preload for all moods.
     - Tests: SC-1 wrap for any frame count of at least 1 and negative frames; each file read once (fake reader counts); missing tile returns `undefined`.
     - _Requirements: 14.1, 14.7_
-  - [~] 8.2 Scene scheduler
+  - [x] 8.2 Scene scheduler
     - `scene/scheduler.ts` with injected clock, library, deck and view source: tick rules, skip when writes are pending, same frame counter across mood changes, epoch check before each `setImage`.
     - Tests: SC-2 one image per scene cell and none for excluded or off-grid cells; SC-5 mood switch never blanks; SC-6 skip rule; missing tile keeps the current image and logs once.
     - _Requirements: 14.2, 14.3, 14.4, 14.5, 14.6, 14.8_
-  - [~] 8.3 Key registry and renderer
+  - [x] 8.3 Key registry and renderer
     - `KeyRegistry` (id to position and action) and `Renderer.applyView` / `renderPosition`: bump epoch, draw key cells, start or stop the scheduler from the presence of scene cells, restore on stop, handle keys that appear later.
     - Tests: SC-3 restore equals Resting image for the current state; SC-4 no image after stop; SC-7 no scene image after a drawer opens; SC-8 late appearance during and after a scene.
     - _Requirements: 4.2, 4.3, 4.5, 4.7, 14.9, 14.10_
@@ -190,11 +190,11 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - _Requirements: 8.1, 8.2, 8.3, 8.4, 8.5, 8.6, 8.7_
 
 - [x] 11. Plugin shell and first working deck
-  - [ ] 11.1 Slot action, DeckPort and plugin entry
+  - [x] 11.1 Slot action, DeckPort and plugin entry
     - `slot-action.ts`, `deck-port.ts`, `plugin.ts`, `mac-automation.ts` stub: register the slot action, map willAppear, willDisappear and keyDown to the store, implement `DeckPort` on the registry, start the hook server and the store, `streamDeck.connect()`. Rollup builds `bin/plugin.js`.
     - Tests: unit tests of `SlotAction` with a fake SDK event (coordinates mapped, events without coordinates ignored); `npm run build` succeeds.
     - _Requirements: 2.5, 4.6, 4.7, 29.5_
-  - [ ] 11.2 Profile auto-switch
+  - [x] 11.2 Profile auto-switch
     - `profile-manager.ts`: on application launch switch every connected DeviceType 0 device to `PhantomDeck`; log and continue on failure.
     - Tests: fake SDK: launch event switches each connected classic device and skips others; a rejected switch logs a warning and does not throw.
     - _Requirements: 28.2, 28.3, 28.4_
