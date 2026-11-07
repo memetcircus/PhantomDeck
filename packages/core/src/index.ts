@@ -28,6 +28,8 @@ export type { DeckStoreOptions, HookEvent, Mood, RunEffect, StoreSnapshot } from
 export { resolveView } from "./router/view";
 export type { Cell } from "./router/view";
 export { createKeyImageResolver } from "./images/key-image";
+export { createSceneLibrary, sceneFrame, tilePath, MOODS } from "./scene/library";
+export type { SceneLibrary, SceneReader } from "./scene/library";
 export type { KeyImage, KeyImageResolverOptions } from "./images/key-image";
 export { mood, moodFromHealth } from "./health/mood";
 export { createHealthPoller, DEFAULT_POLL_INTERVAL_MS } from "./health/poller";
