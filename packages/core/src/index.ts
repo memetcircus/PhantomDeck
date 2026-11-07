@@ -29,3 +29,5 @@ export { resolveView } from "./router/view";
 export type { Cell } from "./router/view";
 export { createKeyImageResolver } from "./images/key-image";
 export type { KeyImage, KeyImageResolverOptions } from "./images/key-image";
+export { loadConfig, defaultConfigPath } from "./config/config";
+export type { LoadedConfig } from "./config/config";

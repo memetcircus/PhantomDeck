@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "build": "rollup -c rollup.config.mjs",
-    "build:keys": "vite-node scripts/run-build-assets.ts"
+    "build:keys": "vite-node scripts/run-build-assets.ts",
+    "install-hooks": "vite-node scripts/run-install-hooks.ts --"
   },
   "dependencies": {
     "@phantomdeck/core": "*"

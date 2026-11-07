@@ -3,22 +3,22 @@
   "hooks": [
     {
       "name": "phantomdeck-working",
-      "description": "Tells the PhantomDeck hook server that Kiro started a turn. Forwards the hook's stdin JSON (which carries session_id) with POST /v1/hook/prompt-submit to 127.0.0.1:9958, which switches the Stream Deck to the working screen. Always exits 0 so it never blocks a prompt.",
+      "description": "Tells the PhantomDeck hook server that Kiro started a turn. Forwards the hook's stdin JSON (which carries session_id) with POST /v1/hook/prompt-submit to 127.0.0.1, which switches the Stream Deck to the working screen. Always exits 0 so it never blocks a prompt. __PORT__ is replaced by the install step.",
       "trigger": "UserPromptSubmit",
       "action": {
         "type": "command",
-        "command": "curl -s -m 2 -X POST --data-binary @- http://127.0.0.1:9958/v1/hook/prompt-submit || true"
+        "command": "curl -s -m 2 -X POST --data-binary @- http://127.0.0.1:__PORT__/v1/hook/prompt-submit >/dev/null 2>&1; exit 0"
       },
       "timeout": 5,
       "enabled": true
     },
     {
       "name": "phantomdeck-idle",
-      "description": "Tells the PhantomDeck hook server that Kiro finished its turn with POST /v1/hook/agent-stop to 127.0.0.1:9958, so the Stream Deck returns to the home page. Forwards the hook's stdin JSON and always exits 0.",
+      "description": "Tells the PhantomDeck hook server that Kiro finished its turn with POST /v1/hook/agent-stop to 127.0.0.1, so the Stream Deck returns to the home page. Forwards the hook's stdin JSON and always exits 0. __PORT__ is replaced by the install step.",
       "trigger": "Stop",
       "action": {
         "type": "command",
-        "command": "curl -s -m 2 -X POST --data-binary @- http://127.0.0.1:9958/v1/hook/agent-stop || true"
+        "command": "curl -s -m 2 -X POST --data-binary @- http://127.0.0.1:__PORT__/v1/hook/agent-stop >/dev/null 2>&1; exit 0"
       },
       "timeout": 5,
       "enabled": true
