@@ -3,10 +3,10 @@
  *
  * Part 1, key icons: reads the icons that the Layout references from
  * `assets/icons` (472x472) and writes 144x144 PNGs to
- * `imgs/generated/keys/<name>.png`.
+ * `<name>.sdPlugin/imgs/generated/keys/<name>.png`.
  *
  * Part 2, scenes: for each mood folder runs trim, normalize, background
- * correction and slice, and writes `imgs/generated/scenes/<mood>/frame-FF-tile-TT.png`,
+ * correction and slice, and writes `<name>.sdPlugin/imgs/generated/scenes/<mood>/frame-FF-tile-TT.png`,
  * `scenes.json` and a contact sheet per normalize mode.
  *
  * Never writes into `assets/`. Output is deterministic: fixed resize kernel,
@@ -18,6 +18,7 @@ import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import { LAYOUT } from "@phantomdeck/core";
 import type { Layout } from "@phantomdeck/core";
+import { generatedKeysDir, generatedScenesDir, PLUGIN_FOLDER_NAME } from "../src/generated-dir";
 import { trimBorders } from "./scenes/trim";
 import { DEFAULT_SCENE_MODE, normalizeFrame, SCENE_HEIGHT, SCENE_WIDTH } from "./scenes/normalize";
 import type { NormalizeMode } from "./scenes/normalize";
@@ -210,17 +211,23 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const pluginRoot = path.resolve(here, "..");
 const repoRoot = path.resolve(pluginRoot, "../..");
 
+/** Output folders of the build: inside the `.sdPlugin` folder, where the plugin reads them. */
+export function buildOutputDirs(): { keys: string; scenes: string } {
+  const pluginDir = path.join(pluginRoot, PLUGIN_FOLDER_NAME);
+  return { keys: generatedKeysDir(pluginDir), scenes: generatedScenesDir(pluginDir) };
+}
 export async function main(): Promise<void> {
+  const out = buildOutputDirs();
   const result = await buildKeyIcons({
     layout: LAYOUT,
     iconsDir: path.join(repoRoot, "assets", "icons"),
-    outDir: path.join(pluginRoot, "imgs", "generated", "keys"),
+    outDir: out.keys,
     warn: (m) => process.stderr.write(`warn: ${m}\n`),
   });
   process.stdout.write(`Wrote ${result.written.length} key icons\n`);
   const scenes = await buildScenes({
     scenesSrcDir: path.join(repoRoot, "assets"),
-    outDir: path.join(pluginRoot, "imgs", "generated", "scenes"),
+    outDir: out.scenes,
   });
   process.stdout.write(`Wrote scenes ${JSON.stringify(scenes.counts)}\n`);
   for (const sheet of scenes.contactSheets) process.stdout.write(`Contact sheet: ${sheet}\n`);

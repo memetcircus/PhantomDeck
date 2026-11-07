@@ -18,6 +18,7 @@ import {
 } from "@phantomdeck/core";
 import type { Logger } from "@phantomdeck/core";
 import { PluginDeckPort } from "./deck-port";
+import { generatedKeysDir, generatedScenesDir } from "./generated-dir";
 import { MacAutomation } from "./mac-automation";
 import { ProfileManager } from "./profile-manager";
 import { SlotAction } from "./slot-action";
@@ -40,16 +41,16 @@ export const automation = new MacAutomation({ scriptsDir: join(pluginDir, "scrip
 const keyRegistry = new KeyRegistry();
 const deck = new PluginDeckPort(keyRegistry);
 const drawers = new DrawerRegistry(LAYOUT, {
-  iconsDir: join(pluginDir, "imgs", "generated", "keys"),
+  iconsDir: generatedKeysDir(pluginDir),
   flowIds: ACTION_IDS,
 });
 
-const readGenerated = (dir: string) => (path: string): Uint8Array => readFileSync(join(pluginDir, "imgs", "generated", dir, path));
+const readScene = (path: string): Uint8Array => readFileSync(join(generatedScenesDir(pluginDir), path));
 const library = createSceneLibrary(
   {
     read: (relativePath) => {
       try {
-        return readGenerated("scenes")(relativePath);
+        return readScene(relativePath);
       } catch {
         return undefined;
       }
@@ -83,7 +84,7 @@ renderer = new Renderer({
   library,
   getMood: () => store.getSnapshot().mood,
   imageFor: createKeyImageResolver({
-    keysDir: join(pluginDir, "imgs", "generated", "keys"),
+    keysDir: generatedKeysDir(pluginDir),
     readFile: (path) => readFileSync(path),
   }),
 });
