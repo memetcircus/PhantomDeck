@@ -1,0 +1,52 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "UUID": "com.phantomdeck.deck",
+  "Name": "PhantomDeck",
+  "Version": "0.1.0.0",
+  "Author": "memetcircus",
+  "Description": "A Halloween-themed control panel for Kiro IDE and Kiro CLI on the classic 15-key Stream Deck. A ghost runs across the keys while Kiro works.",
+  "Category": "PhantomDeck",
+  "CategoryIcon": "imgs/plugin/category-icon",
+  "URL": "https://github.com/memetcircus/PhantomDeck",
+  "Icon": "imgs/plugin/marketplace",
+  "SDKVersion": 2,
+  "Software": {
+    "MinimumVersion": "7.1"
+  },
+  "OS": [
+    {
+      "Platform": "mac",
+      "MinimumVersion": "13"
+    }
+  ],
+  "Nodejs": {
+    "Version": "24",
+    "Debug": "enabled"
+  },
+  "CodePath": "bin/plugin.js",
+  "ApplicationsToMonitor": {
+    "mac": ["dev.kiro.desktop"]
+  },
+  "Profiles": [
+    {
+      "Name": "PhantomDeck",
+      "DeviceType": 0,
+      "Readonly": false,
+      "DontAutoSwitchWhenInstalled": false
+    }
+  ],
+  "Actions": [
+    {
+      "Name": "PhantomDeck Slot",
+      "UUID": "com.phantomdeck.deck.slot",
+      "Icon": "imgs/actions/slot/icon",
+      "Tooltip": "One key of the PhantomDeck panel. What it does depends on the current screen.",
+      "Controllers": ["Keypad"],
+      "States": [
+        {
+          "Image": "imgs/actions/slot/key"
+        }
+      ]
+    }
+  ]
+}
