@@ -1,0 +1,17 @@
+{
+  "name": "deck-capture-mcp",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Development-only stdio MCP server that captures the Elgato Stream Deck app window. Not part of the plugin bundle.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node src/server.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2"
+  }
+}
