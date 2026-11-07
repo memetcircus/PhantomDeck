@@ -102,7 +102,7 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - _Requirements: 7.2, 7.7, 7.8_
 
 - [~] 5. Profile and manifest
-  - [x] 5.1 Manifest and profile generation
+  - [ ] 5.1 Manifest and profile generation
     - Depends on spike 1.4. `generate-profile.ts` writes the manifest `Profiles` entry and the profile (or the committed profile is used if the spike says so). One action `com.phantomdeck.deck.slot` at all 15 positions, DeviceType 0, profile name `PhantomDeck`. Manifest: SDKVersion 2, Node 24, macOS 13+, `ApplicationsToMonitor.mac` = `dev.kiro.desktop`, no Windows entry.
     - Tests: manifest validates against the Elgato schema if available offline, otherwise structural test.
     - _Requirements: 2.1, 2.3, 2.5, 28.1_
