@@ -91,11 +91,59 @@ describe("MacAutomation", () => {
 
   it("unimplemented members throw", () => {
     const { auto } = setup(ok());
-    expect(() => auto.pasteboard.readText()).toThrow(/not implemented/);
     expect(() => auto.captureFrame("/x")).toThrow(/not implemented/);
   });
 
   it("KiroNotRunning is exported by core", () => {
     expect(new KiroNotRunning().message).toMatch(/not running/);
+  });
+});
+
+describe("MacAutomation pasteboard", () => {
+  const SNAP = JSON.stringify({
+    version: 1,
+    items: [{ types: [{ type: "public.png", base64: "AAEC/w==" }] }],
+  });
+  function withInputs(reply: (args: string[]) => string) {
+    const calls: { args: string[]; input?: string }[] = [];
+    const execFile: ExecFile = async (_f, args, options) => {
+      calls.push({ args, input: options?.input });
+      return { stdout: reply(args), stderr: "" };
+    };
+    return { auto: new MacAutomation({ execFile, scriptsDir: DIR }), calls };
+  }
+  it("writeText sends the text only on stdin", async () => {
+    const { auto, calls } = withInputs(() => "ok");
+    await auto.pasteboard.writeText("secret $(rm -rf) \"x\"");
+    expect(calls).toEqual([
+      { args: ["-l", "JavaScript", "/scripts/jxa/pb-write-text.js"], input: "secret $(rm -rf) \"x\"" },
+    ]);
+  });
+  it("writeFileRefs passes paths as arguments without stdin", async () => {
+    const { auto, calls } = withInputs(() => "ok");
+    await auto.pasteboard.writeFileRefs(["/tmp/a b.jpg", "/tmp/c.jpg"]);
+    expect(calls).toEqual([
+      {
+        args: ["-l", "JavaScript", "/scripts/jxa/pb-write-file-refs.js", "/tmp/a b.jpg", "/tmp/c.jpg"],
+        input: undefined,
+      },
+    ]);
+  });
+  it("readText keeps whitespace except one trailing newline", async () => {
+    const { auto } = withInputs(() => "  hi \n\n");
+    expect(await auto.pasteboard.readText()).toBe("  hi \n");
+  });
+  it("snapshot then restore sends the snapshot on stdin", async () => {
+    const { auto, calls } = withInputs((args) => (args[2]!.endsWith("pb-snapshot.js") ? SNAP + "\n" : "ok"));
+    const snap = await auto.pasteboard.snapshot();
+    await auto.pasteboard.restore(snap);
+    expect(calls[0]!.args).toEqual(["-l", "JavaScript", "/scripts/jxa/pb-snapshot.js"]);
+    expect(calls[1]!.args).toEqual(["-l", "JavaScript", "/scripts/jxa/pb-restore.js"]);
+    expect(JSON.parse(calls[1]!.input!)).toEqual(JSON.parse(SNAP));
+  });
+  it("restore rejects a malformed snapshot without running a script", async () => {
+    const { auto, calls } = withInputs(() => "ok");
+    await expect(auto.pasteboard.restore({ kind: "pasteboard-snapshot", data: "{}" })).rejects.toThrow();
+    expect(calls).toEqual([]);
   });
 });

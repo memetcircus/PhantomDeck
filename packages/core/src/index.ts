@@ -41,3 +41,9 @@ export { classifyOsaError, PermissionError, KiroNotRunning, Unknown } from "./au
 export type { OsaError, PermissionKind } from "./automation/osa-error";
 export { createTempDir, withTempDir, sweepTempDirs, TEMP_DIR_PREFIX, SWEEP_MAX_AGE_MS } from "./automation/temp-dir";
 export type { TempDirOptions } from "./automation/temp-dir";
+export {
+  serializeSnapshot,
+  deserializeSnapshot,
+  PASTEBOARD_SNAPSHOT_VERSION,
+} from "./automation/pasteboard-snapshot";
+export type { PasteboardItems, PasteboardType } from "./automation/pasteboard-snapshot";

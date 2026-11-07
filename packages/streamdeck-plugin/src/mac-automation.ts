@@ -4,6 +4,8 @@ import { join } from "node:path";
 import {
   classifyOsaError,
   createTempDir,
+  deserializeSnapshot,
+  serializeSnapshot,
   KiroNotRunning,
   type AutomationPort,
   type Pasteboard,
@@ -19,20 +21,29 @@ export interface ExecResult {
 }
 
 /** Runs a program with an argument array. Never a shell. Rejects with `{ code, stderr }` on failure. */
-export type ExecFile = (file: string, args: string[]) => Promise<ExecResult>;
-
-export const defaultExecFile: ExecFile = (file, args) =>
+export interface ExecOptions {
+  /** Written to the child's stdin, then stdin is closed. */
+  input?: string;
+}
+export type ExecFile = (file: string, args: string[], options?: ExecOptions) => Promise<ExecResult>;
+export const defaultExecFile: ExecFile = (file, args, options) =>
   new Promise((resolve, reject) => {
-    nodeExecFile(file, args, { encoding: "utf8", timeout: 15_000 }, (error, stdout, stderr) => {
-      if (error) {
-        const code = (error as { code?: unknown }).code;
-        reject({ code: typeof code === "number" ? code : 1, stderr: String(stderr ?? "") });
-      } else {
-        resolve({ stdout: String(stdout), stderr: String(stderr) });
-      }
-    });
+    const child = nodeExecFile(
+      file,
+      args,
+      { encoding: "utf8", timeout: 15_000, maxBuffer: 256 * 1024 * 1024 },
+      (error, stdout, stderr) => {
+        if (error) {
+          const code = (error as { code?: unknown }).code;
+          reject({ code: typeof code === "number" ? code : 1, stderr: String(stderr ?? "") });
+        } else {
+          resolve({ stdout: String(stdout), stderr: String(stderr) });
+        }
+      },
+    );
+    child.stdin?.on("error", () => {});
+    child.stdin?.end(options?.input ?? "");
   });
-
 export interface MacAutomationOptions {
   execFile?: ExecFile;
   /** Directory holding the static JXA scripts. */
@@ -62,16 +73,26 @@ function notImplemented(name: string): never {
   throw new Error(`MacAutomation.${name} is not implemented yet`);
 }
 
-const pasteboardStub: Pasteboard = {
-  snapshot: () => notImplemented("pasteboard.snapshot"), // task 13.5
-  restore: () => notImplemented("pasteboard.restore"), // task 13.5
-  writeText: () => notImplemented("pasteboard.writeText"), // task 13.5
-  readText: () => notImplemented("pasteboard.readText"), // task 13.5
-  writeFileRefs: () => notImplemented("pasteboard.writeFileRefs"), // task 13.5
-};
-
 export class MacAutomation implements AutomationPort {
-  readonly pasteboard: Pasteboard = pasteboardStub;
+  readonly pasteboard: Pasteboard = {
+    snapshot: async () => {
+      const out = await this.runScript("pb-snapshot.js", [], { raw: true });
+      // Validate and canonicalize so a broken capture can never be restored later.
+      return { kind: "pasteboard-snapshot", data: serializeSnapshot(deserializeSnapshot(out)) };
+    },
+    restore: async (s) => {
+      if (typeof s.data !== "string") throw new Error("Invalid pasteboard snapshot");
+      deserializeSnapshot(s.data);
+      await this.runScript("pb-restore.js", [], { input: s.data });
+    },
+    writeText: async (text) => {
+      await this.runScript("pb-write-text.js", [], { input: text });
+    },
+    readText: () => this.runScript("pb-read-text.js", [], { raw: true }),
+    writeFileRefs: async (paths) => {
+      await this.runScript("pb-write-file-refs.js", paths);
+    },
+  };
   private readonly exec: ExecFile;
   private readonly scriptsDir: string;
   private readonly sleep: (ms: number) => Promise<void>;
@@ -83,15 +104,18 @@ export class MacAutomation implements AutomationPort {
   }
 
   /** Runs a static JXA script. Failures are classified; arguments and stderr are never logged. */
-  private async runScript(script: string, args: string[]): Promise<string> {
+  private async runScript(
+    script: string,
+    args: string[],
+    opts: { input?: string; raw?: boolean } = {},
+  ): Promise<string> {
     try {
-      const { stdout } = await this.exec("osascript", [
-        "-l",
-        "JavaScript",
-        join(this.scriptsDir, script),
-        ...args,
-      ]);
-      return stdout.trim();
+      const { stdout } = await this.exec(
+        "osascript",
+        ["-l", "JavaScript", join(this.scriptsDir, script), ...args],
+        opts.input !== undefined ? { input: opts.input } : undefined,
+      );
+      return opts.raw ? stdout.replace(/\n$/, "") : stdout.trim();
     } catch (e) {
       const err = e as { code?: unknown; stderr?: unknown };
       throw classifyOsaError(
