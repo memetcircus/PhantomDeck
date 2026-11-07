@@ -1,17 +1,28 @@
 /**
- * Asset build, part 1: key icons.
+ * Asset build.
  *
- * Reads the icons that the Layout references from `assets/icons` (472x472) and
- * writes 144x144 PNGs to `imgs/generated/keys/<name>.png`. Never writes into
- * `assets/`. Output is deterministic: fixed resize kernel, fixed PNG settings,
- * no metadata.
+ * Part 1, key icons: reads the icons that the Layout references from
+ * `assets/icons` (472x472) and writes 144x144 PNGs to
+ * `imgs/generated/keys/<name>.png`.
+ *
+ * Part 2, scenes: for each mood folder runs trim, normalize, background
+ * correction and slice, and writes `imgs/generated/scenes/<mood>/frame-FF-tile-TT.png`,
+ * `scenes.json` and a contact sheet per normalize mode.
+ *
+ * Never writes into `assets/`. Output is deterministic: fixed resize kernel,
+ * fixed PNG settings, no metadata, sorted file order.
  */
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import { LAYOUT } from "@phantomdeck/core";
 import type { Layout } from "@phantomdeck/core";
+import { trimBorders } from "./scenes/trim";
+import { normalizeFrame, SCENE_HEIGHT, SCENE_WIDTH } from "./scenes/normalize";
+import type { NormalizeMode } from "./scenes/normalize";
+import { correctSceneBackground } from "./scenes/background";
+import { sliceFrame, tileFileName } from "./scenes/slice";
 
 export const KEY_SIZE = 144;
 
@@ -78,6 +89,123 @@ export async function buildKeyIcons(opts: BuildKeyIconsOptions): Promise<BuildKe
   return { written, unreferenced };
 }
 
+export const SCENE_MOODS = ["normal", "worried", "onfire"] as const;
+export type SceneMood = (typeof SCENE_MOODS)[number];
+
+export interface BuildScenesOptions {
+  /** Folder that holds one sub-folder per mood with the source PNG frames. */
+  scenesSrcDir: string;
+  /** Receives `<mood>/frame-FF-tile-TT.png`, `scenes.json` and the contact sheets. */
+  outDir: string;
+  /** Moods to build. Defaults to normal, worried and onfire. */
+  moods?: readonly string[];
+  /** Normalize mode for the tiles. Task 7.6 decides the final default. */
+  mode?: NormalizeMode;
+}
+
+export interface BuildScenesResult {
+  /** Frame count per mood, as written to `scenes.json`. */
+  counts: Record<string, number>;
+  contactSheets: string[];
+}
+
+const SHEET_PNG = { compressionLevel: 9, adaptiveFiltering: false, palette: false, progressive: false };
+const THUMB_W = SCENE_WIDTH / 3;
+const THUMB_H = SCENE_HEIGHT / 3;
+const SHEET_COLS = 5;
+
+async function listFrames(dir: string, mood: string): Promise<string[]> {
+  let entries: string[];
+  try {
+    entries = await readdir(dir);
+  } catch {
+    throw new Error(`Scene folder for mood "${mood}" is missing: ${dir}`);
+  }
+  const files = entries
+    .filter((f) => f.toLowerCase().endsWith(".png"))
+    .sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+  if (files.length === 0) throw new Error(`Scene "${mood}" has zero source frames in ${dir}`);
+  return files;
+}
+
+/** Lay thumbnails out in a grid, SHEET_COLS per row. */
+async function contactSheet(frames: Buffer[]): Promise<Buffer> {
+  const rows = Math.ceil(frames.length / SHEET_COLS);
+  const thumbs = await Promise.all(
+    frames.map((f) => sharp(f).resize(THUMB_W, THUMB_H, { fit: "fill" }).png(SHEET_PNG).toBuffer()),
+  );
+  return sharp({
+    create: {
+      width: THUMB_W * SHEET_COLS,
+      height: THUMB_H * rows,
+      channels: 3,
+      background: { r: 0, g: 0, b: 0 },
+    },
+  })
+    .composite(
+      thumbs.map((input, i) => ({
+        input,
+        left: (i % SHEET_COLS) * THUMB_W,
+        top: Math.floor(i / SHEET_COLS) * THUMB_H,
+      })),
+    )
+    .png(SHEET_PNG)
+    .toBuffer();
+}
+
+export async function buildScenes(opts: BuildScenesOptions): Promise<BuildScenesResult> {
+  const srcDir = path.resolve(opts.scenesSrcDir);
+  const outDir = path.resolve(opts.outDir);
+  if (outDir === srcDir || outDir.startsWith(srcDir + path.sep) || srcDir.startsWith(outDir + path.sep)) {
+    throw new Error("Scene output directory must not overlap the scene source directory");
+  }
+  const mode = opts.mode ?? "cover";
+  const moods = opts.moods ?? SCENE_MOODS;
+
+  // Read and validate everything before touching the output.
+  const sources = new Map<string, Buffer[]>();
+  for (const mood of moods) {
+    const dir = path.join(srcDir, mood);
+    const files = await listFrames(dir, mood);
+    sources.set(mood, await Promise.all(files.map((f) => readFile(path.join(dir, f)))));
+  }
+
+  await rm(outDir, { recursive: true, force: true });
+  await mkdir(outDir, { recursive: true });
+
+  const counts: Record<string, number> = {};
+  const sheetFrames: Record<NormalizeMode, Buffer[]> = { cover: [], letterbox: [] };
+
+  for (const mood of moods) {
+    const trimmed = await Promise.all(sources.get(mood)!.map((f) => trimBorders(f)));
+    for (const m of ["cover", "letterbox"] as const) {
+      sheetFrames[m].push(...(await Promise.all(trimmed.map((f) => normalizeFrame(f, m)))));
+    }
+    const normalized = await Promise.all(trimmed.map((f) => normalizeFrame(f, mode)));
+    const corrected = await correctSceneBackground(normalized);
+
+    const moodDir = path.join(outDir, mood);
+    await mkdir(moodDir, { recursive: true });
+    for (let frame = 0; frame < corrected.length; frame++) {
+      const tiles = await sliceFrame(corrected[frame]!);
+      for (let t = 0; t < tiles.length; t++) {
+        await writeFile(path.join(moodDir, tileFileName(frame, t)), tiles[t]!);
+      }
+    }
+    counts[mood] = corrected.length;
+  }
+
+  await writeFile(path.join(outDir, "scenes.json"), JSON.stringify(counts) + "\n");
+
+  const contactSheets: string[] = [];
+  for (const m of ["cover", "letterbox"] as const) {
+    const dest = path.join(outDir, `contact-sheet-${m}.png`);
+    await writeFile(dest, await contactSheet(sheetFrames[m]));
+    contactSheets.push(dest);
+  }
+  return { counts, contactSheets };
+}
+
 const here = path.dirname(fileURLToPath(import.meta.url));
 const pluginRoot = path.resolve(here, "..");
 const repoRoot = path.resolve(pluginRoot, "../..");
@@ -90,4 +218,10 @@ export async function main(): Promise<void> {
     warn: (m) => process.stderr.write(`warn: ${m}\n`),
   });
   process.stdout.write(`Wrote ${result.written.length} key icons\n`);
+  const scenes = await buildScenes({
+    scenesSrcDir: path.join(repoRoot, "assets"),
+    outDir: path.join(pluginRoot, "imgs", "generated", "scenes"),
+  });
+  process.stdout.write(`Wrote scenes ${JSON.stringify(scenes.counts)}\n`);
+  for (const sheet of scenes.contactSheets) process.stdout.write(`Contact sheet: ${sheet}\n`);
 }
