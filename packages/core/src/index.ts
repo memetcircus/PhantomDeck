@@ -34,3 +34,6 @@ export { createHealthPoller, DEFAULT_POLL_INTERVAL_MS } from "./health/poller";
 export type { HealthPoller, HealthPollerOptions, PollTimer, PollerStore } from "./health/poller";
 export { loadConfig, defaultConfigPath } from "./config/config";
 export type { LoadedConfig } from "./config/config";
+export type { AutomationPort, Pasteboard, PasteboardSnapshot, TempDir } from "./automation/port";
+export { parseShortcut, formatShortcut, MODIFIERS, NAMED_KEYS } from "./automation/shortcut";
+export type { Shortcut, Modifier, ShortcutParseResult } from "./automation/shortcut";
