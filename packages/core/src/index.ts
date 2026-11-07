@@ -23,3 +23,5 @@ export { PromptGuard, PROMPT_GUARD_WINDOW_MS } from "./work/prompt-guard";
 export type { PromptGuardOptions } from "./work/prompt-guard";
 export { resolveView } from "./router/view";
 export type { Cell } from "./router/view";
+export { createKeyImageResolver } from "./images/key-image";
+export type { KeyImage, KeyImageResolverOptions } from "./images/key-image";
