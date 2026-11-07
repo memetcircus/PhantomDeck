@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "deck-capture": {
+      "command": "node",
+      "args": ["tools/deck-capture-mcp/src/server.ts"],
+      "disabled": false
+    }
+  }
+}
