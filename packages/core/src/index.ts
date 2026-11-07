@@ -30,6 +30,14 @@ export type { Cell } from "./router/view";
 export { createKeyImageResolver } from "./images/key-image";
 export { createSceneLibrary, sceneFrame, tilePath, MOODS } from "./scene/library";
 export type { SceneLibrary, SceneReader } from "./scene/library";
+export type { DeckPort } from "./deck-port";
+export { createSceneScheduler, DEFAULT_SCENE_INTERVAL_MS } from "./scene/scheduler";
+export type {
+  SceneScheduler,
+  SceneSchedulerOptions,
+  SchedulerClock,
+  SchedulerView,
+} from "./scene/scheduler";
 export type { KeyImage, KeyImageResolverOptions } from "./images/key-image";
 export { mood, moodFromHealth } from "./health/mood";
 export { createHealthPoller, DEFAULT_POLL_INTERVAL_MS } from "./health/poller";
