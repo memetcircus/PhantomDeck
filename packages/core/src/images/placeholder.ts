@@ -1,0 +1,79 @@
+/** Generated key images: placeholder, empty and unavailable tiles (R3.3, R3.4, R3.6). Pure, no I/O. */
+import { wrapLabel } from "./text-wrap.js";
+
+export const TILE_SIZE = 144;
+
+interface Palette {
+  top: string;
+  bottom: string;
+  frame: string;
+  text: string;
+  frameOpacity: number;
+}
+
+const NORMAL: Palette = {
+  top: "#3b1a5e",
+  bottom: "#14061f",
+  frame: "#b84dff",
+  text: "#f3e6ff",
+  frameOpacity: 1,
+};
+
+// Reduced contrast: darker fill, dim frame and text.
+const DIMMED: Palette = {
+  top: "#241533",
+  bottom: "#0d0714",
+  frame: "#6b4a85",
+  text: "#7d6b8c",
+  frameOpacity: 0.6,
+};
+
+/** Escape text for XML and drop characters that are invalid in XML 1.0. */
+export function escapeXml(s: string): string {
+  return s
+    .replace(/[^\u0009\u000A\u000D\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+function tile(p: Palette, body: string): string {
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${TILE_SIZE}" height="${TILE_SIZE}" viewBox="0 0 ${TILE_SIZE} ${TILE_SIZE}">` +
+    `<defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">` +
+    `<stop offset="0" stop-color="${p.top}"/><stop offset="1" stop-color="${p.bottom}"/>` +
+    `</linearGradient></defs>` +
+    `<rect width="${TILE_SIZE}" height="${TILE_SIZE}" fill="url(#bg)"/>` +
+    `<rect x="4" y="4" width="136" height="136" rx="14" ry="14" fill="none" stroke="${p.frame}" stroke-width="3" stroke-opacity="${p.frameOpacity}"/>` +
+    body +
+    `</svg>`
+  );
+}
+
+function labelBody(label: string, p: Palette): string {
+  const w = wrapLabel(label);
+  const lineHeight = Math.round(w.fontSize * 1.15);
+  const total = lineHeight * w.lines.length;
+  const firstBaseline = (TILE_SIZE - total) / 2 + w.fontSize * 0.85;
+  const tspans = w.lines
+    .map((line, i) => `<tspan x="72" y="${(firstBaseline + i * lineHeight).toFixed(1)}">${escapeXml(line)}</tspan>`)
+    .join("");
+  return `<text text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-weight="bold" font-size="${w.fontSize}" fill="${p.text}">${tspans}</text>`;
+}
+
+/** Key without finished art: dark-purple tile with a centered label. */
+export function placeholderSvg(label: string): string {
+  return tile(NORMAL, labelBody(label, NORMAL));
+}
+
+/** Same as the placeholder with reduced contrast, for unavailable keys. */
+export function unavailableSvg(label: string): string {
+  return tile(DIMMED, labelBody(label, DIMMED));
+}
+
+/** Blank tile for `empty` keys: gradient and frame, no text. */
+export function emptyTileSvg(): string {
+  return tile(DIMMED, "");
+}
