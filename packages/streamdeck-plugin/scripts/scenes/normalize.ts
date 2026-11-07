@@ -13,6 +13,8 @@ export const SCENE_WIDTH = 720;
 export const SCENE_HEIGHT = 432;
 
 export type NormalizeMode = "cover" | "letterbox";
+/** Owner decision (task 7.6): crop to 5:3 so the scene fills the whole deck. */
+export const DEFAULT_SCENE_MODE: NormalizeMode = "cover";
 
 export interface Rgb {
   r: number;
@@ -54,7 +56,7 @@ export async function sampleBackground(input: Buffer): Promise<Rgb> {
 /** Normalize one frame to exactly 720x432 and return a PNG buffer. */
 export async function normalizeFrame(
   input: Buffer,
-  mode: NormalizeMode = "cover",
+  mode: NormalizeMode = DEFAULT_SCENE_MODE,
 ): Promise<Buffer> {
   const png = { compressionLevel: 9, adaptiveFiltering: false, palette: false, progressive: false };
   if (mode === "cover") {

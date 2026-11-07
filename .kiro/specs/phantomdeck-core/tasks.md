@@ -21,7 +21,7 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
 
 ### Phase 1: Working Halloween deck
 
-- [ ] 1. Repository foundation
+- [x] 1. Repository foundation
   - [x] 1.1 Create the npm workspace skeleton
     - Root `package.json` with workspaces `packages/core` and `packages/streamdeck-plugin`, `tsconfig.base.json`, per-package `tsconfig.json`, vitest config, fast-check, rollup config for the plugin, scripts `test` (`vitest run`), `build`, `typecheck`.
     - Add `.gitignore` entries for `imgs/generated/` and build output. Do not touch `.kiro/` rules.
@@ -53,143 +53,143 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - Record in `docs/spikes/S5-chat-focus.md` and choose the default `chatFocus` strategy.
     - Tests: none (document check).
     - _Requirements: 16.7, 16.8_
-  - [ ] 1.7 Update the config for the `cmdL` chat focus strategy (follow-up to S5)
+  - [x] 1.7 Update the config for the `cmdL` chat focus strategy (follow-up to S5)
     - `config/defaults.ts` and `config/config.ts`: `chatFocus` accepts `cmdL`, `assumeFocused` and `cmdShiftL`; the default is `cmdL`; any other value falls back to `cmdL` and is reported as `chatFocus`.
     - Tests: update the existing config tests; missing file gives `cmdL`; each of the three values is accepted; an invalid value falls back alone and is reported; `load` still never writes the file.
     - _Requirements: 6.2, 16.7_
 
-- [ ] 2. Layout as data
-  - [ ] 2.1 Layout types, helpers and validator
+- [x] 2. Layout as data
+  - [x] 2.1 Layout types, helpers and validator
     - `layout/types.ts` (`Pos`, `KeyDef`, `Page`, `Layout`, `DrawerId`, `ActionId`) and builder helpers (`action`, `opener`, `back`, `empty`).
     - `validateLayout(layout, { iconsDir, flowIds })`: 15 entries per page, unique ids, BACK at index 0 of each drawer only, known `opens`, existing `art`, every `action` has a flow id, exactly two `excludeFromAnimation` keys.
     - Tests: LY-2 (generated broken layouts always fail and name the key); example tests for each rule.
     - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.7_
-  - [ ] 2.2 Declare the real layout
+  - [x] 2.2 Declare the real layout
     - `layout/deck-layout.ts` with the home page and all eight drawers exactly as in the requirement tables, `availableFrom` 1 or 2, art names from the icon list, `excludeFromAnimation` on Sessions and Stop.
     - Tests: LY-1 (real layout validates); example test compares every position with the requirement tables; test lists keys with art versus placeholders and matches the two lists in R3.
     - _Requirements: 1.5, 1.6, 3.7_
-  - [ ] 2.3 Drawer registry
+  - [x] 2.3 Drawer registry
     - `DrawerRegistry.contribute(id, page)` (validated with the same rules) and `setAutoClose(id, predicate)`. Contributions are applied before the store starts and the result is frozen.
     - Tests: valid contribution replaces the stub; a page without BACK at index 0 or with wrong length is rejected; an auto-close predicate can be registered and read back.
     - _Requirements: 4.9, 4.10, 27.4_
 
-- [ ] 3. Navigation router
-  - [ ] 3.1 Router reducer
+- [x] 3. Navigation router
+  - [x] 3.1 Router reducer
     - `router/router.ts`: `route(state, event, layout, phase) -> [state, effect]` with the transition rules of the design (events `PRESS`, `WORK_START`, `WORK_END`, `KEYS_LOST`, `AUTO_CLOSE`).
     - Tests: RT-1 invariants, RT-2 BACK, RT-3 work override, RT-4 non-live ignored, RT-5 work end, RT-7 repeated work start, RT-9 empty and unavailable keys, RT-10 determinism.
     - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 5.7, 5.10, 5.12_
-  - [ ] 3.2 Router view
+  - [x] 3.2 Router view
     - `router/view.ts`: `resolveView(state, layout, phase)` returning 15 cells (`key` or `scene`).
     - Tests: RT-8 (scene cell iff working, no drawer, key not an available excluded key); drawer views have no scene cell; Phase 1 shows a scene tile at the Sessions position, Phase 2 shows the Sessions key.
     - _Requirements: 4.3, 5.7, 9.2, 9.3_
-  - [ ] 3.3 Router round-trip property
+  - [x] 3.3 Router round-trip property
     - Property test RT-6: home, open drawer, work start, open Sessions (phase 2 layout fixture), BACK, work end ends in `{idle, null}` with no lost or duplicated state.
     - Tests: RT-6 passes for phase 1 and phase 2 fixtures.
     - _Requirements: 5.8, 5.9, 5.11, 30.3_
 
-- [ ] 4. Work state
-  - [ ] 4.1 Session id validator
+- [x] 4. Work state
+  - [x] 4.1 Session id validator
     - `work/session-id.ts`: `isValidSessionId` (`/^[A-Za-z0-9_-]{1,128}$/`) and `candidateDirNames(id)` returning `[id, 'sess_' + id]` without duplicates.
     - Tests: HL-4 (no accepted id can leave the sessions directory when joined); examples with `..`, `/`, `\`, NUL, empty and over-long ids.
     - _Requirements: 6.9, 11.3_
-  - [ ] 4.2 WorkTracker
+  - [x] 4.2 WorkTracker
     - `work/work-tracker.ts` pure state with events `SUBMIT`, `STOP_HOOK`, `STOP_KEY`, `ACTIVITY`, `TICK` and derived `workActive` and `healthSession`.
     - Tests: WT-1 to WT-5.
     - _Requirements: 7.1, 7.3, 7.4, 7.5, 7.6, 10.1, 10.2, 10.3, 10.4, 10.6_
-  - [ ] 4.3 PromptGuard
+  - [x] 4.3 PromptGuard
     - `ActionRunner`-owned guard: arm after a `submitsPrompt` flow sends, drop further `submitsPrompt` flows while armed, disarm on `SUBMIT` or after 4000 ms, log one warning on timeout.
     - Tests: injected clock; armed drops, disarm on submit, disarm on timeout with exactly one warning, no screen state change.
     - _Requirements: 7.2, 7.7, 7.8_
 
-- [ ] 5. Profile and manifest
-  - [ ] 5.1 Manifest and profile generation
+- [~] 5. Profile and manifest
+  - [x] 5.1 Manifest and profile generation
     - Depends on spike 1.4. `generate-profile.ts` writes the manifest `Profiles` entry and the profile (or the committed profile is used if the spike says so). One action `com.phantomdeck.deck.slot` at all 15 positions, DeviceType 0, profile name `PhantomDeck`. Manifest: SDKVersion 2, Node 24, macOS 13+, `ApplicationsToMonitor.mac` = `dev.kiro.desktop`, no Windows entry.
     - Tests: manifest validates against the Elgato schema if available offline, otherwise structural test.
     - _Requirements: 2.1, 2.3, 2.5, 28.1_
-  - [ ] 5.2 `check-layout` script and profile comparison test
+  - [x] 5.2 `check-layout` script and profile comparison test
     - `check-layout.ts` runs `validateLayout`, reads the generated or committed profile back and compares position count, action UUID, device type and profile name. Add it to `npm test`.
     - Tests: LY-3 passes; a mutated profile fixture (missing position, wrong UUID, wrong device type) fails; changing the Layout without regenerating fails.
     - _Requirements: 2.2, 2.4, 30.8_
 
-- [ ] 6. Images
-  - [ ] 6.1 Text wrap
+- [x] 6. Images
+  - [x] 6.1 Text wrap
     - `images/text-wrap.ts`: split a label into at most two lines minimizing the longer line, shrink font size in steps 28, 24, 20, 17, 14, truncate with an ellipsis as a last resort, estimated width limit 124 px.
     - Tests: TX-1 for labels of 1 to 24 printable characters; examples for "Don't Code Yet", "Understand Workspace", "Resolve Conflicts".
     - _Requirements: 3.3_
-  - [ ] 6.2 Placeholder and empty tile SVG
+  - [x] 6.2 Placeholder and empty tile SVG
     - `images/placeholder.ts`: `placeholderSvg(label)`, `emptyTileSvg()`, and a reduced-contrast variant for unavailable keys. Dark-purple gradient, neon frame, centered label.
     - Tests: output is valid SVG with width and height 144; label text appears escaped (a label with `&` and `<` does not break the markup); empty tile contains no text.
     - _Requirements: 3.3, 3.4, 3.6_
-  - [ ] 6.3 Key icon build step
+  - [x] 6.3 Key icon build step
     - `build-assets.ts` part 1: for each icon the Layout references, `resize(144, 144, lanczos3)` into `imgs/generated/keys/<name>.png` with fixed PNG settings. Warn on unreferenced icons. Never write into `assets/`.
     - Tests: output is 144x144 PNG for every referenced icon; `assets/` is byte-identical before and after (hash compare); two runs give identical bytes.
     - _Requirements: 3.1, 13.6, 13.7_
-  - [ ] 6.4 Key image resolver
+  - [x] 6.4 Key image resolver
     - `imageFor(key, availability)` returning the art data URI (cached), gauge SVG for `stat` keys (placeholder gauge until task 27.1), empty tile, or placeholder SVG. Title is always cleared.
     - Tests: art key returns the cached art; art file is read once per key; art-less key returns a placeholder; unavailable key returns the dimmed variant; `empty` returns the empty tile; BACK uses `back`.
     - _Requirements: 3.2, 3.3, 3.4, 3.5, 3.6_
 
-- [ ] 7. Scene asset build
-  - [ ] 7.1 Border trim
+- [~] 7. Scene asset build
+  - [x] 7.1 Border trim
     - `scenes/trim.ts`: per edge, move inward up to 6 px while the mean luminance of the line is below 24, cut that many pixels, per frame.
     - Tests: synthetic image with a 1 px and a 2 px dark border is trimmed exactly; a dark scene region wider than the cap is not eaten; an image with no border is unchanged.
     - _Requirements: 13.1_
-  - [ ] 7.2 Normalize to 720x432
+  - [x] 7.2 Normalize to 720x432
     - `scenes/normalize.ts` with `cover` (default) and `letterbox` modes. Letterbox bars use the frame's sampled background color.
     - Tests: output is exactly 720x432 for inputs of several sizes in both modes; aspect ratio of content is preserved.
     - _Requirements: 13.1, 13.3_
-  - [ ] 7.3 Background drift correction
+  - [x] 7.3 Background drift correction
     - `scenes/background.ts`: four 24x24 corner patches per frame, median as frame background, per-scene per-channel median target, per-channel offset with `linear(1, offset)`, re-measure and fail above tolerance 2/255.
     - Tests: synthetic frames with known drift end within tolerance; a patch containing foreground content is rejected by the median; a scene that cannot be corrected makes the step fail with an error.
     - _Requirements: 13.4_
-  - [ ] 7.4 Slicer
+  - [x] 7.4 Slicer
     - `scenes/slice.ts`: extract 15 tiles of 144x144, tile index `row * 5 + col`.
     - Tests: SL-1 slice then stitch equals the original for random images; tile naming `frame-FF-tile-TT.png`.
     - _Requirements: 13.5, 13.8, 30.9_
-  - [ ] 7.5 Scene pipeline script
+  - [x] 7.5 Scene pipeline script
     - `build-assets.ts` part 2: run trim, normalize, correct, slice for `assets/normal`, `assets/worried` and `assets/onfire`; write tiles and `scenes.json` (frame counts from the source file count); write a contact sheet of all frames in both modes; fail on zero frames.
     - Tests: with fixture folders of 1, 3 and 7 frames the output has the right counts; zero frames fails; two runs are byte-identical; `assets/` is untouched; real run produces 6, 5 and 6 frames with 15 tiles each.
     - _Requirements: 13.1, 13.2, 13.5, 13.6, 13.7_
-  - [ ] 7.6 (manual) Choose crop or letterbox
+  - [x] 7.6 (manual) Choose crop or letterbox
     - Owner views the contact sheet from 7.5 and picks `cover` or `letterbox`. Set the build default and record the decision.
     - Tests: build with the chosen default succeeds and writes the tiles.
     - _Requirements: 13.3_
 
-- [ ] 8. Scene player
-  - [ ] 8.1 Scene library
+- [x] 8. Scene player
+  - [~] 8.1 Scene library
     - `scene/library.ts`: read `scenes.json`, lazily load tiles as data URIs, cache each once, `frameCount(mood)`, `tile(mood, row, col, frame)` with `sceneFrame` wrap, preload for all moods.
     - Tests: SC-1 wrap for any frame count of at least 1 and negative frames; each file read once (fake reader counts); missing tile returns `undefined`.
     - _Requirements: 14.1, 14.7_
-  - [ ] 8.2 Scene scheduler
+  - [~] 8.2 Scene scheduler
     - `scene/scheduler.ts` with injected clock, library, deck and view source: tick rules, skip when writes are pending, same frame counter across mood changes, epoch check before each `setImage`.
     - Tests: SC-2 one image per scene cell and none for excluded or off-grid cells; SC-5 mood switch never blanks; SC-6 skip rule; missing tile keeps the current image and logs once.
     - _Requirements: 14.2, 14.3, 14.4, 14.5, 14.6, 14.8_
-  - [ ] 8.3 Key registry and renderer
+  - [~] 8.3 Key registry and renderer
     - `KeyRegistry` (id to position and action) and `Renderer.applyView` / `renderPosition`: bump epoch, draw key cells, start or stop the scheduler from the presence of scene cells, restore on stop, handle keys that appear later.
     - Tests: SC-3 restore equals Resting image for the current state; SC-4 no image after stop; SC-7 no scene image after a drawer opens; SC-8 late appearance during and after a scene.
     - _Requirements: 4.2, 4.3, 4.5, 4.7, 14.9, 14.10_
 
-- [ ] 9. DeckStore
-  - [ ] 9.1 DeckStore wiring
+- [x] 9. DeckStore
+  - [x] 9.1 DeckStore wiring
     - `store.ts`: owns `RouterState`, `WorkState`, mood and epoch; `press`, `hookEvent`, `keyAppeared`, `keyLost`, `tick`; emits `WORK_START` and `WORK_END` only on a change of `workActive`; evaluates auto-close predicates after each change; passes `RUN` effects to a handler.
     - Tests: duplicate `SUBMIT` emits one `WORK_START`; Stop key emits `WORK_END` and suppresses `SUBMIT` for the window; `keyLost` closes an open drawer and keeps working; auto-close predicate closes only its drawer.
     - _Requirements: 4.6, 4.9, 5.5, 5.6, 7.1, 7.3, 7.5, 7.6, 8.9_
-  - [ ] 9.2 Working screen scenario test
+  - [x] 9.2 Working screen scenario test
     - Scenario with fakes: open Git, press Review Changes (flow marked `submitsPrompt`), `SUBMIT` arrives, drawer closes, every position gets a scene tile except Stop, presses on other keys do nothing, `STOP_HOOK` returns to home with all keys restored.
     - Tests: the scenario of R9.9 for Phase 1 (only Stop live).
     - _Requirements: 9.1, 9.2, 9.3, 9.4, 9.6, 9.9_
 
-- [ ] 10. Hook server and hook install
-  - [ ] 10.1 Hook server
+- [x] 10. Hook server and hook install
+  - [x] 10.1 Hook server
     - `hooks/server.ts` per the design: listen on `127.0.0.1`, pipeline order Host, Origin, route, method, body cap 64 KiB, JSON, session id; routes `POST /v1/hook/prompt-submit`, `POST /v1/hook/agent-stop`, `GET /v1/health` returning only `{"status":"ok"}`; `EADDRINUSE` handled.
     - Tests: HS-1 to HS-6 on a real server with port 0; port-in-use logs once and does not throw; health body has no ids or paths.
     - _Requirements: 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 6.7, 6.8, 6.9, 6.10, 6.11, 30.7_
-  - [ ] 10.2 Hook definition and installer
+  - [x] 10.2 Hook definition and installer
     - `.kiro/hooks/phantomdeck-hooks.json` in the format chosen by spike 1.5, with `__PORT__`. `install-hooks.ts`: reads port from config, writes only `phantomdeck-hooks.json`, refuses to overwrite a file whose hooks do not all start with `phantomdeck-`, idempotent, `--dry-run`, `--uninstall`, prints actions.
     - Tests: with a temporary home directory containing a foreign `mxkiro-bridge.json`, install, reinstall, dry run and uninstall leave the foreign file byte-identical; the hook command contains `127.0.0.1`, `-X POST`, a timeout and `exit 0`; custom port is substituted.
     - _Requirements: 8.1, 8.2, 8.3, 8.4, 8.5, 8.6, 8.7_
 
-- [ ] 11. Plugin shell and first working deck
+- [x] 11. Plugin shell and first working deck
   - [ ] 11.1 Slot action, DeckPort and plugin entry
     - `slot-action.ts`, `deck-port.ts`, `plugin.ts`, `mac-automation.ts` stub: register the slot action, map willAppear, willDisappear and keyDown to the store, implement `DeckPort` on the registry, start the hook server and the store, `streamDeck.connect()`. Rollup builds `bin/plugin.js`.
     - Tests: unit tests of `SlotAction` with a fake SDK event (coordinates mapped, events without coordinates ignored); `npm run build` succeeds.
@@ -207,20 +207,20 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - Tests: owner confirms; interval default updated and recorded in `docs/spikes/S2-render.md`.
     - _Requirements: 14.3, 14.9, 3.3_
 
-- [ ] 12. Session health and mood
-  - [ ] 12.1 Health parser
+- [~] 12. Session health and mood
+  - [x] 12.1 Health parser
     - `health/parser.ts`: pure chunk parser returning the last `contextUsage` percentage and the sum of `images` lengths for `user` records; skips blank, malformed and partial lines.
     - Tests: HL-1; examples from a real `messages.jsonl` shape (synthetic data in the test, not copied from the user's sessions).
     - _Requirements: 11.1, 11.2_
-  - [ ] 12.2 Incremental reader
+  - [x] 12.2 Incremental reader
     - `health/reader.ts`: per absolute path `{mtimeMs, size, offset, remainder, usage, media}`, read only appended bytes, reset on truncation, bounded work for large files.
     - Tests: HL-2 incremental equals full parse for any chunking; HL-3 isolation across files in any read order; truncation resets; unchanged mtime and size causes no read.
     - _Requirements: 11.4, 11.6, 30.6_
-  - [ ] 12.3 Session locator
+  - [x] 12.3 Session locator
     - `health/locator.ts`: find the session directory for a validated id (candidates from 4.1) under `~/.kiro/sessions/*`; no hash computation; no id means newest `sess_*/messages.jsonl`; an id that is not found means unknown health; cache found paths; retry misses at most every 3 s.
     - Tests: fake file tree: exact id found with and without `sess_` prefix; unknown id returns unknown, not the newest file; no id returns the newest; retry rate limited; directories that are not `sess_*` are ignored in fallback.
     - _Requirements: 11.3, 11.5_
-  - [ ] 12.4 Mood function
+  - [x] 12.4 Mood function
     - `health/mood.ts` with the thresholds from config (60, 75, 50, 70).
     - Tests: MD-1 monotonic; MD-2 more severe axis wins and the exact boundaries; unknown health gives `normal`.
     - _Requirements: 12.1, 12.2, 12.3, 12.4, 12.5, 12.6, 12.8_
@@ -233,24 +233,24 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - Tests: owner confirms normal, worried and onfire scenes each appear; record in `docs/spikes/phase1-mood.md`.
     - _Requirements: 12.2, 14.5_
 
-- [ ] 13. Automation layer
-  - [ ] 13.1 AutomationPort and shortcuts
+- [~] 13. Automation layer
+  - [x] 13.1 AutomationPort and shortcuts
     - `automation/port.ts` interface as in the design; `automation/shortcut.ts` with `parseShortcut` and `formatShortcut`; in-memory fake `AutomationPort` for tests.
     - Tests: SH-1 round trip; invalid shortcut strings are rejected with a message; the fake records calls in order.
     - _Requirements: 29.1_
-  - [ ] 13.2 Temporary directories
+  - [x] 13.2 Temporary directories
     - `automation/temp-dir.ts`: `mkdtemp` under `os.tmpdir()` with prefix `phantomdeck-`, mode 0700, removal helper, start-up sweep of directories older than one hour.
     - Tests: directory mode is 0700; names are unique; sweep removes old `phantomdeck-*` directories and leaves others; removal on thrown error.
     - _Requirements: 19.6, 20.6, 29.3_
-  - [ ] 13.3 osascript error classification
+  - [x] 13.3 osascript error classification
     - `classifyOsaError(exitCode, stderr)` returning `PermissionError(kind)`, `KiroNotRunning` or `Unknown`.
     - Tests: recorded sample stderr strings for Accessibility, Automation and Screen Recording; unknown errors never include the arguments in the message.
     - _Requirements: 29.4, 29.6_
-  - [ ] 13.4 MacAutomation basics
+  - [x] 13.4 MacAutomation basics
     - `mac-automation.ts` and static JXA scripts: `pressShortcut`, `activateKiro`, `isKiroFrontmost` (bundle id `dev.kiro.desktop`), `notify`, `delay`. All through `execFile` with argument arrays; scripts read `argv`.
     - Tests: with a mocked `execFile`, each call builds the expected argument array, passes text only as an argument, and never uses a shell string.
     - _Requirements: 16.6, 29.1, 29.2_
-  - [ ] 13.5 Pasteboard primitives
+  - [x] 13.5 Pasteboard primitives
     - JXA scripts and wrappers for `snapshot`, `restore`, `writeText` (stdin), `readText`, `writeFileRefs`. Snapshot stores every item and type.
     - Tests: mocked `execFile` for argument construction; snapshot serialization round-trips arbitrary binary data (property test over random byte arrays).
     - _Requirements: 16.1, 16.2, 16.5_

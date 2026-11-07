@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import sharp from "sharp";
 import { buildScenes } from "../scripts/build-assets";
+import { DEFAULT_SCENE_MODE } from "../scripts/scenes/normalize";
 
 const repoRoot = path.resolve(__dirname, "../../..");
 const tmpDirs: string[] = [];
@@ -72,6 +73,18 @@ describe("scene build step", () => {
     }
   });
 
+  it("defaults to cover mode: default build equals an explicit cover build", async () => {
+    expect(DEFAULT_SCENE_MODE).toBe("cover");
+    const src = await makeFixture({ normal: 2, worried: 1, onfire: 1 });
+    const a = await tmp();
+    const b = await tmp();
+    const { counts } = await buildScenes({ scenesSrcDir: src, outDir: a });
+    await buildScenes({ scenesSrcDir: src, outDir: b, mode: "cover" });
+    for (const [mood, n] of Object.entries(counts)) {
+      expect((await readdir(path.join(a, mood))).length).toBe(n * 15);
+    }
+    expect(await hashTree(a)).toBe(await hashTree(b));
+  });
   it("writes a contact sheet for each mode", async () => {
     const src = await makeFixture({ normal: 2, worried: 2, onfire: 2 });
     const out = await tmp();

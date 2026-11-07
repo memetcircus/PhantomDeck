@@ -19,7 +19,7 @@ import sharp from "sharp";
 import { LAYOUT } from "@phantomdeck/core";
 import type { Layout } from "@phantomdeck/core";
 import { trimBorders } from "./scenes/trim";
-import { normalizeFrame, SCENE_HEIGHT, SCENE_WIDTH } from "./scenes/normalize";
+import { DEFAULT_SCENE_MODE, normalizeFrame, SCENE_HEIGHT, SCENE_WIDTH } from "./scenes/normalize";
 import type { NormalizeMode } from "./scenes/normalize";
 import { correctSceneBackground } from "./scenes/background";
 import { sliceFrame, tileFileName } from "./scenes/slice";
@@ -99,7 +99,7 @@ export interface BuildScenesOptions {
   outDir: string;
   /** Moods to build. Defaults to normal, worried and onfire. */
   moods?: readonly string[];
-  /** Normalize mode for the tiles. Task 7.6 decides the final default. */
+  /** Normalize mode for the tiles. Defaults to DEFAULT_SCENE_MODE. */
   mode?: NormalizeMode;
 }
 
@@ -159,7 +159,7 @@ export async function buildScenes(opts: BuildScenesOptions): Promise<BuildScenes
   if (outDir === srcDir || outDir.startsWith(srcDir + path.sep) || srcDir.startsWith(outDir + path.sep)) {
     throw new Error("Scene output directory must not overlap the scene source directory");
   }
-  const mode = opts.mode ?? "cover";
+  const mode = opts.mode ?? DEFAULT_SCENE_MODE;
   const moods = opts.moods ?? SCENE_MOODS;
 
   // Read and validate everything before touching the output.
