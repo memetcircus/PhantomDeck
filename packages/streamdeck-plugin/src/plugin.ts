@@ -1,4 +1,123 @@
-import { CORE_VERSION } from "@phantomdeck/core";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
+import streamDeck from "@elgato/streamdeck";
+import {
+  DrawerRegistry,
+  DeckStore,
+  KeyRegistry,
+  LAYOUT,
+  ACTION_IDS,
+  Renderer,
+  createHookServer,
+  createKeyImageResolver,
+  createSceneLibrary,
+  createSceneScheduler,
+  loadConfig,
+  SHIPPED_PHASE,
+} from "@phantomdeck/core";
+import type { Logger } from "@phantomdeck/core";
+import { PluginDeckPort } from "./deck-port";
+import { MacAutomation } from "./mac-automation";
+import { SlotAction } from "./slot-action";
 
-// Placeholder entry. The real plugin entry arrives in task 11.1.
-export const PLUGIN_BANNER = `PhantomDeck core ${CORE_VERSION}`;
+/** Interval of the work-state clock tick (R7.6). */
+const TICK_INTERVAL_MS = 5000;
+
+/** bin/plugin.js sits in `<name>.sdPlugin/bin`, so the plugin folder is one level up. */
+const pluginDir = dirname(dirname(fileURLToPath(import.meta.url)));
+
+// All logging goes through the Stream Deck logger (no console, no /tmp files).
+const logger: Logger = streamDeck.logger;
+
+const { config, fellBack } = loadConfig();
+if (fellBack.length > 0) logger.warn(`Invalid config fields fell back to defaults: ${fellBack.join(", ")}`);
+
+// Owned here for the flows of later tasks; the stub is documented in mac-automation.ts.
+export const automation = new MacAutomation({ scriptsDir: join(pluginDir, "scripts", "jxa") });
+
+const keyRegistry = new KeyRegistry();
+const deck = new PluginDeckPort(keyRegistry);
+const drawers = new DrawerRegistry(LAYOUT, {
+  iconsDir: join(pluginDir, "imgs", "generated", "keys"),
+  flowIds: ACTION_IDS,
+});
+
+const readGenerated = (dir: string) => (path: string): Uint8Array => readFileSync(join(pluginDir, "imgs", "generated", dir, path));
+const library = createSceneLibrary(
+  {
+    read: (relativePath) => {
+      try {
+        return readGenerated("scenes")(relativePath);
+      } catch {
+        return undefined;
+      }
+    },
+  },
+  logger,
+);
+
+let lastEpoch = 0;
+let renderer: Renderer | undefined;
+
+const store: DeckStore = new DeckStore({
+  registry: drawers,
+  phase: SHIPPED_PHASE,
+  now: () => Date.now(),
+  work: { inactivityTimeoutMs: config.workTimeoutMs },
+  onEffect: (effect) => logger.debug(`No flow wired yet for action ${effect.action}`),
+  onChange: (snapshot) => {
+    if (snapshot.epoch !== lastEpoch) {
+      lastEpoch = snapshot.epoch;
+      renderer?.applyView(snapshot.router);
+    }
+  },
+});
+
+renderer = new Renderer({
+  deck,
+  registry: keyRegistry,
+  layout: LAYOUT,
+  phase: SHIPPED_PHASE,
+  library,
+  getMood: () => store.getSnapshot().mood,
+  imageFor: createKeyImageResolver({
+    keysDir: join(pluginDir, "imgs", "generated", "keys"),
+    readFile: (path) => readFileSync(path),
+  }),
+});
+renderer.attachScheduler(
+  createSceneScheduler({
+    clock: { setInterval: (fn, ms) => setInterval(fn, ms), clearInterval: (h) => clearInterval(h as NodeJS.Timeout) },
+    library,
+    deck,
+    getView: () => (renderer as Renderer).getView(),
+    getMood: () => store.getSnapshot().mood,
+    logger,
+    intervalMs: config.sceneFrameIntervalMs,
+  }),
+);
+
+streamDeck.actions.registerAction(
+  new SlotAction({
+    store,
+    registry: keyRegistry,
+    deck,
+    onKeyVisible: (pos) => renderer?.renderPosition(pos),
+  }),
+);
+
+const hookServer = createHookServer({
+  port: config.httpPort,
+  logger,
+  onSubmit: (id) => store.hookEvent({ type: "SUBMIT", id }),
+  onStop: (id) => store.hookEvent({ type: "STOP_HOOK", id }),
+});
+void hookServer.start().then((listening) => {
+  if (listening) logger.info(`Hook server listening on 127.0.0.1:${hookServer.port() ?? config.httpPort}`);
+  else logger.error(`Hook server could not bind port ${config.httpPort}`);
+});
+
+setInterval(() => store.tick(), TICK_INTERVAL_MS).unref();
+
+void streamDeck.connect();

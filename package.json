@@ -3,13 +3,18 @@
   "private": true,
   "version": "0.0.0",
   "license": "Apache-2.0",
-  "workspaces": ["packages/core", "packages/streamdeck-plugin"],
+  "workspaces": [
+    "packages/core",
+    "packages/streamdeck-plugin"
+  ],
   "scripts": {
     "test": "vitest run",
     "build": "npm run build -w packages/streamdeck-plugin",
     "typecheck": "tsc -p packages/core/tsconfig.json --noEmit && tsc -p packages/streamdeck-plugin/tsconfig.json --noEmit"
   },
   "devDependencies": {
+    "@rollup/plugin-commonjs": "^29.0.3",
+    "@rollup/plugin-json": "^6.1.0",
     "@rollup/plugin-node-resolve": "^16.0.0",
     "@rollup/plugin-typescript": "^12.1.0",
     "@types/node": "^22.0.0",

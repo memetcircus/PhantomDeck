@@ -10,6 +10,7 @@
     "install-hooks": "vite-node scripts/run-install-hooks.ts --"
   },
   "dependencies": {
+    "@elgato/streamdeck": "^3.0.4",
     "@phantomdeck/core": "*"
   },
   "devDependencies": {

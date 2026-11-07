@@ -1,14 +1,25 @@
+import commonjs from "@rollup/plugin-commonjs";
+import json from "@rollup/plugin-json";
 import nodeResolve from "@rollup/plugin-node-resolve";
 import typescript from "@rollup/plugin-typescript";
 
+const sdPlugin = "com.phantomdeck.deck.sdPlugin";
+
 export default {
   input: "src/plugin.ts",
-  output: { file: "dist/plugin.js", format: "esm", sourcemap: true },
+  output: { file: `${sdPlugin}/bin/plugin.js`, format: "esm", sourcemap: true },
   plugins: [
-    nodeResolve({ extensions: [".ts", ".js"] }),
+    nodeResolve({ browser: false, exportConditions: ["node"], preferBuiltins: true, extensions: [".ts", ".js"] }),
+    commonjs(),
+    json(),
     typescript({
-      tsconfig: "./tsconfig.json",
-      include: ["src/**/*.ts", "../core/src/**/*.ts"],
-      noEmit: false, declaration: false, outDir: "dist" }),
+      // The bundle includes packages/core/src, which this tsconfig lists next to src.
+      tsconfig: "./tsconfig.build.json",
+      filterRoot: "..",
+      include: ["*/src/**/*.ts"],
+      noEmit: false,
+      declaration: false,
+      outDir: `${sdPlugin}/bin`,
+    }),
   ],
 };

@@ -1,0 +1,83 @@
+import { action, SingletonAction } from "@elgato/streamdeck";
+import type { KeyDownEvent, WillAppearEvent, WillDisappearEvent } from "@elgato/streamdeck";
+import type { DeckStore, KeyRegistry, Pos } from "@phantomdeck/core";
+import type { KeyHandle, PluginDeckPort } from "./deck-port";
+
+export const SLOT_ACTION_UUID = "com.phantomdeck.deck.slot";
+
+/** The parts of an SDK key event the slot action reads. Tests build this shape. */
+export interface SlotEvent {
+  action: KeyHandle & { id: string };
+  payload: { coordinates?: { row: number; column: number } };
+}
+
+/**
+ * Narrows an SDK event to what the slot action reads. The slot is declared as a Keypad
+ * action in the manifest, so its action is a key action; multi-action payloads have no coordinates.
+ */
+function slotEvent(ev: WillAppearEvent | WillDisappearEvent | KeyDownEvent): SlotEvent {
+  const payload = ev.payload as { coordinates?: { row: number; column: number } };
+  return { action: ev.action as unknown as SlotEvent["action"], payload };
+}
+
+export interface SlotActionOptions {
+  store: Pick<DeckStore, "keyAppeared" | "keyLost" | "press">;
+  registry: KeyRegistry;
+  deck: PluginDeckPort;
+  /** Called after a key is registered and the store knows it, so the plugin can draw it. */
+  onKeyVisible?: (pos: Pos) => void;
+}
+
+/** Stream Deck coordinates to a grid position. Undefined for anything off the 5x3 grid. */
+export function toPos(coordinates: { row: number; column: number } | undefined): Pos | undefined {
+  if (coordinates === undefined) return undefined;
+  const { row, column } = coordinates;
+  if (!Number.isInteger(row) || !Number.isInteger(column)) return undefined;
+  if (row < 0 || row > 2 || column < 0 || column > 4) return undefined;
+  return { row, col: column } as Pos;
+}
+
+/**
+ * The single action of the plugin (R2.5). Every key of the profile is an instance of it;
+ * what a key does depends on the screen, which the store decides.
+ * Events without coordinates (multi-action) are ignored.
+ */
+@action({ UUID: SLOT_ACTION_UUID })
+export class SlotAction extends SingletonAction {
+  /** Position of each known key id, so willDisappear does not depend on its payload. */
+  private readonly known = new Map<string, Pos>();
+
+  constructor(private readonly opts: SlotActionOptions) {
+    super();
+  }
+
+  override onWillAppear(sdkEvent: WillAppearEvent): void {
+    const ev = slotEvent(sdkEvent);
+    const pos = toPos(ev.payload.coordinates);
+    if (pos === undefined) return;
+    const { id } = ev.action;
+    this.known.set(id, pos);
+    this.opts.registry.register(id, pos);
+    this.opts.deck.attach(id, pos, ev.action);
+    this.opts.store.keyAppeared(pos);
+    this.opts.onKeyVisible?.(pos);
+  }
+
+  override onWillDisappear(sdkEvent: WillDisappearEvent): void {
+    const ev = slotEvent(sdkEvent);
+    const { id } = ev.action;
+    const pos = this.known.get(id) ?? toPos(ev.payload.coordinates);
+    if (pos === undefined) return;
+    this.known.delete(id);
+    this.opts.registry.unregister(id);
+    this.opts.deck.detach(id, pos);
+    this.opts.store.keyLost(pos);
+  }
+
+  override onKeyDown(sdkEvent: KeyDownEvent): void {
+    const ev = slotEvent(sdkEvent);
+    const pos = toPos(ev.payload.coordinates);
+    if (pos === undefined) return;
+    this.opts.store.press(pos);
+  }
+}
