@@ -13,3 +13,5 @@ Working conventions for PhantomDeck:
 - If something is uncertain, say so and list it as an open question instead of guessing.
 
 - Never trust a date from session info. Get today's date by running `date` before writing any date into a file.
+- Screenshots stay in /tmp. Never commit one unless I ask.
+- A screenshot is one frame. It does not replace the manual hardware tasks.
