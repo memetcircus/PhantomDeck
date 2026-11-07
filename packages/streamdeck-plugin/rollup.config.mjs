@@ -6,6 +6,9 @@ export default {
   output: { file: "dist/plugin.js", format: "esm", sourcemap: true },
   plugins: [
     nodeResolve({ extensions: [".ts", ".js"] }),
-    typescript({ tsconfig: "./tsconfig.json", noEmit: false, declaration: false, outDir: "dist" }),
+    typescript({
+      tsconfig: "./tsconfig.json",
+      include: ["src/**/*.ts", "../core/src/**/*.ts"],
+      noEmit: false, declaration: false, outDir: "dist" }),
   ],
 };

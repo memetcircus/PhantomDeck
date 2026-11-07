@@ -1,0 +1,149 @@
+import { execFile as nodeExecFile } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+import {
+  classifyOsaError,
+  createTempDir,
+  KiroNotRunning,
+  type AutomationPort,
+  type Pasteboard,
+  type Shortcut,
+  type TempDir,
+} from "@phantomdeck/core";
+
+export const KIRO_BUNDLE_ID = "dev.kiro.desktop";
+
+export interface ExecResult {
+  stdout: string;
+  stderr: string;
+}
+
+/** Runs a program with an argument array. Never a shell. Rejects with `{ code, stderr }` on failure. */
+export type ExecFile = (file: string, args: string[]) => Promise<ExecResult>;
+
+export const defaultExecFile: ExecFile = (file, args) =>
+  new Promise((resolve, reject) => {
+    nodeExecFile(file, args, { encoding: "utf8", timeout: 15_000 }, (error, stdout, stderr) => {
+      if (error) {
+        const code = (error as { code?: unknown }).code;
+        reject({ code: typeof code === "number" ? code : 1, stderr: String(stderr ?? "") });
+      } else {
+        resolve({ stdout: String(stdout), stderr: String(stderr) });
+      }
+    });
+  });
+
+export interface MacAutomationOptions {
+  execFile?: ExecFile;
+  /** Directory holding the static JXA scripts. */
+  scriptsDir?: string;
+  sleep?: (ms: number) => Promise<void>;
+}
+
+const DEFAULT_SCRIPTS_DIR = fileURLToPath(
+  new URL("../com.phantomdeck.deck.sdPlugin/scripts/jxa/", import.meta.url),
+);
+
+const KEY_CODES: Record<string, number> = {
+  up: 126, down: 125, left: 123, right: 124,
+  return: 36, escape: 53, tab: 48, space: 49, delete: 51,
+  f1: 122, f2: 120, f3: 99, f4: 118, f5: 96, f6: 97,
+  f7: 98, f8: 100, f9: 101, f10: 109, f11: 103, f12: 111,
+};
+
+const MODIFIER_NAMES = {
+  ctrl: "control",
+  opt: "option",
+  shift: "shift",
+  cmd: "command",
+} as const;
+
+function notImplemented(name: string): never {
+  throw new Error(`MacAutomation.${name} is not implemented yet`);
+}
+
+const pasteboardStub: Pasteboard = {
+  snapshot: () => notImplemented("pasteboard.snapshot"), // task 13.5
+  restore: () => notImplemented("pasteboard.restore"), // task 13.5
+  writeText: () => notImplemented("pasteboard.writeText"), // task 13.5
+  readText: () => notImplemented("pasteboard.readText"), // task 13.5
+  writeFileRefs: () => notImplemented("pasteboard.writeFileRefs"), // task 13.5
+};
+
+export class MacAutomation implements AutomationPort {
+  readonly pasteboard: Pasteboard = pasteboardStub;
+  private readonly exec: ExecFile;
+  private readonly scriptsDir: string;
+  private readonly sleep: (ms: number) => Promise<void>;
+
+  constructor(options: MacAutomationOptions = {}) {
+    this.exec = options.execFile ?? defaultExecFile;
+    this.scriptsDir = options.scriptsDir ?? DEFAULT_SCRIPTS_DIR;
+    this.sleep = options.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+  }
+
+  /** Runs a static JXA script. Failures are classified; arguments and stderr are never logged. */
+  private async runScript(script: string, args: string[]): Promise<string> {
+    try {
+      const { stdout } = await this.exec("osascript", [
+        "-l",
+        "JavaScript",
+        join(this.scriptsDir, script),
+        ...args,
+      ]);
+      return stdout.trim();
+    } catch (e) {
+      const err = e as { code?: unknown; stderr?: unknown };
+      throw classifyOsaError(
+        typeof err?.code === "number" ? err.code : 1,
+        typeof err?.stderr === "string" ? err.stderr : "",
+      );
+    }
+  }
+
+  async pressShortcut(s: Shortcut): Promise<void> {
+    const named = KEY_CODES[s.key];
+    const mods = s.modifiers.map((m) => MODIFIER_NAMES[m]);
+    const args = named !== undefined ? ["code", String(named), ...mods] : ["char", s.key, ...mods];
+    await this.runScript("keystroke.js", args);
+  }
+
+  async activateKiro(): Promise<"ok" | "not-running"> {
+    try {
+      const out = await this.runScript("activate.js", [KIRO_BUNDLE_ID]);
+      return out === "ok" ? "ok" : "not-running";
+    } catch (e) {
+      if (e instanceof KiroNotRunning) return "not-running";
+      throw e;
+    }
+  }
+
+  async isKiroFrontmost(): Promise<boolean> {
+    return (await this.runScript("frontmost.js", [])) === KIRO_BUNDLE_ID;
+  }
+
+  async notify(title: string, message: string): Promise<void> {
+    await this.runScript("notify.js", [title, message]);
+  }
+
+  delay(ms: number): Promise<void> {
+    return this.sleep(ms);
+  }
+
+  captureRegion(): Promise<string | "cancelled"> {
+    return notImplemented("captureRegion"); // later task
+  }
+  captureFrame(_destPath: string): Promise<void> {
+    return notImplemented("captureFrame"); // later task
+  }
+  toJpeg(_src: string, _dest: string, _maxWidth: number, _quality: number): Promise<void> {
+    return notImplemented("toJpeg"); // later task
+  }
+  extractFrames(_video: string, _destDir: string): Promise<string[]> {
+    return notImplemented("extractFrames"); // later task
+  }
+
+  tempDir(): Promise<TempDir> {
+    return createTempDir();
+  }
+}
