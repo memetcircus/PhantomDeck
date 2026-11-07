@@ -8,7 +8,8 @@
     "build": "rollup -c rollup.config.mjs",
     "build:keys": "vite-node scripts/run-build-assets.ts",
     "build:plugin-icons": "vite-node scripts/make-plugin-icons.ts",
-    "install-hooks": "vite-node scripts/run-install-hooks.ts --"
+    "install-hooks": "vite-node scripts/run-install-hooks.ts --",
+    "check-layout": "vite-node scripts/run-check-layout.ts"
   },
   "dependencies": {
     "@elgato/streamdeck": "^3.0.4",
