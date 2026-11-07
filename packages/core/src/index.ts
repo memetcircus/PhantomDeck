@@ -38,6 +38,10 @@ export type {
   SchedulerClock,
   SchedulerView,
 } from "./scene/scheduler";
+export { KeyRegistry } from "./key-registry";
+export type { RegisteredKey } from "./key-registry";
+export { Renderer } from "./renderer";
+export type { RendererOptions } from "./renderer";
 export type { KeyImage, KeyImageResolverOptions } from "./images/key-image";
 export { mood, moodFromHealth } from "./health/mood";
 export { createHealthPoller, DEFAULT_POLL_INTERVAL_MS } from "./health/poller";
