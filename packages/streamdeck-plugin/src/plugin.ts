@@ -19,6 +19,7 @@ import {
 import type { Logger } from "@phantomdeck/core";
 import { PluginDeckPort } from "./deck-port";
 import { MacAutomation } from "./mac-automation";
+import { ProfileManager } from "./profile-manager";
 import { SlotAction } from "./slot-action";
 
 /** Interval of the work-state clock tick (R7.6). */
@@ -117,6 +118,14 @@ void hookServer.start().then((listening) => {
   if (listening) logger.info(`Hook server listening on 127.0.0.1:${hookServer.port() ?? config.httpPort}`);
   else logger.error(`Hook server could not bind port ${config.httpPort}`);
 });
+
+// Launch of the monitored app (manifest ApplicationsToMonitor) switches classic decks (R28.2).
+const profileManager = new ProfileManager({
+  getDevices: () => Array.from(streamDeck.devices),
+  switchToProfile: (deviceId, profile) => streamDeck.profiles.switchToProfile(deviceId, profile),
+  logger,
+});
+streamDeck.system.onApplicationDidLaunch(() => void profileManager.onApplicationLaunch());
 
 setInterval(() => store.tick(), TICK_INTERVAL_MS).unref();
 
