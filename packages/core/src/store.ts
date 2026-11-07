@@ -1,0 +1,150 @@
+import { posIndex } from "./layout/types";
+import type { DrawerRegistry } from "./layout/drawer-registry";
+import type { Layout, Pos } from "./layout/types";
+import { INITIAL_ROUTER_STATE } from "./router/types";
+import type { Effect, RouterEvent, RouterState } from "./router/types";
+import { route } from "./router/router";
+import { createWorkState, healthSession, reduceWork, workActive } from "./work/work-tracker";
+import type { SessionId, WorkEvent, WorkState, WorkTrackerOptions } from "./work/work-tracker";
+
+export type Mood = "normal" | "worried" | "onfire";
+
+/** Hook-driven events. The store adds the clock reading. */
+export type HookEvent =
+  | { type: "SUBMIT"; id: SessionId }
+  | { type: "STOP_HOOK"; id: SessionId }
+  | { type: "ACTIVITY"; id: SessionId };
+
+export type RunEffect = Exclude<Effect, null>;
+
+export interface StoreSnapshot {
+  readonly router: RouterState;
+  readonly workActive: boolean;
+  readonly healthSession: SessionId | null;
+  readonly mood: Mood;
+  /** Bumped on every screen change; renderers drop writes that carry an older value (R14.9). */
+  readonly epoch: number;
+}
+
+export interface DeckStoreOptions {
+  registry: DrawerRegistry;
+  /** Shipped phase (config `shippedPhase`). */
+  phase: number;
+  /** Injected clock, milliseconds. */
+  now: () => number;
+  /** Receives every `RUN` effect from a key press. */
+  onEffect: (effect: RunEffect) => void;
+  /** Called once after any event that changed the snapshot. */
+  onChange?: (snapshot: StoreSnapshot) => void;
+  work?: WorkTrackerOptions;
+}
+
+/**
+ * Wires router, work tracker, mood and epoch (R4.6, R4.9, R5.5, R5.6, R7, R8.9).
+ * All state changes go through this class; it does no I/O of its own.
+ */
+export class DeckStore {
+  private router: RouterState = INITIAL_ROUTER_STATE;
+  private work: WorkState = createWorkState();
+  private mood: Mood = "normal";
+  private epoch = 0;
+  private readonly layout: Layout;
+  private readonly visible = new Set<number>();
+  private dirty = false;
+
+  constructor(private readonly opts: DeckStoreOptions) {
+    this.layout = opts.registry.freeze();
+  }
+
+  getSnapshot(): StoreSnapshot {
+    return {
+      router: this.router,
+      workActive: workActive(this.work),
+      healthSession: healthSession(this.work),
+      mood: this.mood,
+      epoch: this.epoch,
+    };
+  }
+
+  isVisible(pos: Pos): boolean {
+    return this.visible.has(posIndex(pos));
+  }
+
+  press(pos: Pos): void {
+    this.dispatch({ type: "PRESS", pos });
+    this.settle();
+  }
+
+  hookEvent(event: HookEvent): void {
+    this.applyWork({ ...event, now: this.opts.now() } as WorkEvent);
+  }
+
+  /** The Stop key: release the deck and suppress `SUBMIT` for the window (R7.5). */
+  stopKey(): void {
+    this.applyWork({ type: "STOP_KEY", now: this.opts.now() });
+  }
+
+  /** Clock tick: expires sessions that passed their deadline (R7.6). */
+  tick(): void {
+    this.applyWork({ type: "TICK", now: this.opts.now() });
+  }
+
+  setMood(mood: Mood): void {
+    if (mood === this.mood) return;
+    this.mood = mood;
+    this.dirty = true;
+    this.settle();
+  }
+
+  keyAppeared(pos: Pos): void {
+    const index = posIndex(pos);
+    if (this.visible.has(index)) return;
+    this.visible.add(index);
+    this.dirty = true;
+    this.settle();
+  }
+
+  /** A key disappeared. An open drawer closes, work state stays (R4.6). */
+  keyLost(pos: Pos): void {
+    if (!this.visible.delete(posIndex(pos))) return;
+    this.dirty = true;
+    this.dispatch({ type: "KEYS_LOST" });
+    this.settle();
+  }
+
+  private applyWork(event: WorkEvent): void {
+    const before = workActive(this.work);
+    this.work = reduceWork(this.work, event, this.opts.work);
+    const after = workActive(this.work);
+    if (before !== after) {
+      this.dispatch({ type: after ? "WORK_START" : "WORK_END" });
+    }
+    this.dirty = true;
+    this.settle();
+  }
+
+  private dispatch(event: RouterEvent): void {
+    const [next, effect] = route(this.router, event, this.layout, this.opts.phase);
+    if (next.mode !== this.router.mode || next.drawer !== this.router.drawer) {
+      this.epoch += 1;
+      this.dirty = true;
+    }
+    this.router = next;
+    if (effect !== null) this.opts.onEffect(effect);
+  }
+
+  /** Evaluate the open drawer's auto-close predicate, then notify once (R4.9). */
+  private settle(): void {
+    const drawer = this.router.drawer;
+    if (drawer !== null) {
+      const predicate = this.opts.registry.getAutoClose(drawer);
+      if (predicate?.({ workActive: workActive(this.work), openDrawer: drawer }) === true) {
+        this.dispatch({ type: "AUTO_CLOSE", drawer });
+      }
+    }
+    if (this.dirty) {
+      this.dirty = false;
+      this.opts.onChange?.(this.getSnapshot());
+    }
+  }
+}
