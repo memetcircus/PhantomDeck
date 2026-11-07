@@ -42,7 +42,7 @@ Built for Kiroween 2026, category Costume Contest. Licensed under Apache-2.0.
 ## Scope
 
 - In scope: macOS, Kiro IDE, Kiro CLI, and the classic MK.2.
-- Out of scope on purpose: MCP, Windows and Kiro Crew. Do not add them.
+- Out of scope on purpose: Windows and Kiro Crew. MCP is out of scope for the product itself; a development-only capture MCP lives in tools/deck-capture-mcp.
 
 ## Specs
 
