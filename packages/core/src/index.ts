@@ -21,6 +21,8 @@ export {
 export type { WorkState, WorkEvent, WorkTrackerOptions, SessionId } from "./work/work-tracker";
 export { PromptGuard, PROMPT_GUARD_WINDOW_MS } from "./work/prompt-guard";
 export type { PromptGuardOptions } from "./work/prompt-guard";
+export { createHookServer, HOOK_BODY_LIMIT_BYTES } from "./hooks/server";
+export type { HookServer, HookServerOptions } from "./hooks/server";
 export { DeckStore } from "./store";
 export type { DeckStoreOptions, HookEvent, Mood, RunEffect, StoreSnapshot } from "./store";
 export { resolveView } from "./router/view";
