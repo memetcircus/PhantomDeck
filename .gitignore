@@ -2,8 +2,8 @@
 node_modules/
 dist/
 *.tsbuildinfo
-*.sdPlugin/bin/
-*.sdPlugin/logs/
+**/*.sdPlugin/bin/
+**/*.sdPlugin/logs/
 
 # OS and editor noise
 .DS_Store
