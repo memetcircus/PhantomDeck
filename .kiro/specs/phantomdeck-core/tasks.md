@@ -412,6 +412,10 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - Integration of tracker, store and router: sessions A and B working, `STOP_HOOK(A)` keeps the working screen, `STOP_HOOK(B)` returns home; mood follows the most recently submitted working session; per-session timeout.
     - Tests: WT-5 at store level; mood source test; timeout of one session does not end the other.
     - _Requirements: 10.2, 10.3, 10.4, 10.6_
+  - [ ] 25.2 Several workspaces and sessions at once (later task)
+    - Depends on the decision for open question 17 in requirements.md. Hooks are installed globally on purpose, so events arrive from every Kiro workspace. Use the hook payload `cwd` together with `session_id`: one Stop must not end the working screen while another workspace or session still works; define which session drives the mood and Stats; decide how events from unknown workspaces are treated. Change the hook server and `WorkTracker` only as far as that decision needs.
+    - Tests: two workspaces working, `STOP_HOOK` for one keeps the working screen, the second returns home; the same `session_id` from two hooks (global and workspace copy) counts once; mood follows the chosen session; per-session timeout does not end the other.
+    - _Requirements: 10.2, 10.3, 10.4, 10.6_
 
 - [ ] 26. Sessions drawer shortcut keys
   - [ ] 26.1 Verification document and inert keys

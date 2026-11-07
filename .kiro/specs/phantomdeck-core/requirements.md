@@ -596,6 +596,7 @@ Candidates (declared bindings, macOS, from `kiro.kiro-agent/package.json` 1.4.86
 14. **README.** It says macOS and Windows. Windows is out of scope.
 15. **Media count validity.** Whether file-reference attachments (used by all paste flows) appear as `images` in `user` records. If not, the media count and the media mood cannot reflect PhantomDeck's own media. One manual test answers it.
 16. **Tooling versions.** Node.js version and Stream Deck SDK patch version are still open (`tech.md`).
+17. **Several workspaces or sessions at once.** The hooks are installed globally on purpose, so the deck reacts to Kiro in every workspace (owner decision). Spike S1 showed that a global hook receives events from all workspaces, and the payload carries `cwd`. Open: what the deck shows when workspace A is still working and workspace B stops (Requirement 10 covers sessions by id; this adds the `cwd` dimension); which session's health drives the mood; whether Stats follows the most recently active workspace; whether a hook event from a workspace the deck has never seen should start the working screen. Decide before task 25.2. The hook server is not changed until then.
 
 ### Values deferred to design
 
