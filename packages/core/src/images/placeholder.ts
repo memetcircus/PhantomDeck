@@ -77,3 +77,22 @@ export function unavailableSvg(label: string): string {
 export function emptyTileSvg(): string {
   return tile(DIMMED, "");
 }
+
+/** The three generated tile kinds. */
+export type TileKind = "placeholder" | "unavailable" | "empty";
+
+/** SVG source of a generated tile. The asset build rasterizes it, because the Stream Deck app does not draw SVG text. */
+export function tileSvg(kind: TileKind, label: string): string {
+  if (kind === "empty") return emptyTileSvg();
+  return kind === "unavailable" ? unavailableSvg(label) : placeholderSvg(label);
+}
+
+/**
+ * File name of the pre-rendered PNG for a tile, shared by the asset build and the runtime
+ * resolver so the two cannot drift. Labels that map to the same name are rejected by the build.
+ */
+export function keyTileFileName(kind: TileKind, label: string): string {
+  if (kind === "empty") return "tile-empty.png";
+  const slug = label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "key";
+  return `tile-${kind}-${slug}.png`;
+}

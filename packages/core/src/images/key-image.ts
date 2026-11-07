@@ -1,6 +1,7 @@
 /** Key image resolver (R3.2 to R3.6). File access is injected, so tests never need real files. */
 import type { KeyDef } from "../layout/types.js";
-import { emptyTileSvg, placeholderSvg, unavailableSvg } from "./placeholder.js";
+import { keyTileFileName, tileSvg } from "./placeholder.js";
+import type { TileKind } from "./placeholder.js";
 
 export interface KeyImage {
   /** Data URI (art or SVG) for `DeckPort.setImage`. */
@@ -10,7 +11,7 @@ export interface KeyImage {
 }
 
 export interface KeyImageResolverOptions {
-  /** Directory with generated key PNGs, `imgs/generated/keys`. */
+  /** Directory with generated key PNGs (art and pre-rendered tiles), `imgs/generated/keys`. */
   keysDir: string;
   /** Reads a file synchronously. Throws if it is missing. */
   readFile: (path: string) => Uint8Array;
@@ -18,40 +19,33 @@ export interface KeyImageResolverOptions {
 
 const svgUri = (svg: string): string => `data:image/svg+xml;base64,${Buffer.from(svg, "utf8").toString("base64")}`;
 
-/**
- * Placeholder gauge for `stat` keys, replaced by `gaugeSvg` in task 27.1.
- * It shows the label on the normal placeholder tile.
- */
-function placeholderGaugeSvg(label: string): string {
-  return placeholderSvg(label);
-}
-
 export function createKeyImageResolver(opts: KeyImageResolverOptions): (key: KeyDef, available: boolean) => KeyImage {
-  // art name -> data URI, or null when the file could not be read (not retried).
-  const artCache = new Map<string, string | null>();
-
-  const art = (name: string): string | null => {
-    if (artCache.has(name)) return artCache.get(name) ?? null;
+  // file name -> data URI, or null when the file could not be read (not retried).
+  const pngCache = new Map<string, string | null>();
+  const png = (fileName: string): string | null => {
+    if (pngCache.has(fileName)) return pngCache.get(fileName) ?? null;
     let uri: string | null = null;
     try {
-      const bytes = opts.readFile(`${opts.keysDir}/${name}.png`);
+      const bytes = opts.readFile(`${opts.keysDir}/${fileName}`);
       uri = `data:image/png;base64,${Buffer.from(bytes).toString("base64")}`;
     } catch {
       uri = null;
     }
-    artCache.set(name, uri);
+    pngCache.set(fileName, uri);
     return uri;
   };
-
+  // The pre-rendered PNG shows the label in the app. The SVG is the fallback when the file is missing.
+  const tile = (kind: TileKind, label: string): string => png(keyTileFileName(kind, label)) ?? svgUri(tileSvg(kind, label));
   return (key, available) => {
     const done = (image: string): KeyImage => ({ image, title: "" });
-    if (key.kind === "empty" && key.label === "") return done(svgUri(emptyTileSvg()));
-    if (!available) return done(svgUri(unavailableSvg(key.label)));
-    if (key.kind === "stat") return done(svgUri(placeholderGaugeSvg(key.label)));
+    if (key.kind === "empty" && key.label === "") return done(tile("empty", ""));
+    if (!available) return done(tile("unavailable", key.label));
+    // `stat` keys show the normal placeholder until the gauge of task 27.1.
+    if (key.kind === "stat") return done(tile("placeholder", key.label));
     if (key.art !== undefined) {
-      const uri = art(key.art);
+      const uri = png(`${key.art}.png`);
       if (uri !== null) return done(uri);
     }
-    return done(svgUri(placeholderSvg(key.label)));
+    return done(tile("placeholder", key.label));
   };
 }

@@ -28,6 +28,8 @@ export type { DeckStoreOptions, HookEvent, Mood, RunEffect, StoreSnapshot } from
 export { resolveView } from "./router/view";
 export type { Cell } from "./router/view";
 export { createKeyImageResolver } from "./images/key-image";
+export { keyTileFileName, tileSvg } from "./images/placeholder";
+export type { TileKind } from "./images/placeholder";
 export { createSceneLibrary, sceneFrame, tilePath, MOODS } from "./scene/library";
 export type { SceneLibrary, SceneReader } from "./scene/library";
 export type { DeckPort } from "./deck-port";
