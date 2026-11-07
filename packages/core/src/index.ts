@@ -30,5 +30,7 @@ export type { Cell } from "./router/view";
 export { createKeyImageResolver } from "./images/key-image";
 export type { KeyImage, KeyImageResolverOptions } from "./images/key-image";
 export { mood, moodFromHealth } from "./health/mood";
+export { createHealthPoller, DEFAULT_POLL_INTERVAL_MS } from "./health/poller";
+export type { HealthPoller, HealthPollerOptions, PollTimer, PollerStore } from "./health/poller";
 export { loadConfig, defaultConfigPath } from "./config/config";
 export type { LoadedConfig } from "./config/config";
