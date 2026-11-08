@@ -301,13 +301,19 @@ Proposal: when the user switches to another chat while one session works, the de
 #### Acceptance Criteria
 
 1. THE build SHALL process the frames of `assets/normal` (6), `assets/worried` (5) and `assets/onfire` (6) in this order: trim dark border artifacts on every edge, normalize every frame to one size at the 5:3 deck ratio (720x432), correct background color, slice into 15 tiles of 144x144, write to a generated folder.
-2. THE build SHALL derive the frame count of each scene from the number of source files, accept any count of at least one, and fail with a clear message for zero frames.
+2. THE build SHALL derive the source frame count S of each scene from the number of source files, accept any S of at least one, and fail with a clear message for zero source frames. The frame count of the played loop is defined in criterion 9.
 3. THE build SHALL reach 5:3 by cropping or by letterboxing, as chosen in design (Open Question 5), and SHALL apply the same choice to all scenes.
 4. THE build SHALL correct per-frame background color drift so that, within one scene, the background color measured in a defined region differs between any two frames by no more than a tolerance set in design.
 5. THE build SHALL name tiles by mood, frame and tile index `row * 5 + col`.
 6. THE build SHALL be deterministic: the same inputs SHALL produce byte-identical outputs.
 7. THE build SHALL NOT modify or write into `assets/`, and the generated folder SHALL NOT be committed.
 8. FOR ALL synthetic images, slicing and re-stitching the 15 tiles SHALL reproduce the normalized frame.
+9. THE build SHALL produce for each mood one alternating loop made of a forward pass followed by a mirrored pass. THE forward pass SHALL be the S normalized frames in source order. THE mirrored pass SHALL be the same S normalized frames in the same order, each flipped horizontally, so that the pumpkin chases the ghost from right to left. THE loop SHALL repeat as forward pass, mirrored pass, forward pass, and so on. THIS rule SHALL apply to the moods `normal`, `worried` and `onfire`.
+10. THE build SHALL insert K in-between frames between every pair of consecutive frames of the loop, including the junction from the last forward frame to the first mirrored frame and the wrap-around from the last mirrored frame to the first forward frame. EACH in-between frame SHALL be a cross-dissolve of the two neighbouring normalized full frames, computed on the full 720x432 frame before slicing, with the blend weight of in-between frame i (1 to K) equal to i / (K + 1).
+11. THE value K SHALL be a build-time constant in one place, an integer of 0 or more, with default 2. WHEN K is 0, THE build SHALL insert no in-between frames.
+12. THE total frame count N of a mood loop SHALL be S x 2 x (K + 1), and THE build SHALL slice and name all N frames by mood, frame and tile index as in criterion 5. Example: with S = 6 and K = 2, N = 36.
+13. THE mirrored pass and the in-between frames SHALL be computed from the normalized frames only, SHALL NOT modify or write into `assets/`, and SHALL be deterministic as in criterion 6.
+14. FOR ALL synthetic images, the mirrored frame flipped horizontally again SHALL equal the forward frame, and a cross-dissolve of two identical frames SHALL equal that frame.
 
 ### Requirement 14: Scene player
 
@@ -315,7 +321,7 @@ Proposal: when the user switches to another chat while one session works, the de
 
 #### Acceptance Criteria
 
-1. THE scene SHALL be a pure function of `(mood, row, col, frame)`, returning the tile of frame `frame mod N` where N is that mood's frame count and N is at least 1.
+1. THE scene SHALL be a pure function of `(mood, row, col, frame)`, returning the tile of frame `frame mod N` where N is the total frame count of that mood's alternating loop (Requirement 13.12, forward pass, mirrored pass and in-between frames) and N is at least 1.
 2. WHEN a tick fires, THE scheduler SHALL set exactly one tile on each animated position and none on Live keys or on positions outside the 5x3 grid.
 3. THE scheduler SHALL animate by `setImage` calls on a timer, because the Deck has no GIF support. The interval is set in design after measuring the achievable rate (Open Question 5).
 4. THE scheduler SHALL use an injected clock and timer, so that tests do not wait.
@@ -326,6 +332,9 @@ Proposal: when the user switches to another chat while one session works, the de
 9. WHEN the scene stops, THE scheduler SHALL set the Resting image of the current Screen on every visible key, including keys inside an open drawer, and no tick SHALL set an image after that.
 10. WHEN a key appears while a scene plays, THE scheduler SHALL show that key's scene tile. WHEN a key appears while no scene plays, THE renderer SHALL show its Resting image.
 11. WHEN the Sessions drawer opens over the working screen, THE scheduler SHALL suspend, and WHEN BACK returns to the working screen, it SHALL resume.
+12. THE scheduler SHALL use a frame interval equal to the source step divided by (K + 1), where the source step is 400 ms and K is the build constant of Requirement 13.11. With the default K of 2 the interval is about 133 ms. THE default of the config field `sceneFrameIntervalMs` SHALL be 133 ms (previously 150 ms), and the field SHALL stay configurable.
+13. THE rules of criteria 5 (mood change without a blank frame), 8 (skip a tick while writes are pending), 9 (restore on stop) and 10 (keys that appear) SHALL apply unchanged to the alternating loop.
+14. RISK: the real `setImage` rate over USB for 15 keys at about 133 ms is not measured (spike S2, task 11.4). THE skip rule of criterion 8 SHALL remain the safety net. IF the Deck cannot keep up, THEN K MAY be set to 0 and the interval to 400 ms.
 
 ### Requirement 15: Prompt, snippet and command keys
 
@@ -583,7 +592,7 @@ Candidates (declared bindings, macOS, from `kiro.kiro-agent/package.json` 1.4.86
 2. **How to focus the chat input without attaching the active file. Resolved by spike S5 (Kiro 1.4.86, kiro-agent 1.1.718).** Cmd+L focuses the chat input of the current session and adds no file chip, so the default strategy is `cmdL` (Requirement 16.7). Cmd+Shift+L opens a new session and is not a focus helper. Kiro answered a question about the open editor file with no chip, so Kiro Ops needs no attachment step (Requirement 15.3). **Still untested:** Cmd+L while the chat input already has focus, Cmd+L with the chat panel closed or no open session, whether an editor selection is sent, behavior on other Kiro versions, and one test question is thin evidence for how well Kiro Ops prompts work.
 3. **Hook formats.** `.kiro/hooks/*.kiro.hook` examples in other projects use `when: promptSubmit` / `agentStop` and `then: runCommand`. The global `~/.kiro/hooks/mxkiro-bridge.json` uses `UserPromptSubmit` / `Stop` and reads `session_id` from stdin. Not verified: which format each location reads, and whether a `.kiro.hook` command receives stdin JSON.
 4. **Kiro version.** `kiro-gotchas.md` was verified on 1.3.0; the installed Kiro is 1.4.86. The Cmd+L facts were re-checked on 1.4.86 in spike S5 (Open Question 2). Stop and the other shortcut facts still need a re-check.
-5. **Scene values.** Crop or letterbox to 5:3. Frame interval and the real `setImage` rate over USB for 15 keys. Background tolerance. Trim threshold.
+5. **Scene values.** Crop or letterbox to 5:3. The in-between frame count K (default 2), the 400 ms source step and the resulting interval of about 133 ms (Requirements 13.9 to 13.12 and 14.12). The real `setImage` rate over USB for 15 keys must be measured in spike S2 (task 11.4); if it is too low, set K to 0 and the interval to 400 ms. Background tolerance. Trim threshold.
 6. **Profile generation.** Whether the `.streamDeckProfile` can be generated programmatically, or must be hand-made and tested (Requirement 2.3). A profile of 15 identical generic slot actions would make the match trivial. That is a design decision.
 7. **Multi-session behavior.** Approve the proposal in Requirement 10. Which session Stats shows at idle when the user switches tabs (no signal exists).
 8. **Drawers after a leaf action.** Proposal: the drawer stays open, so snippets can be stacked. Also: when Kiro becomes idle while the Sessions drawer is open from the working screen, the owner's rule returns to home and closes the drawer. Confirm.

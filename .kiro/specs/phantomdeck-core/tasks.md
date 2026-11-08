@@ -155,7 +155,7 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - Tests: build with the chosen default succeeds and writes the tiles.
     - _Requirements: 13.3_
 
-- [x] 8. Scene player
+- [~] 8. Scene player
   - [x] 8.1 Scene library
     - `scene/library.ts`: read `scenes.json`, lazily load tiles as data URIs, cache each once, `frameCount(mood)`, `tile(mood, row, col, frame)` with `sceneFrame` wrap, preload for all moods.
     - Tests: SC-1 wrap for any frame count of at least 1 and negative frames; each file read once (fake reader counts); missing tile returns `undefined`.
@@ -168,6 +168,21 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - `KeyRegistry` (id to position and action) and `Renderer.applyView` / `renderPosition`: bump epoch, draw key cells, start or stop the scheduler from the presence of scene cells, restore on stop, handle keys that appear later.
     - Tests: SC-3 restore equals Resting image for the current state; SC-4 no image after stop; SC-7 no scene image after a drawer opens; SC-8 late appearance during and after a scene.
     - _Requirements: 4.2, 4.3, 4.5, 4.7, 14.9, 14.10_
+  - [ ] 8.4 Scene constants and the alternating loop in the asset build
+    - `scene/constants.ts` exports K = 2 (`SCENE_INBETWEEN_FRAMES`), the source step 400 ms (`SCENE_SOURCE_STEP_MS`), `loopLength(s, k)` and `frameIntervalMs(step, k)`. The build and the player both import it; no other file repeats these numbers.
+    - In `build-assets.ts` add the mirror pass (horizontal flip of the normalized, background-corrected frames) and the K cross-dissolve in-between frames between every pair of consecutive loop frames, including the forward-to-mirrored junction and the wrap-around from the last frame to the first. Compute them on full 720x432 frames before slicing. `scenes.json` stores the total frame count N per mood.
+    - Tests: loop length equals S x 2 x (K+1) for fixtures of 1, 3 and 7 frames and for the real assets (36, 30, 36); mirror twice equals the original (LP-1); a dissolve of two identical frames equals the frame (LP-2); K = 0 gives 2 x S frames; two builds are byte-identical; `assets/` is untouched; the output of the real run has 15 tiles per frame.
+    - _Requirements: 13.2, 13.9, 13.10, 13.11, 13.12, 13.13, 13.14_
+  - [ ] 8.5 Scene library and interval for the alternating loop
+    - The library uses the N from `scenes.json` as `frameCount` and wraps with `sceneFrame`. It preloads the current mood first, then the other moods in the background, without blocking the event loop or the scene start.
+    - In `config/defaults.ts` the `sceneFrameIntervalMs` default becomes `frameIntervalMs()` (133) from the shared constants. Update the existing config tests. The scheduler logic itself is unchanged.
+    - Tests: SC-9 (every loop index, including both junctions and the wrap-around, maps to a present tile and never a blank); the config default equals 133 and an invalid value falls back to it; a mood change does not issue a blank image; the frame counter continues after a mood change.
+    - _Requirements: 14.1, 14.12, 14.13_
+  - [ ] 8.6 (manual) Check the alternating scene on the deck
+    - Owner confirms on the real deck that the chase alternates (left to right, then right to left), that the speed is acceptable, and that the animation does not look like a slideshow. Measure whether the deck keeps up at about 133 ms and note skipped ticks in the plugin log. If it does not keep up, the fallback is K = 0 with a 400 ms interval (a one-constant change).
+    - Record the result in `docs/spikes/phase1-first-deck.md`.
+    - Tests: owner confirms.
+    - _Requirements: 14.12, 14.14_
 
 - [x] 9. DeckStore
   - [x] 9.1 DeckStore wiring
@@ -673,389 +688,407 @@ Every wave holds one task, because each task is its own commit and push. Order f
   {
    "id": 31,
    "tasks": [
-    "9.1"
+    "8.4"
    ]
   },
   {
    "id": 32,
    "tasks": [
-    "9.2"
+    "8.5"
    ]
   },
   {
    "id": 33,
    "tasks": [
-    "10.1"
+    "9.1"
    ]
   },
   {
    "id": 34,
    "tasks": [
-    "10.2"
+    "9.2"
    ]
   },
   {
    "id": 35,
    "tasks": [
-    "11.1"
+    "10.1"
    ]
   },
   {
    "id": 36,
    "tasks": [
-    "11.2"
+    "10.2"
    ]
   },
   {
    "id": 37,
    "tasks": [
-    "11.3"
+    "11.1"
    ]
   },
   {
    "id": 38,
    "tasks": [
-    "11.4"
+    "11.2"
    ]
   },
   {
    "id": 39,
    "tasks": [
-    "12.1"
+    "11.3"
    ]
   },
   {
    "id": 40,
    "tasks": [
-    "12.2"
+    "8.6"
    ]
   },
   {
    "id": 41,
    "tasks": [
-    "12.3"
+    "11.4"
    ]
   },
   {
    "id": 42,
    "tasks": [
-    "12.4"
+    "12.1"
    ]
   },
   {
    "id": 43,
    "tasks": [
-    "12.5"
+    "12.2"
    ]
   },
   {
    "id": 44,
    "tasks": [
-    "12.6"
+    "12.3"
    ]
   },
   {
    "id": 45,
    "tasks": [
-    "13.1"
+    "12.4"
    ]
   },
   {
    "id": 46,
    "tasks": [
-    "13.2"
+    "12.5"
    ]
   },
   {
    "id": 47,
    "tasks": [
-    "13.3"
+    "12.6"
    ]
   },
   {
    "id": 48,
    "tasks": [
-    "13.4"
+    "13.1"
    ]
   },
   {
    "id": 49,
    "tasks": [
-    "13.5"
+    "13.2"
    ]
   },
   {
    "id": 50,
    "tasks": [
-    "13.6"
+    "13.3"
    ]
   },
   {
    "id": 51,
    "tasks": [
-    "13.7"
+    "13.4"
    ]
   },
   {
    "id": 52,
    "tasks": [
-    "13.8"
+    "13.5"
    ]
   },
   {
    "id": 53,
    "tasks": [
-    "13.9"
+    "13.6"
    ]
   },
   {
    "id": 54,
    "tasks": [
-    "14.1"
+    "13.7"
    ]
   },
   {
    "id": 55,
    "tasks": [
-    "14.2"
+    "13.8"
    ]
   },
   {
    "id": 56,
    "tasks": [
-    "14.3"
+    "13.9"
    ]
   },
   {
    "id": 57,
    "tasks": [
-    "14.4"
+    "14.1"
    ]
   },
   {
    "id": 58,
    "tasks": [
-    "14.5"
+    "14.2"
    ]
   },
   {
    "id": 59,
    "tasks": [
-    "14.6"
+    "14.3"
    ]
   },
   {
    "id": 60,
    "tasks": [
-    "15.1"
+    "14.4"
    ]
   },
   {
    "id": 61,
    "tasks": [
-    "15.2"
+    "14.5"
    ]
   },
   {
    "id": 62,
    "tasks": [
-    "15.3"
+    "14.6"
    ]
   },
   {
    "id": 63,
    "tasks": [
-    "15.4"
+    "15.1"
    ]
   },
   {
    "id": 64,
    "tasks": [
-    "16.1"
+    "15.2"
    ]
   },
   {
    "id": 65,
    "tasks": [
-    "17.1"
+    "15.3"
    ]
   },
   {
    "id": 66,
    "tasks": [
-    "17.2"
+    "15.4"
    ]
   },
   {
    "id": 67,
    "tasks": [
-    "17.3"
+    "16.1"
    ]
   },
   {
    "id": 68,
    "tasks": [
-    "18.1"
+    "17.1"
    ]
   },
   {
    "id": 69,
    "tasks": [
-    "18.2"
+    "17.2"
    ]
   },
   {
    "id": 70,
    "tasks": [
-    "18.3"
+    "17.3"
    ]
   },
   {
    "id": 71,
    "tasks": [
-    "19.1"
+    "18.1"
    ]
   },
   {
    "id": 72,
    "tasks": [
-    "20.1"
+    "18.2"
    ]
   },
   {
    "id": 73,
    "tasks": [
-    "20.2"
+    "18.3"
    ]
   },
   {
    "id": 74,
    "tasks": [
-    "20.3"
+    "19.1"
    ]
   },
   {
    "id": 75,
    "tasks": [
-    "21.1"
+    "20.1"
    ]
   },
   {
    "id": 76,
    "tasks": [
-    "22.1"
+    "20.2"
    ]
   },
   {
    "id": 77,
    "tasks": [
-    "22.2"
+    "20.3"
    ]
   },
   {
    "id": 78,
    "tasks": [
-    "22.3"
+    "21.1"
    ]
   },
   {
    "id": 79,
    "tasks": [
-    "23.1"
+    "22.1"
    ]
   },
   {
    "id": 80,
    "tasks": [
-    "24.1"
+    "22.2"
    ]
   },
   {
    "id": 81,
    "tasks": [
-    "24.2"
+    "22.3"
    ]
   },
   {
    "id": 82,
    "tasks": [
-    "25.1"
+    "23.1"
    ]
   },
   {
    "id": 83,
    "tasks": [
-    "26.1"
+    "24.1"
    ]
   },
   {
    "id": 84,
    "tasks": [
-    "26.2"
+    "24.2"
    ]
   },
   {
    "id": 85,
    "tasks": [
-    "26.3"
+    "25.1"
    ]
   },
   {
    "id": 86,
    "tasks": [
-    "26.4"
+    "26.1"
    ]
   },
   {
    "id": 87,
    "tasks": [
-    "26.5"
+    "26.2"
    ]
   },
   {
    "id": 88,
    "tasks": [
-    "26.6"
+    "26.3"
    ]
   },
   {
    "id": 89,
    "tasks": [
-    "27.1"
+    "26.4"
    ]
   },
   {
    "id": 90,
    "tasks": [
-    "27.2"
+    "26.5"
    ]
   },
   {
    "id": 91,
    "tasks": [
-    "27.3"
+    "26.6"
    ]
   },
   {
    "id": 92,
    "tasks": [
-    "27.4"
+    "27.1"
    ]
   },
   {
    "id": 93,
    "tasks": [
-    "28.1"
+    "27.2"
    ]
   },
   {
    "id": 94,
    "tasks": [
-    "29.1"
+    "27.3"
    ]
   },
   {
    "id": 95,
+   "tasks": [
+    "27.4"
+   ]
+  },
+  {
+   "id": 96,
+   "tasks": [
+    "28.1"
+   ]
+  },
+  {
+   "id": 97,
+   "tasks": [
+    "29.1"
+   ]
+  },
+  {
+   "id": 98,
    "tasks": [
     "29.2"
    ]
