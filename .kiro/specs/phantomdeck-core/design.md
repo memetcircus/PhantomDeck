@@ -38,8 +38,12 @@ These go beyond or sharpen the approved requirements. Everything else follows th
 | Stop suppression window | 5000 ms | Reference value. |
 | Prompt guard timeout | 4000 ms | Hook round trip is expected well below this. Verified in the first spike. |
 | Clipboard restore delay | 250 ms after the Cmd+V keystroke returns | Reference used 200 ms. |
-| Scene frame interval | 133 ms (400 ms source step / (K + 1), K = 2) | Matches R14.12. 15 `setImage` calls per tick. The real rate at 133 ms is unmeasured; spike S2 (task 11.4) measures it. If the deck cannot keep up, the fallback is K = 0 with 400 ms, a one-constant change. The skip-when-pending rule is the safety net. |
+| Scene frame interval | 83 ms (250 ms source step / (K + 1) = 83.33, rounded; K = 2) | Matches R14.12. 15 `setImage` calls per tick. 133 ms was measured on the owner's deck without skipped frames. 83 ms is unmeasured; spike S2 (task 11.4) measures it. If the deck cannot keep up, the fallback is K = 0 with 250 ms, or a larger source step, a one-constant change. The skip-when-pending rule is the safety net (R14.14). |
 | In-between frames K | 2 | Build-time constant (R13.11). Lives with the source step in `scene/constants.ts`. |
+| Pause between passes | 800 ms, H = 10 hold positions | `SCENE_PAUSE_MS = 800`. `holdFrames(800, 250 / 3) = round(9.6) = 10` (R13.18). The build computes H once from the exact interval; the config default of 83 ms is a rounded display value and is never used to compute H. |
+| Motion search range DX_MAX | 360 px | Half the 720 px frame width (R13.15). |
+| Motion SAD margin | 5 percent | A shifted pair is used only if its SAD is at least 5 percent lower than the SAD at dx = 0 (R13.17). |
+| Motion estimation | 4x downscaled grayscale, then full resolution within +-4 px | Fast coarse search, exact refinement. |
 | Health poll interval | 3000 ms | Reference value. |
 | Hook request body cap | 64 KiB | A hook payload is a small JSON object. |
 | Node.js | 24 (manifest `Nodejs.Version`) | The reference manifest uses 24, and the installed Node is v24.14.0. |
@@ -144,7 +148,7 @@ The interfaces are defined in the sections named below. All live in `packages/co
 | `RouterState` | `{ mode: 'idle' \| 'working'; drawer: DrawerId \| null }` | `router/types.ts` |
 | `WorkState` | `{ sessions: Map<id, {deadline}>; suppressUntil; lastSubmitted }` | `work/work-tracker.ts` |
 | Health cache entry | per absolute path: `{ mtimeMs, size, offset, remainder, usage, media, credits }` | `health/reader.ts` |
-| `scenes.json` | `{ normal: 36, worried: 30, onfire: 36 }`, the total loop frame count N per mood (written by the build) | `imgs/generated/scenes/` |
+| `scenes.json` | per mood `{ F, H, N, holdAfter: [a, b] }`: stored frames F (36, 30, 36), hold count H (10), loop positions N = F + 2H (56, 50, 56), and the stored frame indices after which the two holds are inserted (written by the build) | `imgs/generated/scenes/` |
 | Config file | see below | `~/.config/phantomdeck/config.json` |
 
 Config file (every field optional; defaults in `config/defaults.ts`; invalid fields fall back to defaults with a log line):
@@ -157,7 +161,7 @@ Config file (every field optional; defaults in `config/defaults.ts`; invalid fie
   "receiverToken": "<generated on first Phone Rec>",
   "dictationShortcut": "ctrl+opt+d",
   "chatFocus": "cmdL",
-  "sceneFrameIntervalMs": 133,
+  "sceneFrameIntervalMs": 83,
   "workTimeoutMs": 600000,
   "thresholds": { "ctxWorried": 60, "ctxOnfire": 75, "mediaWorried": 50, "mediaOnfire": 70 }
 }
@@ -178,7 +182,7 @@ PhantomDeck/
         work/         work-tracker.ts  session-id.ts
         health/       parser.ts  reader.ts  locator.ts  mood.ts
         hooks/        server.ts  routes.ts  guards.ts
-        scene/        constants.ts  scene.ts  library.ts  scheduler.ts
+        scene/        constants.ts  scene.ts  library.ts  scheduler.ts  loop-layout.ts
         images/       placeholder.ts  gauge.ts  text-wrap.ts
         catalogue/    prompts.ts  snippets.ts  shortcuts.ts
         automation/   port.ts  shortcut.ts  clipboard-session.ts  temp-dir.ts
@@ -200,6 +204,7 @@ PhantomDeck/
         profile-manager.ts  mac-automation.ts  logger.ts
       scripts/
         build-assets.ts  generate-profile.ts  check-layout.ts  install-hooks.ts
+        scenes/motion.ts          estimateShift, warpHorizontal, interpolate (pure)
       rollup.config.mjs
   assets/               originals, never edited
   .kiro/hooks/          phantomdeck-hooks.json  (hook definitions, evidence + install source)
@@ -562,18 +567,29 @@ The hook forwards its raw stdin to the server, which extracts `session_id`. This
 
 ```ts
 export type Mood = 'normal' | 'worried' | 'onfire';
+export interface SceneEntry { F: number; H: number; N: number; holdAfter: [number, number] }
 export interface SceneLibrary {
-  frameCount(m: Mood): number;                       // total loop length N, >= 1, read from scenes.json
+  frameCount(m: Mood): number;                       // loop positions N, >= 1, read from scenes.json
   tile(m: Mood, row: Row, col: Col, frame: number): ImageData | undefined;
 }
 export const sceneFrame = (frame: number, n: number) => ((frame % n) + n) % n;
+
+// loop-layout.ts: loop position -> stored frame index (R13.18, R13.19)
+export function storedFrame(p: number, e: SceneEntry): number {
+  const [a, b] = e.holdAfter, h = e.H;
+  if (p <= a) return p;               // forward pass up to its last source frame
+  if (p <= a + h) return a;           // hold 1: repeat the last forward source frame
+  if (p <= b + h) return p - h;       // rest of the forward pass, junction, mirrored pass up to its last source frame
+  if (p <= b + 2 * h) return b;       // hold 2: repeat the last mirrored source frame
+  return p - 2 * h;                   // in-betweens of the wrap-around
+}
 ```
 
-`SceneLibrary` reads `imgs/generated/scenes/scenes.json` (written by the build: `{ normal: 36, worried: 30, onfire: 36 }`). Each value is the total frame count N of the alternating loop (forward pass, mirrored pass and in-between frames, R13.12), so `frameCount` returns N and `sceneFrame` wraps at N (R14.1). Frame `f` of the loop file set is `frame-FF-tile-TT.png`, and the library does not know which frames are mirrored or blended. Counts come from the build output, never from constants, so any N of at least 1 works. `tile` loads a file lazily on first use as a base64 data URI into a `Map` and never reads it again (R14.7).
+`SceneLibrary` reads `imgs/generated/scenes/scenes.json`. The build writes, per mood, `{ F, H, N, holdAfter: [a, b] }`. Example for `normal`: `{ F: 36, H: 10, N: 56, holdAfter: [15, 33] }`. `F` is the stored frame count, `N` the loop position count the player plays, and `a` and `b` are the stored indices of the last forward source frame (`(S - 1) x (K + 1)`) and the last mirrored source frame (`(2S - 1) x (K + 1)`). The library derives its position to stored frame mapping only from these values with `storedFrame`, and never recomputes H from its own interval (R13.19). When loading a mood it checks `F + 2H == N`, `0 <= a < b < F` and `N >= 1`. If any check fails, it refuses that mood, logs one error, and the scheduler treats that mood's tiles as missing (R14.6). `frameCount(m)` returns N, and `sceneFrame` wraps at N (R14.1). Files are named `frame-FF-tile-TT.png` by stored index `0 .. F-1`; hold positions have no files of their own, they reuse the tile of stored frame `a` or `b` (R13.18). The library does not know which frames are mirrored or blended. `tile` loads a file lazily on first use as a base64 data URI into a `Map` keyed by stored index, so the 10 held ticks cost no extra read or memory (R14.7).
 
-**Preload and memory.** A full set is about 1,530 tiles. At an estimated 10 to 25 KB per PNG, plus 33 % for base64, all moods hold roughly 20 to 50 MB in memory (an estimate; spike S2 measures it). That is acceptable for a Node plugin, but loading everything at `WORK_START` would also cost about 1,530 file reads right when the scene must start. Decision: on `WORK_START` the library preloads **the current mood only**, frame by frame in loop order and yielding to the event loop between frames, so the scene can start at once (`tile` also loads on demand if the tick gets ahead of the preload). After the current mood is complete, the other two moods preload in the background in the same way. Loaded tiles are kept for the life of the plugin, so each file is read once (R14.7). If a mood switch happens before its preload finishes, the missing tile is handled by R14.6 (the key keeps its current image, one log line), never a blank. If S2 shows the memory use is too high, the fallback is to drop the cache of moods not used for a while; that is not needed now.
+**Preload and memory.** The stored set is unchanged by the hold: 540 + 450 + 540 = 1,530 tiles (F = 36, 30, 36). N becomes 56, 50, 56, but the 20 hold positions added to each mood add no files. At an estimated 10 to 25 KB per PNG, plus 33 % for base64, all moods hold roughly 20 to 50 MB in memory (an estimate; spike S2 measures it). That is acceptable for a Node plugin, but loading everything at `WORK_START` would also cost about 1,530 file reads right when the scene must start. Decision: on `WORK_START` the library preloads **the current mood only**, in loop-position order (mapped to stored frames, each stored frame once) and yielding to the event loop between frames, so the scene can start at once (`tile` also loads on demand if the tick gets ahead of the preload). After the current mood is complete, the other two moods preload in the background in the same way. Loaded tiles are kept for the life of the plugin, so each file is read once (R14.7). If a mood switch happens before its preload finishes, the missing tile is handled by R14.6 (the key keeps its current image, one log line), never a blank. If S2 shows the memory use is too high, the fallback is to drop the cache of moods not used for a while; that is not needed now.
 
-The scene is the pure composition `tile(mood, row, col, sceneFrame(frame, frameCount(mood)))` (R14.1).
+The scene is the pure composition `tile(mood, row, col, storedFrame(sceneFrame(frame, frameCount(mood)), entry(mood)))` (R14.1).
 
 ### Scheduler
 
@@ -587,18 +603,18 @@ interface SchedulerDeps {
 }
 ```
 
-- **Start** (view gained scene cells): `frame = 0`, `setInterval(tick, intervalMs)`. `intervalMs` is `config.sceneFrameIntervalMs`, default 133 (R14.12).
+- **Start** (view gained scene cells): `frame = 0`, `setInterval(tick, intervalMs)`. `intervalMs` is `config.sceneFrameIntervalMs`, default 83 (R14.12). The pause length does not come from this field; it is the build's H (R13.19).
 - **Tick**:
   1. Read `{epoch, sceneCells}` from the Renderer. Remember `epoch`.
   2. If a previous tick's writes are still pending, return (skip, no queue, R14.8).
-  3. For each `pos` in `sceneCells` (never a Live key, never off-grid): `img = library.tile(getMood(), pos, frame)`. If `img` is missing, keep the key's current image and log once (R14.6). Else `deck.setImage(pos, img)` after checking `renderer.epoch === epoch` immediately before the call (R14.9).
+  3. For each `pos` in `sceneCells` (never a Live key, never off-grid): `img = library.tile(getMood(), pos, frame)`. A held loop position is an ordinary tick: `tile` maps it to the stored frame of the held source frame and the same `setImage` is issued, with the same skip and epoch rules (R14.15). If `img` is missing, keep the key's current image and log once (R14.6). Else `deck.setImage(pos, img)` after checking `renderer.epoch === epoch` immediately before the call (R14.9).
   4. `frame += 1`.
-- **Mood change.** The next tick calls `getMood()` and uses the new mood with `frame mod newCount`, where the new count is that mood's N. Moods have different N (36, 30, 36), so the pass and direction can jump on a switch; that is acceptable because every issued image is still a valid tile. No tick clears or blanks a key, so a switch shows a normal tile of the new mood (R14.5). The same `frame` counter continues, which keeps the ghost motion going.
+- **Mood change.** The next tick calls `getMood()` and uses the new mood with `frame mod newCount`, where the new count is that mood's N. Moods have different N (56, 50, 56), so the pass and direction can jump on a switch; that is acceptable because every issued image is still a valid tile. No tick clears or blanks a key, so a switch shows a normal tile of the new mood (R14.5). The same `frame` counter continues, which keeps the ghost motion going.
 - **Stop** (view lost its scene cells): `clearInterval`. The Renderer has already incremented `epoch` and drawn the new view, so any tick that is mid-loop fails its epoch check on the next `setImage` and issues nothing more (R14.9).
 
 ### Exclusion and restore rules
 
-**The scheduler logic does not change for the alternating loop.** The tick, the skip rule, the epoch check, the mood switch and the restore rules are as before. Only the frame data (N is now S x 2 x (K + 1)) and the default interval (133 ms instead of 150 ms) change. At 133 ms the achievable `setImage` rate is unmeasured; spike S2 (task 11.4) measures it. If the deck cannot keep up, the skip rule (R14.8) drops ticks instead of queuing, and the fallback is K = 0 with a 400 ms interval, a change of the constants module and a rebuild.
+**The scheduler logic does not change for the alternating loop.** The tick, the skip rule, the epoch check, the mood switch and the restore rules are as before. Only the frame data (stored frames F = S x 2 x (K + 1), loop positions N = F + 2H) and the default interval (83 ms instead of 133 ms) change. 133 ms was measured on the owner's deck without skipped frames; 83 ms is unmeasured, and spike S2 (task 11.4) measures it. If the deck cannot keep up, the skip rule (R14.8) drops ticks instead of queuing, and the fallback is K = 0 with the 250 ms step, or a larger source step, a change of the constants module and a rebuild (R14.14). A drop during the pause is harmless, because held ticks repeat one image.
 
 The scheduler does not know about Sessions or Stop. It receives `sceneCells` from `resolveView`, which excludes Live keys. This puts the exclusion in one place (R9.2, R14.2).
 
@@ -638,17 +654,17 @@ For each `assets/icons/<name>.png` referenced by the Layout: `resize(144, 144, {
 
 ### Scenes
 
-For each mood directory, in file-name order, the script runs the steps in this order (R13.1, R13.9 to R13.12):
+For each mood directory, in file-name order, the script runs the steps in this order (R13.1, R13.9 to R13.19):
 
 ```mermaid
 flowchart LR
   A[S source frames ~1024x573] --> B[1 trim border artifacts]
   B --> C[2 normalize to 720x432]
   C --> D[3 correct background drift per scene]
-  D --> E[4 build alternating loop: forward, mirrored, in-betweens]
-  E --> F[5 slice every loop frame into 15 tiles 144x144]
+  D --> E[4 build alternating loop: forward, mirrored, motion-compensated in-betweens]
+  E --> F[5 slice every stored frame into 15 tiles 144x144]
   F --> G[6 write generated/scenes/mood/frame-FF-tile-TT.png]
-  G --> H[scenes.json total N per mood + contact sheet preview]
+  G --> H[scenes.json: F, H, N, holdAfter per mood + contact sheet preview]
 ```
 
 1. **Trim.** For each edge, move inward up to 6 px while the mean luminance of that pixel line is below 24 (of 255), and cut that many pixels. The cap keeps real dark scene content from being eaten. Each frame is trimmed independently because artifact width varies by 1 to 2 px.
@@ -657,17 +673,65 @@ flowchart LR
    - `letterbox`: scale to width 720 and add bars filled with the frame's own sampled background color.
    The mode is a build flag, applied to all scenes (R13.3). The script writes a contact sheet of all 17 source frames in both modes so the owner can pick by eye (Open Question 5). The ghost moves left to right, so I expect cropping to clip its entry and exit, but I have not seen all frames.
 3. **Background correction.** For each normalized frame, take the mean RGB of four 24x24 patches at the corners and use the median across the four as that frame's background `B_f`. The scene target is the per-channel median of `B_f` across the scene's frames. Each frame gets a per-channel offset `target - B_f` applied with `sharp.linear(1, offset)`. Using the median of four patches rejects a patch that happens to hold the pumpkin or the ghost. **Tolerance:** after correction, the per-channel difference of `B_f` between any two frames of a scene must be at most 2 of 255. The script re-measures and exits with an error above that (R13.4). Correction runs before mirroring and dissolving, so the loop inherits one background color and the junctions do not flicker.
-4. **Alternating loop (R13.9 to R13.13).** From the S corrected frames `F_0 .. F_(S-1)` the script builds the base sequence of 2S frames: the forward pass `F_0 .. F_(S-1)`, then the mirrored pass `flipH(F_0) .. flipH(F_(S-1))` in the same order (`sharp.flop()`). Then it inserts K in-between frames after every base frame, including after the last mirrored frame, whose partner is the first forward frame (wrap-around). The in-between frame i (1 to K) between neighbours `A` and `B` is the cross-dissolve `round((1 - w) * A + w * B)` per channel with `w = i / (K + 1)`, computed on the full 720x432 frames, before slicing. The loop is therefore `[F_0, d, d, F_1, d, d, ... , flipH(F_(S-1)), d, d]` and its length is `N = S x 2 x (K + 1)`. With S = 6 and K = 2, N = 36. K = 0 gives N = 2S and no in-betweens. Mirrored and in-between frames come from the normalized frames in memory only; nothing is written to `assets/`.
-5. **Slice.** `extract({ left: col*144, top: row*144, width: 144, height: 144 })` for the 15 positions of every one of the N loop frames. Tile index is `row*5 + col` (R13.5, R13.12).
-6. **Write** `generated/scenes/<mood>/frame-FF-tile-TT.png` with `FF` the loop frame index `0 .. N-1`, and `scenes.json`. A mood with zero source frames is a build error with a clear message (R13.2). Any S of at least 1 is accepted.
+4. **Alternating loop with motion-compensated in-betweens (R13.9 to R13.17).** From the S corrected frames `F_0 .. F_(S-1)` the script builds the base sequence of 2S source frames: the forward pass `F_0 .. F_(S-1)`, then the mirrored pass `flipH(F_0) .. flipH(F_(S-1))` in the same order (`sharp.flop()`). For each of the 2S consecutive pairs `(A, B)` of the base sequence, including the junction from the last forward frame to the first mirrored frame and the wrap-around from the last mirrored frame to the first forward frame, it estimates one shift `dx = estimateShift(A, B, { dxMax: DX_MAX })` and then builds the K in-between frames `interpolate(A, B, i, K, dx)` for `i = 1 .. K`. All of this runs on full 720x432 frames in memory, before slicing. The stored loop is `[F_0, d, d, F_1, d, d, ... , flipH(F_(S-1)), d, d]` and its length is the stored frame count `F = S x 2 x (K + 1)`. With S = 6 and K = 2, F = 36. K = 0 gives F = 2S and no in-betweens. Nothing is written to `assets/`. The hold (step 6) does not add stored frames.
+5. **Slice.** `extract({ left: col*144, top: row*144, width: 144, height: 144 })` for the 15 positions of every one of the F stored frames. Tile index is `row*5 + col` (R13.5, R13.12).
+6. **Write and hold layout.** The script writes `generated/scenes/<mood>/frame-FF-tile-TT.png` with `FF` the stored frame index `0 .. F-1`, and `scenes.json`. It computes `H = holdFrames(SCENE_PAUSE_MS, SCENE_SOURCE_STEP_MS / (K + 1))` once from the exact interval (800 / 83.33 = 9.6, so H = 10), `a = (S - 1) x (K + 1)` and `b = (2S - 1) x (K + 1)`, the stored indices of the last forward and last mirrored source frame, and `N = F + 2H`. The player plays positions `0 .. N-1`: stored frames `0 .. a`, then H positions that repeat stored frame `a`, then stored frames `a+1 .. b`, then H positions that repeat stored frame `b`, then stored frames `b+1 .. F-1` (R13.18). The held source frame is the empty or nearly empty last frame of the pass, and the hold sits before the K in-betweens that follow it, so the pause comes right after the character leaves and the next pass starts with its in-betweens. A mood with zero source frames is a build error with a clear message (R13.2). Any S of at least 1 is accepted.
 
-**Where K and the step live.** One module, `packages/core/src/scene/constants.ts`, exports `SCENE_SOURCE_STEP_MS = 400` and `SCENE_INBETWEEN_FRAMES = 2` (K), and the pure helpers `loopLength(s, k) = s * 2 * (k + 1)` and `frameIntervalMs(step, k) = round(step / (k + 1))`. The build script and the player's config default (`defaults.ts`, `sceneFrameIntervalMs`) both import it. No other file contains the numbers 400 or K. A test asserts that the default interval equals `frameIntervalMs(SCENE_SOURCE_STEP_MS, SCENE_INBETWEEN_FRAMES)`, i.e. 133 (R14.12). Changing K needs a rebuild of the assets and moves the default interval in the same step.
+#### Motion-compensated in-betweens (`scripts/scenes/motion.ts`)
 
-**`scenes.json` shape.** Kept simple: `{ "normal": 36, "worried": 30, "onfire": 36 }`, the total loop frame count N per mood and nothing else. The player never needs S or K, because the loop is already expanded in the files. The earlier shape had the source counts (6, 5, 6) under the same keys, so readers that only look up `scenes[mood]` do not change. The build also writes nothing about the mirror or dissolve settings, so the file cannot disagree with the tiles.
+The module holds three pure functions over raw RGBA buffers (`{ width, height, data: Uint8Array }`). It imports no `sharp` and does no I/O, so tests run it on synthetic frames.
 
-**File count and size.** Per mood the build writes N x 15 tiles: 36 x 15 = 540 for normal, 30 x 15 = 450 for worried, 36 x 15 = 540 for onfire, 1,530 tiles in total (before: 255). Each tile is a 144x144 PNG; I expect roughly 10 to 25 KB for the painted scene, so about 15 to 40 MB on disk. This is an estimate, not a measurement; the build prints the real total and the largest tile. The folder is generated and not committed (R13.7), so the repository does not grow. A build takes longer, since 102 full frames are blended and sliced, but it runs only when assets or constants change.
+```ts
+export const DX_MAX = 360;            // half the 720 px frame width (R13.15)
+export const SAD_MARGIN_PERCENT = 5;  // use the shift only if SAD(best) is >= 5 % lower than SAD(0) (R13.17)
 
-**Determinism (R13.6, R13.13).** The mirror is an exact pixel flip and the dissolve is integer arithmetic with a fixed rounding rule (`Math.round` on the exact weighted sum, computed in a raw RGBA buffer, not through a lossy intermediate). Order is fixed: sorted source files, then the loop order above. PNG settings stay fixed. The determinism test builds twice into temporary folders and compares bytes, now including mirrored and in-between tiles.
+estimateShift(a: Frame, b: Frame, o: { dxMax: number }): number
+warpHorizontal(frame: Frame, dx: number, backgroundColor: Rgb): Frame
+interpolate(a: Frame, b: Frame, i: number, k: number, dx: number,
+            bgA: Rgb, bgB: Rgb): Frame
+```
+
+**`estimateShift`.** Deterministic search for the integer `dx` that minimizes `SAD(warpHorizontal(a, dx), b)`:
+
+1. Convert both frames to grayscale with the integer formula `(77 R + 150 G + 29 B) >> 8` and box-downscale by 4 in each direction (180x108). Averaging uses integer sums with a fixed rounding, so the result is exact and repeatable.
+2. Coarse search: for every integer `c` in `-floor(dxMax / 4) .. +floor(dxMax / 4)` (-90 to +90 for DX_MAX = 360), compute the SAD of `a` shifted by `c` against `b` on the small images, with uncovered columns filled with the small image's border background value. 181 candidates, about 19,440 pixels each.
+3. Refinement: for every integer `d` in `4c - 4 .. 4c + 4` (clamped to `+-dxMax`), compute the SAD on the full-resolution grayscale images. 9 candidates, 311,040 pixels each.
+4. Tie rule, applied in both searches: lowest SAD wins; on equal SAD the smaller `|dx|` wins; on equal `|dx|` the negative value wins (R15). The coarse search keeps only its single best candidate `c`, with the same tie rule.
+5. Margin rule: if the best `dx` is 0, or `SAD(best) * 100 > SAD(0) * (100 - SAD_MARGIN_PERCENT)` (the gain is below 5 percent), return 0. Returning 0 makes `interpolate` use the plain cross-dissolve (R13.17).
+
+SAD sums of absolute grayscale differences in a 32-bit-safe accumulator (the maximum is 255 x 311,040, about 79 million). Frames are compared whole, including the columns that a shift leaves uncovered, which are filled with the background color as in `warpHorizontal`; this keeps the criterion of R13.15 literal (SAD over the full frames).
+
+**`warpHorizontal(frame, dx, bg)`.** Translates every row by `dx` columns (positive to the right). Columns that no source pixel covers are filled with `bg`, the frame's own background color `B_f` from step 3 (R13.16). `dx = 0` returns a copy. `|dx| >= width` returns an all-`bg` frame.
+
+**`interpolate(a, b, i, k, dx, bgA, bgB)`.** With `m = k + 1`:
+
+1. If `dx == 0`, the translations are both 0 and the result is the plain cross-dissolve with weight `i / m` (this is the fallback of R13.17 and also the case LP-6 checks).
+2. Otherwise `a' = warpHorizontal(a, roundDiv(dx * i, m), bgA)` and `b' = warpHorizontal(b, -roundDiv(dx * (m - i), m), bgB)`. The two translated frames place the moving content at the same interpolated position, `i / m` of the way from its place in `a` to its place in `b`.
+3. Blend per channel with integers: `out = floor((a' x (m - i) + b' x i + floor(m / 2)) / m)`. This is round-half-up on the exact weighted sum, with no floating point. The alpha channel stays 255.
+
+`roundDiv(n, d)` is a symmetric integer rounding of `n / d` (half away from zero): `sign(n) x floor((2|n| + d) / (2d))`. It is the one rounding rule for both the shifts and the weights (R13.16), so the output is deterministic on every machine.
+
+**Build time.** Only the 2S pairs of a mood are estimated (12, 10 and 12 pairs, 34 in total), and the K in-between frames of a pair reuse the pair's `dx`. No per-in-between search runs. A pair costs about 181 x 19,440 + 9 x 311,040, roughly 6.3 million pixel operations, so all pairs together are about 215 million simple operations, a few seconds in Node. Blending 68 in-between frames of 311,040 pixels is about the same cost again. The whole scene stage is expected to stay in the order of seconds to a few tens of seconds (an estimate; the build prints its measured time). It runs only when assets or constants change.
+
+**Known limit.** The pumpkin and the ghost move at somewhat different speeds across the frames, so one `dx` per pair aligns only one of them, in practice the one that covers more pixels or contrasts more with the background. The other object is then offset in both translated frames and appears as a faint second image (a ghost of the ghost, or of the pumpkin) at reduced opacity in the in-between frame. That is still no worse than the plain cross-dissolve, which shows both objects twice, and the margin rule falls back to the cross-dissolve when a shift does not clearly help. A per-object shift (segmenting the two characters) would remove the limit; it is not in scope. The contact sheet preview of step 6 includes the in-between frames so the owner can judge the result by eye.
+
+**Where K and the step live.** One module, `packages/core/src/scene/constants.ts`, exports `SCENE_SOURCE_STEP_MS = 250`, `SCENE_PAUSE_MS = 800` and `SCENE_INBETWEEN_FRAMES = 2` (K), and the pure helpers `storedFrameCount(s, k) = s * 2 * (k + 1)`, `frameIntervalMs(step, k) = round(step / (k + 1))` (for display and the config default) and `holdFrames(pauseMs, intervalMs) = Math.round(pauseMs / intervalMs)`. The build calls `holdFrames` with the exact interval `SCENE_SOURCE_STEP_MS / (SCENE_INBETWEEN_FRAMES + 1)` (83.33 ms), not with the rounded 83, so H = round(9.6) = 10; with the rounded value it would be round(9.64) = 10 as well, but the rule keeps the build independent of rounding. The build script and the player's config default (`defaults.ts`, `sceneFrameIntervalMs`) both import the module. The motion constants `DX_MAX` and `SAD_MARGIN_PERCENT` live in `scripts/scenes/motion.ts`, because only the build uses them. No other file contains the numbers 250, 800 or K. A test asserts that the default interval equals `frameIntervalMs(SCENE_SOURCE_STEP_MS, SCENE_INBETWEEN_FRAMES)`, i.e. 83 (R14.12). Changing K or the step needs a rebuild of the assets and moves the default interval in the same step. The player never calls `holdFrames`; it reads H from `scenes.json` (R13.19).
+
+**`scenes.json` shape (R13.19).** One entry per mood, written by the build:
+
+```json
+{
+  "normal":  { "F": 36, "H": 10, "N": 56, "holdAfter": [15, 33] },
+  "worried": { "F": 30, "H": 10, "N": 50, "holdAfter": [12, 27] },
+  "onfire":  { "F": 36, "H": 10, "N": 56, "holdAfter": [15, 33] }
+}
+```
+
+`F` is the stored frame count, `H` the hold length, `N = F + 2H` the loop positions, and `holdAfter` the stored indices after which the two holds are inserted (`a = (S - 1)(K + 1)`, `b = (2S - 1)(K + 1)`; for worried S = 5, so a = 12 and b = 27). The player derives its position to stored frame mapping only from these values and refuses a mood where `F + 2H != N` (see `storedFrame` in the scene library). The player never needs S, K, the interval or the pause length. The file says nothing about the mirror, the shift or the dissolve settings, so it cannot disagree with the tiles. This shape replaces the earlier `{ "normal": 36, ... }` (a bare number per mood), so the library's reader is changed with it.
+
+**File count and size.** Per mood the build writes F x 15 tiles: 36 x 15 = 540 for normal, 30 x 15 = 450 for worried, 36 x 15 = 540 for onfire, 1,530 tiles in total (before: 255). The hold adds no files: the loop positions are N = 56, 50 and 56, but the 20 hold positions per mood reuse a stored frame (R13.18). Each tile is a 144x144 PNG; I expect roughly 10 to 25 KB for the painted scene, so about 15 to 40 MB on disk. This is an estimate, not a measurement; the build prints the real total and the largest tile. The folder is generated and not committed (R13.7), so the repository does not grow. A build takes longer, since 102 full frames are shifted, blended and sliced and 34 pairs are searched (see Build time above), but it runs only when assets or constants change.
+
+**Determinism (R13.6, R13.13).** The mirror is an exact pixel flip. The shift search is exhaustive over a fixed integer range with a fixed tie rule, the warp is an integer column copy, and the blend is integer arithmetic with one rounding rule (round half up on the exact weighted sum, computed in a raw RGBA buffer, not through a lossy intermediate). No floating point enters the motion path. Order is fixed: sorted source files, then the loop order above. PNG settings stay fixed. The determinism test builds twice into temporary folders and compares bytes, now including mirrored and in-between tiles.
 
 ## Placeholder and gauge image generation (R3.3, R26)
 
@@ -902,9 +966,9 @@ No snippet is lost or duplicated, order is kept, and the user's clipboard is res
 **Validates: Requirements 16, 17**
 
 ### Property 4: Scene scheduling
-The frame index wraps for any frame count of at least 1, each animated key gets exactly one tile per tick, excluded keys get none, no image is issued after a stop or into an open drawer, and a mood switch never blanks a key (SC-1 to SC-8).
+The frame index wraps for any frame count of at least 1, each animated key gets exactly one tile per tick, excluded keys get none, no image is issued after a stop or into an open drawer, and a mood switch never blanks a key (SC-1 to SC-10).
 
-**Validates: Requirements 4.3, 4.7, 14.1 to 14.12**
+**Validates: Requirements 4.3, 4.7, 14.1, 14.2, 14.5, 14.8, 14.9, 14.10, 14.15**
 
 ### Property 5: Mood and health
 The mood is monotonic and equals the worse of its two axes; incremental reading equals a full parse; one file's cache never leaks into another's (MD-1, MD-2, HL-1 to HL-4).
@@ -912,9 +976,9 @@ The mood is monotonic and equals the worse of its two axes; incremental reading 
 **Validates: Requirements 11, 12**
 
 ### Property 6: Layout and image invariants
-The real layout is valid, broken layouts are rejected, the profile matches, labels wrap to at most two lines, slicing is lossless, the alternating loop has the right length, mirrors back and dissolves identically, and shortcut parsing round-trips (LY-1 to LY-3, TX-1, SL-1, LP-1 to LP-5, SH-1).
+The real layout is valid, broken layouts are rejected, the profile matches, labels wrap to at most two lines, slicing is lossless, the alternating loop has the right stored length, mirrors back and dissolves identically, motion-compensated in-betweens match the cross-dissolve at dx = 0 and place a moved block at the interpolated position, holds add positions but no files, and shortcut parsing round-trips (LY-1 to LY-3, TX-1, SL-1, LP-1 to LP-8, SH-1).
 
-**Validates: Requirements 1, 2, 3, 13, 14.12, 23**
+**Validates: Requirements 1, 2, 3, 13, 14.12, 14.15, 23**
 
 ### Property 7: Hook server isolation
 The server listens on 127.0.0.1 only, non-POST state requests, requests with an Origin header and bad Host headers never change state, and arbitrary bodies never crash it (HS-1 to HS-6).
@@ -975,7 +1039,8 @@ vitest `5.1.0` and fast-check `4.10.2` (current `npm view` results), run with `v
 | SC-5 | Mood switch: across any interleaving of ticks and mood changes, every issued image is a tile of some mood (never blank, empty or a placeholder). |
 | SC-6 | Skip rule: when writes are pending, a tick issues nothing and does not advance the queue. |
 | SC-7 | Drawer open during a scene: after the open, no scene image is issued to any position (the beam race). |
-| SC-9 | Junctions: for any S from 1 to 8 and K from 0 to 4, using the real loop builder on synthetic frames, every index from 0 to N-1, including forward-to-mirrored and the wrap-around from N-1 to 0, maps to an existing non-blank tile, and `sceneFrame` over any run of ticks never leaves `[0, N)`. |
+| SC-9 | Junctions and holds: for any S from 1 to 8, K from 0 to 4 and H from 0 to 12, using the real loop builder on synthetic frames and the `scenes.json` entry it writes, every loop position from 0 to N-1 (N = F + 2H), including forward-to-mirrored, the wrap-around from N-1 to 0 and every held position, maps through `storedFrame` to an existing non-blank stored tile in `[0, F)`, and `sceneFrame` over any run of ticks never leaves `[0, N)`. |
+| SC-10 | Hold ticks: during held positions the scheduler issues the same stored tile on every animated position each tick, with the same epoch and skip rules as other ticks, and a mood switch during a hold issues a tile of the new mood (R14.15). |
 | SC-8 | Late appearance: a key that appears during or after a scene shows the scene tile (scene running) or the Resting image (scene stopped). |
 
 **Mood and health** (`mood.test.ts`, `health.test.ts`).
@@ -999,10 +1064,13 @@ vitest `5.1.0` and fast-check `4.10.2` (current `npm view` results), run with `v
 | TX-1 | `wrapLabel(label)` returns at most two lines and an estimated width at or below 124 px for any label of 1 to 24 printable characters. |
 | SL-1 | Slice then stitch equals the original image for random images whose size is a multiple of the tile size. |
 | LP-1 | Mirror twice: `flipH(flipH(f))` equals `f` for random images (R13.14). |
-| LP-2 | Dissolve identity: the cross-dissolve of two identical images equals that image, for any weight `i / (K + 1)` (R13.14). |
-| LP-3 | Loop length: for any S >= 1 and K >= 0, the built loop has `S x 2 x (K + 1)` frames, the forward pass is the input in order, the mirrored pass is the flipped input in the same order, and in-between frame i has weight `i / (K + 1)` (R13.9 to R13.12). |
-| LP-4 | Determinism: building the same synthetic input twice gives byte-identical frames (R13.6, R13.13). |
-| LP-5 | Interval: `frameIntervalMs(400, K)` equals `round(400 / (K + 1))`, and the config default equals it for the shipped K (R14.12). |
+| LP-2 | Dissolve identity: the cross-dissolve of two identical images equals that image, for any weight `i / (K + 1)`; and `estimateShift(f, f)` is 0, so `interpolate` of a frame with itself is that frame (R13.14, R13.17). |
+| LP-3 | Stored loop: for any S >= 1 and K >= 0, the built stored loop has F = `S x 2 x (K + 1)` frames, the forward pass is the input in order, the mirrored pass is the flipped input in the same order, and in-between frame i uses the translations and weight `i / (K + 1)` of `interpolate` (R13.9 to R13.12, R13.16). |
+| LP-4 | Determinism: building the same synthetic input twice, including the shift search and the warp, gives byte-identical frames and an identical `scenes.json` (R13.6, R13.13, R13.15). |
+| LP-5 | Interval: `frameIntervalMs(250, K)` equals `round(250 / (K + 1))`, and the config default equals it for the shipped K, i.e. 83 (R14.12). |
+| LP-6 | Zero shift: for any two synthetic frames, `interpolate(a, b, i, K, 0)` equals the plain cross-dissolve of the pair with weight `i / (K + 1)`, for every i from 1 to K. Also, a pair whose best shift gains less than the 5 percent margin over dx = 0 gets `estimateShift` = 0 (R13.14, R13.17). |
+| LP-7 | Known shift: for a synthetic pair where a block of random size and color on a flat background is moved by a random known shift `s` with `|s| <= DX_MAX` and `s != 0` (block kept inside the frame), `estimateShift` returns `s` (within the 4 px coarse grid plus refinement, so exactly), and in `interpolate(a, b, i, K, s)` the block appears at `x0 + round(s x i / (K + 1))` within 1 px, for every i from 1 to K (R13.14, R13.15, R13.16). |
+| LP-8 | Hold: for any S >= 1, K >= 0 and H >= 0, the number of stored tile files is `F x 15` whatever H is, `N = F + 2H`, `storedFrame` maps the H positions after `a` to stored frame `a` and the H positions after `b + H` to stored frame `b`, maps all other positions monotonically onto the other stored frames, and the library refuses an entry where `F + 2H != N`. For the shipped constants H = `holdFrames(800, 250 / 3)` = 10 (R13.18, R13.19). |
 | SH-1 | `parseShortcut(formatShortcut(s)) == s` for any valid shortcut. |
 
 **Hook server** (`hook-server.test.ts`) starts the real server on port 0.
@@ -1048,9 +1116,12 @@ The router and scheduler properties are the places where a property test is like
 | R9 | Router view; Scene scheduler exclusion rules |
 | R11, R12, R26 | Health, mood and Stats |
 | R13.1 to R13.8 | Asset build pipeline (steps 1 to 6) |
-| R13.9 to R13.14 | Asset build pipeline (step 4, constants module, `scenes.json`, determinism); tests LP-1 to LP-4 |
+| R13.9 to R13.14 | Asset build pipeline (step 4, constants module, `scenes.json`, determinism); tests LP-1 to LP-4, LP-6 to LP-8 |
+| R13.15 to R13.17 | Motion-compensated in-betweens (`scripts/scenes/motion.ts`: `estimateShift`, `warpHorizontal`, `interpolate`, DX_MAX, SAD margin, known limit, build time); tests LP-4, LP-6, LP-7 |
+| R13.18, R13.19 | Asset build pipeline (step 6 hold layout, constants module, `scenes.json` shape); Scene library (`storedFrame`, validation F + 2H = N); tests LP-8, SC-9 |
 | R14.1 to R14.11 | Scene library and scheduler |
-| R14.12 to R14.14 | Resolved values (interval 133 ms); Scene library (preload, N); Scheduler (unchanged logic); tests LP-5, SC-9 |
+| R14.12 to R14.14 | Resolved values (interval 83 ms, fallback K = 0 or a larger step); Scene library (preload, N); Scheduler (unchanged logic); tests LP-5, SC-9 |
+| R14.15 | Scheduler (held ticks are ordinary ticks); Scene library (`storedFrame`); tests SC-9, SC-10 |
 | R15 to R24 | Flows and the Automation Layer |
 | R25 | Layout (Phase 2 availability); Testing S8; Open Question 2 strategy |
 | R27 | Extension points for `phantomdeck-cli`; Layout |
