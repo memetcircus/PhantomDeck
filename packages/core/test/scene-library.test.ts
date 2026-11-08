@@ -160,12 +160,12 @@ describe("scene library", () => {
 
   it("refuses a mood whose holdAfter entry is out of range or not ordered", () => {
     const mk = (holdAfter: unknown) => ({ F: 6, H: 10, N: 26, holdAfter });
-    const file = { normal: mk([3, 0]), worried: mk([0, 6]), onfire: mk([0, 3]) };
+    const file = { normal: mk([3, 5]), worried: mk([0, 6]), onfire: mk([0, 3]) };
     const reader: SceneReader = {
       read: (p) => (p === "scenes.json" ? enc(JSON.stringify(file)) : enc(p)),
     };
     const lib = createSceneLibrary(reader, createSilentLogger());
-    expect(lib.frameCount("normal")).toBe(1); // a > b
+    expect(lib.frameCount("normal")).toBe(1); // a != 0: the scene must open on the clean frame
     expect(lib.frameCount("worried")).toBe(1); // b >= F
     expect(lib.frameCount("onfire")).toBe(26);
   });

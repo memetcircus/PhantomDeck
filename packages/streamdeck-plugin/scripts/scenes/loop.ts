@@ -1,14 +1,16 @@
 /**
  * Scene build step 5: the alternating loop (R13.9 to R13.13).
- * Base sequence: forward pass, clean frame, mirrored pass, clean frame (cyclic). k_n motion-compensated in-between frames
- * (cross-dissolve fallback) follow every base frame, k_n from the shift of the pair (constant speed per image).
- * Every pair that contains a clean frame is a junction pair: no search, K0 cross-dissolve.
+ * Base sequence: clean frame, mirrored pass, clean frame, forward pass (cyclic), so the scene opens on the clean frame.
+ * k_n in-between frames follow every base frame. In-pass pairs are motion-compensated (cross-dissolve fallback), k_n from
+ * the shift of the pair. Pairs clean -> first frame of a pass are slide-ins from off the deck at constant speed
+ * (mirrored pass from the right, forward pass from the left). Pairs last frame of a pass -> clean are K0 cross-dissolves.
+ * No shift search runs on a pair that contains a clean frame.
  * Everything is computed on full normalized frames, in memory, with integer math.
  */
 import sharp from "sharp";
 import { measureBackground } from "./background";
 import { SCENE_INBETWEEN_FRAMES_FALLBACK } from "@phantomdeck/core";
-import { DX_MAX, estimateShift, interpolate, pairInBetweens } from "./motion";
+import { DX_MAX, entryDistance, estimateShift, interpolate, pairInBetweens, slideIn, slideInCount } from "./motion";
 import type { Frame } from "./motion";
 import type { Rgb } from "./normalize";
 
@@ -58,6 +60,8 @@ export interface LoopResult {
   shifts: number[];
   /** In-between count per pair, same order. */
   counts: number[];
+  /** The two entry slide-ins: mirrored pass (from the right) first, then forward pass (from the left). */
+  entries: { direction: "fromRight" | "fromLeft"; distance: number; count: number }[];
 }
 async function toFrame(buf: Buffer): Promise<Frame> {
   const { data, info } = await sharp(buf).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
@@ -77,23 +81,37 @@ export async function buildLoopDetailed(frames: readonly Buffer[], clean?: Buffe
   const s = frames.length;
   const mirrored = await Promise.all(frames.map((f) => mirrorFrame(f)));
   const cleanFrame = clean ?? (await solidFrame(frames[0]!, await measureBackground(frames[0]!)));
-  // Cyclic base sequence: forward pass, clean, mirrored pass, clean. The clean frame is uniform, so it is not mirrored.
-  const base = [...frames, cleanFrame, ...mirrored, cleanFrame];
-  const cleanAt = (n: number): boolean => n === s || n === 2 * s + 1;
+  // Cyclic base sequence: clean, mirrored pass, clean, forward pass. The clean frame is uniform, so it is not mirrored.
+  const base = [cleanFrame, ...mirrored, cleanFrame, ...frames];
+  const entryAt = (n: number): "fromRight" | "fromLeft" | undefined => (n === 0 ? "fromRight" : n === s + 1 ? "fromLeft" : undefined);
+  const fadeAt = (n: number): boolean => n === s || n === 2 * s + 1;
   const raws = await Promise.all(base.map((f) => toFrame(f)));
   const bgs = await Promise.all(base.map((f) => measureBackground(f)));
+  // The clean frame is uniform: its first pixel is the (integer) corrected background target.
+  const bg: Rgb = { r: raws[0]!.data[0]!, g: raws[0]!.data[1]!, b: raws[0]!.data[2]! };
   const loop: Buffer[] = [];
   const shifts: number[] = [];
   const counts: number[] = [];
+  const entries: LoopResult["entries"] = [];
   for (let n = 0; n < base.length; n++) {
     const nn = (n + 1) % base.length;
-    const junction = cleanAt(n) || cleanAt(nn);
-    const dx = junction ? 0 : estimateShift(raws[n]!, raws[nn]!, { dxMax: DX_MAX });
-    const k = junction ? SCENE_INBETWEEN_FRAMES_FALLBACK : pairInBetweens(dx);
+    const channels = (await sharp(base[n]!).metadata()).channels === 3 ? 3 : 4;
+    loop.push(base[n]!);
+    const direction = entryAt(n);
+    if (direction !== undefined) {
+      const target = raws[nn]!;
+      const distance = entryDistance(target, direction, bg);
+      const m = slideInCount(distance);
+      shifts.push(0);
+      counts.push(m);
+      entries.push({ direction, distance, count: m });
+      for (const f of slideIn(target, direction, bg, m)) loop.push(await fromFrame(f, channels));
+      continue;
+    }
+    const dx = fadeAt(n) ? 0 : estimateShift(raws[n]!, raws[nn]!, { dxMax: DX_MAX });
+    const k = fadeAt(n) ? SCENE_INBETWEEN_FRAMES_FALLBACK : pairInBetweens(dx);
     shifts.push(dx);
     counts.push(k);
-    loop.push(base[n]!);
-    const channels = (await sharp(base[n]!).metadata()).channels === 3 ? 3 : 4;
     for (let i = 1; i <= k; i++) {
       loop.push(
         dx === 0
@@ -102,7 +120,7 @@ export async function buildLoopDetailed(frames: readonly Buffer[], clean?: Buffe
       );
     }
   }
-  return { frames: loop, shifts, counts };
+  return { frames: loop, shifts, counts, entries };
 }
 
 /** A uniform frame with the size and channel count of `like` and the given color (opaque when it has alpha). */

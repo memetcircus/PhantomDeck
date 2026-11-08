@@ -1,9 +1,21 @@
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import sharp from "sharp";
-import { buildLoopDetailed, dissolveFrames } from "../scripts/scenes/loop";
+import { buildLoopDetailed, dissolveFrames, mirrorFrame } from "../scripts/scenes/loop";
 import { PX_PER_FRAME, SCENE_INBETWEEN_FRAMES_FALLBACK } from "@phantomdeck/core";
-import { DX_MAX, estimateShift, interpolate, pairInBetweens, roundDiv, warpHorizontal } from "../scripts/scenes/motion";
+import {
+  DX_MAX,
+  FOREGROUND_THRESHOLD,
+  entryDistance,
+  estimateShift,
+  foregroundBox,
+  interpolate,
+  pairInBetweens,
+  roundDiv,
+  slideIn,
+  slideInCount,
+  warpHorizontal,
+} from "../scripts/scenes/motion";
 import type { Frame, Rgb } from "../scripts/scenes/motion";
 
 const BG: Rgb = { r: 80, g: 40, b: 120 };
@@ -48,6 +60,7 @@ function blockColumns(f: Frame, bg: Rgb): [number, number] | undefined {
   return lo === Infinity ? undefined : [lo, hi];
 }
 
+const gray = (c: Rgb): number => (77 * c.r + 150 * c.g + 29 * c.b) >> 8;
 const rgb = fc.record({ r: fc.integer({ min: 0, max: 255 }), g: fc.integer({ min: 0, max: 255 }), b: fc.integer({ min: 0, max: 255 }) });
 
 function noise(width: number, height: number, bytes: number[]): Frame {
@@ -86,7 +99,8 @@ describe("motion-compensated in-betweens", () => {
       fc.property(
         fc.integer({ min: 16, max: 60 }),
         fc.integer({ min: 8, max: 24 }),
-        rgb.filter((c) => Math.abs(c.r - BG.r) + Math.abs(c.g - BG.g) + Math.abs(c.b - BG.b) > 90),
+        // the search works on luminance, so the block must differ from the background in luminance, not only in color
+        rgb.filter((c) => Math.abs(gray(c) - gray(BG)) > 30),
         fc.integer({ min: 8, max: 100 }), // a 1 px shift of a small block gains less than the SAD margin
         fc.boolean(),
         fc.integer({ min: 1, max: 3 }),
@@ -196,15 +210,122 @@ describe("motion-compensated in-betweens", () => {
     ]);
   });
 
-  it("buildLoop uses the cross-dissolve for a pair with no usable shift and is deterministic", async () => {
+  it("buildLoop: clean frame first, uniform pairs get the dissolve or the entry, and the build is deterministic", async () => {
     const mk = (v: number) =>
       sharp({ create: { width: 16, height: 8, channels: 3, background: { r: v, g: 30, b: 90 } } }).png().toBuffer();
     const frames = [await mk(40), await mk(120)];
     const one = await buildLoopDetailed(frames);
     const two = await buildLoopDetailed(frames);
     expect(one.shifts).toEqual([0, 0, 0, 0, 0, 0]); // S = 2: 2S + 2 pairs, clean frames included
-    expect(one.counts).toEqual([2, 2, 2, 2, 2, 2]);
+    // Entry pairs 0 and 3: the first frames equal the background (no foreground), so D = W = 16 and m = 1.
+    expect(one.counts).toEqual([1, 2, 2, 1, 2, 2]);
+    expect(one.entries).toEqual([
+      { direction: "fromRight", distance: 16, count: 1 },
+      { direction: "fromLeft", distance: 16, count: 1 },
+    ]);
     expect(one.frames.map((f) => f.toString("base64"))).toEqual(two.frames.map((f) => f.toString("base64")));
-    expect(one.frames[1]!.equals(await dissolveFrames(frames[0]!, frames[1]!, 1, 2))).toBe(true);
+    // pairStart = [0, 2, 5, 8, 10, 13]: pair 1 is the in-pass mirrored pair, a plain dissolve.
+    const m0 = await mirrorFrame(frames[0]!);
+    const m1 = await mirrorFrame(frames[1]!);
+    expect(one.frames[3]!.equals(await dissolveFrames(m0, m1, 1, 2))).toBe(true);
+  });
+});
+
+/** Scene-like frame: background, with a 24 px wide block of bright pixels from x0. */
+const FG: Rgb = { r: 250, g: 250, b: 250 };
+const scene = (x0: number, w = 24): Frame => withBlock(flat(720, 12), x0, 2, w, 8, FG);
+
+describe("slide-in entry", () => {
+  it("foregroundBox: strict threshold, undefined without foreground", () => {
+    expect(FOREGROUND_THRESHOLD).toBe(48);
+    expect(foregroundBox(flat(20, 4), BG, FOREGROUND_THRESHOLD)).toBeUndefined();
+    const f = withBlock(flat(20, 4), 5, 1, 3, 2, FG);
+    expect(foregroundBox(f, BG, FOREGROUND_THRESHOLD)).toEqual({ minX: 5, maxX: 7 });
+    const edge = withBlock(flat(20, 4), 5, 1, 3, 2, { r: BG.r + 48, g: BG.g, b: BG.b }); // sum exactly 48: not foreground
+    expect(foregroundBox(edge, BG, FOREGROUND_THRESHOLD)).toBeUndefined();
+  });
+
+  it("slideInCount follows the constant-speed rule", () => {
+    expect(slideInCount(1)).toBe(1);
+    expect(slideInCount(82)).toBe(1);
+    expect(slideInCount(83)).toBe(1);
+    expect(slideInCount(138)).toBe(2);
+    expect(slideInCount(720)).toBe(roundDiv(720, PX_PER_FRAME) - 1);
+  });
+
+  it("entryDistance: mirrored W - minX, forward maxX + 1, clamped, W without foreground", () => {
+    expect(entryDistance(scene(600), "fromRight", BG)).toBe(120);
+    expect(entryDistance(scene(100), "fromLeft", BG)).toBe(124);
+    expect(entryDistance(flat(720, 12), "fromRight", BG)).toBe(720);
+    expect(entryDistance(flat(720, 12), "fromLeft", BG)).toBe(720);
+    expect(entryDistance(scene(0, 720), "fromRight", BG)).toBe(720); // clamped to W
+    expect(entryDistance(scene(719, 1), "fromRight", BG)).toBe(1);
+  });
+
+  // Validates: Requirements 13.20
+  it("slide-in property: shifting back by the shift restores every column that was not uncovered", () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 0, max: 600 }),
+        fc.integer({ min: 1, max: 100 }),
+        fc.boolean(),
+        fc.integer({ min: 1, max: 6 }),
+        (x0, w, right, m) => {
+          const dir = right ? "fromRight" : "fromLeft";
+          const f = scene(x0, w);
+          const d = entryDistance(f, dir, BG);
+          const out = slideIn(f, dir, BG, m);
+          expect(out.length).toBe(m);
+          out.forEach((img, idx) => {
+            const i = idx + 1;
+            const shift = roundDiv(d * (m + 1 - i), m + 1);
+            const back = warpHorizontal(img, right ? -shift : shift, BG);
+            // columns that were pushed off the deck are gone; all others must match the original
+            for (let y = 0; y < f.height; y++) {
+              for (let x = 0; x < f.width; x++) {
+                const covered = right ? x < f.width - shift : x >= shift;
+                if (!covered) continue;
+                const o = (y * f.width + x) * 4;
+                expect([...back.data.slice(o, o + 3)]).toEqual([...f.data.slice(o, o + 3)]);
+              }
+            }
+          });
+        },
+      ),
+      { numRuns: 40 },
+    );
+  });
+
+  // Validates: Requirements 13.20
+  it("LP-12: the first image after the hold shows foreground only within one step of the entering edge", () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 0, max: 640 }), fc.integer({ min: 4, max: 80 }), fc.boolean(), (x0, w, right) => {
+        const dir = right ? "fromRight" : "fromLeft";
+        const f = scene(x0, w);
+        const d = entryDistance(f, dir, BG);
+        // the implied position at offset D has nothing inside the deck
+        const m = slideInCount(d);
+        const first = slideIn(f, dir, BG, m)[0]!;
+        const box = foregroundBox(first, BG, FOREGROUND_THRESHOLD);
+        const step = Math.ceil(d / (m + 1)) + 1;
+        if (box !== undefined) {
+          if (right) expect(box.minX).toBeGreaterThanOrEqual(720 - step);
+          else expect(box.maxX).toBeLessThanOrEqual(step - 1);
+        }
+        // fully shifted by D: no foreground inside the deck
+        const gone = warpHorizontal(f, right ? d : -d, BG);
+        expect(foregroundBox(gone, BG, FOREGROUND_THRESHOLD)).toBeUndefined();
+      }),
+      { numRuns: 60 },
+    );
+  });
+
+  // Validates: Requirements 13.20
+  it("LP-13: the entry moves D / (m + 1) per image, within 0.5x to 1.5x PX_PER_FRAME", () => {
+    for (let d = PX_PER_FRAME; d <= 720; d++) {
+      const m = slideInCount(d);
+      expect(d / (m + 1)).toBeGreaterThanOrEqual(PX_PER_FRAME * 0.5);
+      expect(d / (m + 1)).toBeLessThanOrEqual(PX_PER_FRAME * 1.5);
+    }
   });
 });

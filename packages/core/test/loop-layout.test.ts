@@ -10,14 +10,25 @@ describe("loop layout", () => {
     expect(PX_PER_FRAME).toBe(55);
     expect(SCENE_INBETWEEN_FRAMES_FALLBACK).toBe(2);
     expect(holdFrames(SCENE_PAUSE_MS, SCENE_FRAME_INTERVAL_MS)).toBe(10);
-    // S = 1: base sequence F0, clean, mirror(F0), clean. All four pairs: k = 1, 2, 3, 2. Clean frames at stored 2 and 9.
+    // S = 1: base sequence clean, mirror(F0), clean, F0. Pairs: entry 1, fade 2, entry 3, fade 2. Clean frames at stored 0 and 5.
     expect(buildLoopLayout([1, 2, 3, 2], 10)).toEqual({
       F: 12,
       H: 10,
       N: 32,
-      holdAfter: [2, 9],
+      holdAfter: [0, 5],
       pairStart: [0, 2, 5, 9],
     });
+  });
+  // Validates: Requirements 13.9, 13.19
+  it("LP-11: the first clean frame is stored frame 0 and loop position 0 maps to it", () => {
+    fc.assert(
+      fc.property(fc.array(fc.integer({ min: 1, max: 9 }), { minLength: 2, maxLength: 9 }), (ks) => {
+        const e = buildLoopLayout([...ks, ...ks], 10);
+        expect(e.holdAfter[0]).toBe(0);
+        expect(storedFrame(0, e)).toBe(0);
+        expect(e.holdAfter[1]).toBe(e.pairStart[ks.length]!); // first frame of pair S + 1 (M / 2 = S + 1)
+      }),
+    );
   });
   it("rejects odd or invalid pair counts", () => {
     expect(() => buildLoopLayout([2, 2, 2], 1)).toThrow();
@@ -55,13 +66,14 @@ describe("loop layout", () => {
 
   // Validates: Requirements 14.1, 14.15
   it("isValidEntry refuses inconsistent holdAfter entries", () => {
-    const ok = { F: 12, H: 10, N: 32, holdAfter: [2, 9] as [number, number] };
+    const ok = { F: 12, H: 10, N: 32, holdAfter: [0, 5] as [number, number] };
     expect(isValidEntry(ok)).toBe(true);
-    expect(isValidEntry({ ...ok, holdAfter: [9, 2] })).toBe(false); // a < b
-    expect(isValidEntry({ ...ok, holdAfter: [2, 2] })).toBe(false);
+    expect(isValidEntry({ ...ok, holdAfter: [2, 9] })).toBe(false); // the scene opens on the clean frame: a = 0
+    expect(isValidEntry({ ...ok, holdAfter: [9, 2] })).toBe(false);
+    expect(isValidEntry({ ...ok, holdAfter: [0, 0] })).toBe(false); // 0 < b
     expect(isValidEntry({ ...ok, holdAfter: [-1, 9] })).toBe(false);
-    expect(isValidEntry({ ...ok, holdAfter: [2, 12] })).toBe(false); // b < F
-    expect(isValidEntry({ ...ok, holdAfter: [2.5, 9] })).toBe(false);
+    expect(isValidEntry({ ...ok, holdAfter: [0, 12] })).toBe(false); // b < F
+    expect(isValidEntry({ ...ok, holdAfter: [0, 9.5] })).toBe(false);
     expect(isValidEntry({ ...ok, N: 31 })).toBe(false);
   });
 

@@ -9,7 +9,7 @@ export interface HoldLayout {
   F: number;
   /** Hold positions at the end of each pass. */
   H: number;
-  /** Stored indices of the clean frame after the forward pass and of the clean frame after the mirrored pass. */
+  /** Stored indices of the first clean frame (always 0, the scene start) and of the second clean frame (after the mirrored pass). */
   holdAfter: readonly [number, number];
 }
 
@@ -27,8 +27,11 @@ export interface LoopLayout extends SceneEntry {
 }
 /**
  * Layout of a loop of `counts.length` = M = 2S + 2 pairs (S source frames per pass plus one clean frame per pass).
+ * Base sequence: clean, S mirrored frames, clean, S forward frames (cyclic). Pairs: 0 clean -> mirrored 1 (entry),
+ * 1..S-1 mirrored in-pass, S mirrored last -> clean 2 (fade), S+1 clean 2 -> forward 1 (entry), S+2..2S forward
+ * in-pass, 2S + 1 forward last -> clean 1 (fade, wrap-around).
  * `counts[n]` is the in-between count k of pair n. Each pair stores 1 + k frames, so F is their sum.
- * `holdAfter` holds the stored indices of the two clean frames: the first frame of pair S and of pair M - 1.
+ * `holdAfter` holds the stored indices of the two clean frames: [0, first frame of pair S + 1].
  */
 export function buildLoopLayout(counts: readonly number[], hold: number): LoopLayout {
   const m = counts.length;
@@ -43,10 +46,10 @@ export function buildLoopLayout(counts: readonly number[], hold: number): LoopLa
     f += 1 + k;
   }
   const s = m / 2 - 1;
-  return { F: f, H: hold, N: f + 2 * hold, holdAfter: [pairStart[s]!, pairStart[m - 1]!], pairStart };
+  return { F: f, H: hold, N: f + 2 * hold, holdAfter: [0, pairStart[s + 1]!], pairStart };
 }
 
-/** True if the entry is internally consistent: F + 2H = N and 0 <= a < b < F. */
+/** True if the entry is internally consistent: F + 2H = N, a = 0 (the scene opens on the clean frame) and 0 < b < F. */
 export function isValidEntry(e: SceneEntry): boolean {
   const [a, b] = e.holdAfter;
   return (
@@ -55,7 +58,7 @@ export function isValidEntry(e: SceneEntry): boolean {
     e.H >= 0 &&
     e.N >= 1 &&
     e.N === e.F + 2 * e.H &&
-    a >= 0 &&
+    a === 0 &&
     a < b &&
     b < e.F
   );

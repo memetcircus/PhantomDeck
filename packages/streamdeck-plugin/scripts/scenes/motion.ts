@@ -211,3 +211,55 @@ export function interpolate(
   }
   return { width: a.width, height: a.height, data: out };
 }
+
+/** A pixel is foreground if its summed |dR|+|dG|+|dB| to the scene background is above this (of 765). One place only. */
+export const FOREGROUND_THRESHOLD = 48;
+
+export type SlideDirection = "fromRight" | "fromLeft";
+
+/** Smallest and largest column that holds a foreground pixel, or undefined if there is none. Integer math only. */
+export function foregroundBox(frame: Frame, bg: Rgb, threshold: number): { minX: number; maxX: number } | undefined {
+  const { width, height, data } = frame;
+  let minX = width;
+  let maxX = -1;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const o = (y * width + x) * 4;
+      const d = Math.abs(data[o]! - bg.r) + Math.abs(data[o + 1]! - bg.g) + Math.abs(data[o + 2]! - bg.b);
+      if (d > threshold) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+      }
+    }
+  }
+  return maxX < 0 ? undefined : { minX, maxX };
+}
+
+/**
+ * Entry distance D of a pass: how far the first frame of the pass must move so that nothing of it is inside the deck.
+ * Mirrored pass (fromRight): W - minX. Forward pass (fromLeft): maxX + 1. Clamped to [1, W]; no foreground gives W.
+ */
+export function entryDistance(frame: Frame, direction: SlideDirection, bg: Rgb): number {
+  const box = foregroundBox(frame, bg, FOREGROUND_THRESHOLD);
+  if (box === undefined) return frame.width;
+  const d = direction === "fromRight" ? frame.width - box.minX : box.maxX + 1;
+  return Math.min(frame.width, Math.max(1, d));
+}
+
+/** In-between count m of an entry pair: the same constant-speed rule as pairInBetweens, max(1, round(D / PX_PER_FRAME) - 1). */
+export function slideInCount(distance: number): number {
+  return Math.max(1, roundDiv(distance, PX_PER_FRAME) - 1);
+}
+
+/**
+ * The m in-between frames of an entry pair. In-between i (1..m) is `frame` translated away from the deck by
+ * round(D * (m + 1 - i) / (m + 1)): to the right for the mirrored pass (fromRight), to the left for the forward pass.
+ * Uncovered columns get `bg`. No blend, so the creatures move in instead of fading in.
+ */
+export function slideIn(frame: Frame, direction: SlideDirection, bg: Rgb, m: number): Frame[] {
+  const d = entryDistance(frame, direction, bg);
+  const sign = direction === "fromRight" ? 1 : -1;
+  const out: Frame[] = [];
+  for (let i = 1; i <= m; i++) out.push(warpHorizontal(frame, sign * roundDiv(d * (m + 1 - i), m + 1), bg));
+  return out;
+}

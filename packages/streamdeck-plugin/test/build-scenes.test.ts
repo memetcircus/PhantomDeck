@@ -4,11 +4,28 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import sharp from "sharp";
-import { SCENE_FRAME_INTERVAL_MS, SCENE_INBETWEEN_FRAMES_FALLBACK as K0, storedFrame } from "@phantomdeck/core";
+import { PX_PER_FRAME, SCENE_FRAME_INTERVAL_MS, SCENE_INBETWEEN_FRAMES_FALLBACK as K0, storedFrame } from "@phantomdeck/core";
 import { buildScenes } from "../scripts/build-assets";
 import { dissolveFrames, mirrorFrame } from "../scripts/scenes/loop";
 import { tileFileName } from "../scripts/scenes/slice";
 import { DEFAULT_SCENE_MODE } from "../scripts/scenes/normalize";
+import { FOREGROUND_THRESHOLD, foregroundBox } from "../scripts/scenes/motion";
+
+/** Re-stitches the 15 tiles of one stored frame into a 720x432 RGBA buffer. */
+async function stitched(moodDir: string, frame: number): Promise<Uint8Array> {
+  const composite = await Promise.all(
+    Array.from({ length: 15 }, async (_, tile) => ({
+      input: await readFile(path.join(moodDir, tileFileName(frame, tile))),
+      left: (tile % 5) * 144,
+      top: Math.floor(tile / 5) * 144,
+    })),
+  );
+  const raw = await sharp({ create: { width: 720, height: 432, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 1 } } })
+    .composite(composite)
+    .raw()
+    .toBuffer();
+  return new Uint8Array(raw);
+}
 
 const repoRoot = path.resolve(__dirname, "../../..");
 const tmpDirs: string[] = [];
@@ -69,14 +86,15 @@ describe("scene build step", () => {
     const src = await makeFixture({ normal: 1, worried: 3, onfire: 7 });
     const out = await tmp();
     const { counts } = await buildScenes({ scenesSrcDir: src, outDir: out });
-    // Flat fixtures have no usable shift: every pair is a K0 cross-dissolve, so F = (2S + 2) x (1 + K0).
+    // Flat fixtures have no foreground and no usable shift: the two entries are full-width slide-ins
+    // (D = 720, m = 12 in-betweens), every other pair is a K0 cross-dissolve: F = 2 x 13 + (2S) x (1 + K0).
     expect(K0).toBe(2);
     expect(SCENE_FRAME_INTERVAL_MS).toBe(83);
-    expect(counts).toEqual({ normal: 12, worried: 24, onfire: 48 });
+    expect(counts).toEqual({ normal: 32, worried: 44, onfire: 68 });
     expect(JSON.parse(await readFile(path.join(out, "scenes.json"), "utf8"))).toEqual({
-      normal: { F: 12, H: 10, N: 32, holdAfter: [3, 9] },
-      worried: { F: 24, H: 10, N: 44, holdAfter: [9, 21] },
-      onfire: { F: 48, H: 10, N: 68, holdAfter: [21, 45] },
+      normal: { F: 32, H: 10, N: 52, holdAfter: [0, 16] },
+      worried: { F: 44, H: 10, N: 64, holdAfter: [0, 22] },
+      onfire: { F: 68, H: 10, N: 88, holdAfter: [0, 34] },
     });
     for (const [mood, n] of Object.entries(counts)) {
       expect((await readdir(path.join(out, mood))).length).toBe(n * 15);
@@ -136,10 +154,16 @@ describe("scene build step", () => {
       expect(e).toEqual({ F: n, H: 10, N: n + 20, holdAfter: e.holdAfter });
       const starts = stats[mood]!.pairCounts.map((_, i, all) => all.slice(0, i).reduce((t, k) => t + 1 + k, 0));
       const sIn = stats[mood]!.s;
-      // 2S + 2 pairs; the clean frames sit at base positions S and 2S + 1.
+      // 2S + 2 pairs; base sequence clean, mirrored, clean, forward: the clean frames sit at base positions 0 and S + 1.
       expect(stats[mood]!.pairCounts.length).toBe(2 * sIn + 2);
-      expect(e.holdAfter).toEqual([starts[sIn], starts[2 * sIn + 1]]);
-      for (const n of [sIn - 1, sIn, 2 * sIn, 2 * sIn + 1]) expect(stats[mood]!.pairCounts[n]).toBe(K0);
+      expect(e.holdAfter).toEqual([0, starts[sIn + 1]]); // LP-11: scenes.json holdAfter[0] = 0
+      // The two fade pairs (last frame of a pass -> clean) are K0 dissolves; the entry pairs are slide-ins.
+      for (const n of [sIn, 2 * sIn + 1]) expect(stats[mood]!.pairCounts[n]).toBe(K0);
+      const [enterM, enterF] = stats[mood]!.entries;
+      expect(enterM!.direction).toBe("fromRight");
+      expect(enterF!.direction).toBe("fromLeft");
+      expect(stats[mood]!.pairCounts[0]).toBe(enterM!.count);
+      expect(stats[mood]!.pairCounts[sIn + 1]).toBe(enterF!.count);
       // LP-10: all 15 tiles of both clean frames are uniform and equal the background target (within 2/255).
       const t = stats[mood]!.target;
       const meanDist = async (frame: number): Promise<number> => {
@@ -165,14 +189,35 @@ describe("scene build step", () => {
           }
         }
       }
-      // LP-8: held positions show the clean frame; the stored frame before it is a dissolve toward it.
+      // LP-8: loop position 0 and the held positions show the clean frame; the stored frame before the second
+      // clean frame is a dissolve toward it, and so is the last stored frame before the wrap-around.
       const entry = { F: e.F, H: e.H, N: e.N, holdAfter: e.holdAfter };
+      expect(storedFrame(0, entry)).toBe(0);
       for (let i = 1; i <= e.H; i++) {
         expect(storedFrame(e.holdAfter[0] + i, entry)).toBe(e.holdAfter[0]);
         expect(storedFrame(e.holdAfter[1] + e.H + i, entry)).toBe(e.holdAfter[1]);
       }
-      expect(await meanDist(e.holdAfter[0] - 1)).toBeLessThan(await meanDist(starts[sIn - 1]!));
-      expect(await meanDist(e.holdAfter[1] - 1)).toBeLessThan(await meanDist(starts[2 * sIn]!));
+      expect(await meanDist(e.holdAfter[1] - 1)).toBeLessThan(await meanDist(starts[sIn]!));
+      expect(await meanDist(e.F - 1)).toBeLessThan(await meanDist(starts[2 * sIn + 1]!));
+      // LP-12: the first stored image after each hold shows foreground only within one displacement step of the
+      // entering edge (right edge for the mirrored pass, left edge for the forward pass).
+      for (const [idx, en] of [
+        [1, enterM!],
+        [e.holdAfter[1] + 1, enterF!],
+      ] as const) {
+        const raw = await stitched(path.join(out, mood), idx);
+        const box = foregroundBox({ width: 720, height: 432, data: raw }, t, FOREGROUND_THRESHOLD);
+        const step = Math.ceil(en.distance / (en.count + 1)) + 1;
+        expect(box).toBeDefined();
+        if (en.direction === "fromRight") expect(box!.minX).toBeGreaterThanOrEqual(720 - step);
+        else expect(box!.maxX).toBeLessThanOrEqual(step - 1);
+        // LP-13 on the real entry: D / (m + 1) per image within 0.5x to 1.5x PX_PER_FRAME (D >= PX_PER_FRAME)
+        const perImage = en.distance / (en.count + 1);
+        expect(perImage).toBeLessThanOrEqual(PX_PER_FRAME * 1.5);
+        if (en.distance >= PX_PER_FRAME) expect(perImage).toBeGreaterThanOrEqual(PX_PER_FRAME * 0.5);
+      }
+      // LP-12: the clean frame has no foreground pixel at all.
+      expect(foregroundBox({ width: 720, height: 432, data: await stitched(path.join(out, mood), 0) }, t, FOREGROUND_THRESHOLD)).toBeUndefined();
     }
     for (const [mood, n] of Object.entries(counts)) {
       expect((await readdir(path.join(out, mood))).length).toBe(n * 15);

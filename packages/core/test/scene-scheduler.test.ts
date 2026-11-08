@@ -225,4 +225,23 @@ describe("scene scheduler", () => {
     s.start();
     expect(issued.length).toBe(1);
   });
+
+  // Validates: Requirements 14.1, 14.11
+  it("every start, including a restart after a stop, draws loop position 0 first; a mood change keeps the counter", async () => {
+    const t = setup({ cells: [{ row: 0, col: 0 }], library: fakeLibrary({ normal: 6, worried: 5, onfire: 6 }) });
+    t.scheduler.start();
+    await flush();
+    expect(t.calls.at(-1)!.image).toBe("tile:normal:0:0:0");
+    t.fire();
+    await flush();
+    t.mood.value = "worried";
+    t.fire();
+    await flush();
+    expect(t.scheduler.frame()).toBe(3);
+    t.scheduler.stop(); // drawer opens
+    t.scheduler.start(); // BACK
+    await flush();
+    expect(t.calls.at(-1)!.image).toBe("tile:worried:0:0:0");
+    expect(t.scheduler.frame()).toBe(1);
+  });
 });
