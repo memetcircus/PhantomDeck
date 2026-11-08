@@ -12,6 +12,7 @@ import {
   interpolate,
   pairInBetweens,
   roundDiv,
+  substituteShifts,
   slideIn,
   slideInCount,
   warpHorizontal,
@@ -327,5 +328,118 @@ describe("slide-in entry", () => {
       expect(d / (m + 1)).toBeGreaterThanOrEqual(PX_PER_FRAME * 0.5);
       expect(d / (m + 1)).toBeLessThanOrEqual(PX_PER_FRAME * 1.5);
     }
+  });
+});
+
+// Validates: Requirements 13.11, 13.17
+describe("LP-14: substituteShifts", () => {
+  it("examples from the design", () => {
+    expect(substituteShifts([-103, -162, -207, 0, -184])).toEqual([-103, -162, -207, -196, -184]);
+    expect(substituteShifts([103, 162, 207, 0, 184])).toEqual([103, 162, 207, 196, 184]);
+    expect(substituteShifts([0, 0, 0])).toEqual([0, 0, 0]);
+    expect(substituteShifts([0, 100, 0])).toEqual([100, 100, 100]);
+    expect(substituteShifts([])).toEqual([]);
+  });
+
+  it("a rejected pair at the start or the end takes the one neighbour", () => {
+    expect(substituteShifts([0, 100, 200, 0])).toEqual([100, 100, 200, 200]);
+    expect(substituteShifts([0, 0, 90, 0, 0])).toEqual([90, 90, 90, 90, 90]);
+  });
+
+  it("does not feed substituted values into each other (neighbours come from the input)", () => {
+    expect(substituteShifts([100, 0, 0, 200])).toEqual([100, 150, 150, 200]);
+  });
+
+  const shiftsArb = fc.array(fc.oneof({ weight: 1, arbitrary: fc.constant(0) }, { weight: 2, arbitrary: fc.integer({ min: -360, max: 360 }) }), {
+    maxLength: 12,
+  });
+
+  it("properties: same length, usable entries unchanged, no zero left, substitutes between neighbours, deterministic, idempotent", () => {
+    fc.assert(
+      fc.property(shiftsArb, (input) => {
+        const copy = [...input];
+        const out = substituteShifts(input);
+        expect(input).toEqual(copy); // input not mutated
+        expect(out.length).toBe(input.length);
+        input.forEach((s, n) => {
+          if (s !== 0) {
+            expect(out[n]).toBe(s);
+            return;
+          }
+          const prev = input.slice(0, n).reverse().find((v) => v !== 0);
+          const next = input.slice(n + 1).find((v) => v !== 0);
+          if (prev !== undefined && next !== undefined) {
+            expect(out[n]).toBeGreaterThanOrEqual(Math.min(prev, next));
+            expect(out[n]).toBeLessThanOrEqual(Math.max(prev, next));
+          } else if (prev !== undefined || next !== undefined) {
+            expect(out[n]).toBe(prev ?? next);
+          } else {
+            expect(out[n]).toBe(0);
+          }
+        });
+        if (input.some((s) => s !== 0)) expect(out.every((s) => s !== 0)).toBe(true);
+        expect(substituteShifts(input)).toEqual(out);
+        expect(substituteShifts(out)).toEqual(out);
+      }),
+      { numRuns: 200 },
+    );
+  });
+});
+
+describe("buildLoopDetailed with substituted shifts", () => {
+  const W = 1440; // wide enough that a shifted block never leaves the frame (that would lower the SAD and fake a match)
+  const H = 24;
+  const BLOCK = 8;
+  const png = async (x0: number): Promise<Buffer> => {
+    const f = withBlock(flat(W, H), x0, 6, BLOCK, 10, FG);
+    const rgbData = Buffer.alloc(W * H * 3);
+    for (let p = 0, q = 0; p < f.data.length; p += 4, q += 3) {
+      rgbData[q] = f.data[p]!;
+      rgbData[q + 1] = f.data[p + 1]!;
+      rgbData[q + 2] = f.data[p + 2]!;
+    }
+    return sharp(rgbData, { raw: { width: W, height: H, channels: 3 } }).png().toBuffer();
+  };
+  const firstBlockColumn = async (buf: Buffer): Promise<number> => {
+    const { data } = await sharp(buf).raw().toBuffer({ resolveWithObject: true });
+    for (let x = 0; x < W; x++) {
+      for (let y = 0; y < H; y++) {
+        const o = (y * W + x) * 3;
+        if (Math.abs(data[o]! - BG.r) + Math.abs(data[o + 1]! - BG.g) + Math.abs(data[o + 2]! - BG.b) > 20) return x;
+      }
+    }
+    return -1;
+  };
+
+  it("a rejected middle pair interpolates with the substitute shift", async () => {
+    // The middle pair moves 400 px, beyond DX_MAX, so it is rejected; its neighbours move 150 px.
+    const res = await buildLoopDetailed([await png(500), await png(650), await png(1050), await png(1200)]);
+    const { passShifts } = res;
+    expect(passShifts[1]!.estimated).toEqual([150, 0, 150]);
+    expect(passShifts[1]!.final).toEqual([150, 150, 150]);
+    expect(passShifts[0]!.estimated).toEqual([-150, 0, -150]);
+    expect(passShifts[0]!.final).toEqual([-150, -150, -150]);
+    // Forward middle pair is base pair n = s + 3 = 7.
+    const n = 7;
+    expect(res.finalShifts[n]).toBe(150);
+    expect(res.shifts[n]).toBe(0);
+    const k = pairInBetweens(150);
+    expect(res.counts[n]).toBe(k);
+    const start = res.counts.slice(0, n).reduce((t, c) => t + 1 + c, 0);
+    const m = k + 1;
+    for (let i = 1; i <= k; i++) {
+      const col = await firstBlockColumn(res.frames[start + i]!);
+      expect(Math.abs(col - (650 + roundDiv(150 * i, m)))).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it("a pass without a usable pair keeps the cross-dissolve with K0", async () => {
+    const res = await buildLoopDetailed([await png(500), await png(910), await png(500)]);
+    for (const p of res.passShifts) {
+      expect(p.estimated).toEqual([0, 0]);
+      expect(p.final).toEqual([0, 0]);
+    }
+    // S = 3: in-pass pairs are 1, 2 (mirrored) and 5, 6 (forward).
+    for (const n of [1, 2, 5, 6]) expect(res.counts[n]).toBe(SCENE_INBETWEEN_FRAMES_FALLBACK);
   });
 });

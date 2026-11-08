@@ -188,7 +188,7 @@ export interface BuildScenesResult {
   /** The `scenes.json` entry per mood: `{ F, H, N, holdAfter }`. */
   scenes: Record<string, SceneEntry>;
   /** Per mood: source frame count S, per-pair in-between counts and tile file count. */
-  stats: Record<string, { s: number; pairCounts: number[]; entries: { direction: string; distance: number; count: number }[]; tileFiles: number; target: { r: number; g: number; b: number } }>;
+  stats: Record<string, { s: number; pairCounts: number[]; entries: { direction: string; distance: number; count: number }[]; passShifts: { estimated: number[]; final: number[] }[]; tileFiles: number; target: { r: number; g: number; b: number } }>;
   contactSheets: string[];
 }
 
@@ -270,7 +270,7 @@ export async function buildScenes(opts: BuildScenesOptions): Promise<BuildScenes
     const normalized = await Promise.all(trimmed.map((f) => normalizeFrame(f, mode)));
     const { frames: corrected, target } = await correctSceneBackgroundWithTarget(normalized);
     const clean = await solidFrame(corrected[0]!, target);
-    const { frames: loop, counts: pairCounts, entries } = await buildLoopDetailed(corrected, clean);
+    const { frames: loop, counts: pairCounts, entries, passShifts } = await buildLoopDetailed(corrected, clean);
     const layout = buildLoopLayout(pairCounts, holds);
     if (layout.F !== loop.length) throw new Error(`Scene "${mood}": layout F ${layout.F} != ${loop.length} built frames`);
 
@@ -288,7 +288,7 @@ export async function buildScenes(opts: BuildScenesOptions): Promise<BuildScenes
     }
     counts[mood] = layout.F;
     scenes[mood] = { F: layout.F, H: layout.H, N: layout.N, holdAfter: layout.holdAfter };
-    stats[mood] = { s: corrected.length, pairCounts, entries, tileFiles, target };
+    stats[mood] = { s: corrected.length, pairCounts, entries, passShifts, tileFiles, target };
   }
 
   await writeFile(path.join(outDir, "scenes.json"), JSON.stringify(scenes) + "\n");
@@ -340,6 +340,11 @@ export async function main(): Promise<void> {
     process.stdout.write(
       `Scene ${mood}: S=${st.s} k=[${st.pairCounts.join(",")}] F=${e.F} H=${e.H} N=${e.N} holdAfter=[${e.holdAfter.join(",")}] tileFiles=${st.tileFiles} clean=rgb(${st.target.r},${st.target.g},${st.target.b})\n`,
     );
+    st.passShifts.forEach((p, i) => {
+      process.stdout.write(
+        `  pass ${i === 0 ? "mirrored" : "forward"}: estimated=[${p.estimated.join(",")}] substituted=[${p.final.join(",")}]\n`,
+      );
+    });
     for (const en of st.entries) {
       process.stdout.write(`  entry ${en.direction}: D=${en.distance} m=${en.count}\n`);
     }

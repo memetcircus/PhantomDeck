@@ -41,6 +41,24 @@ export function pairInBetweens(dx: number): number {
   if (dx === 0) return SCENE_INBETWEEN_FRAMES_FALLBACK;
   return Math.max(1, roundDiv(Math.abs(dx), PX_PER_FRAME) - 1);
 }
+
+/**
+ * Substitute shifts for the rejected (0) in-pass pairs of one pass (R13.17). Neighbours are read from the input:
+ * the mean of the nearest earlier and nearest later usable shift (rounded half away from zero), or the one neighbour
+ * that exists. A pass without a usable entry stays all zero.
+ */
+export function substituteShifts(shifts: number[]): number[] {
+  return shifts.map((s, n) => {
+    if (s !== 0) return s;
+    let prev: number | undefined;
+    for (let j = n - 1; j >= 0 && prev === undefined; j--) if (shifts[j] !== 0) prev = shifts[j];
+    let next: number | undefined;
+    for (let j = n + 1; j < shifts.length && next === undefined; j++) if (shifts[j] !== 0) next = shifts[j];
+    if (prev !== undefined && next !== undefined) return roundDiv(prev + next, 2);
+    return prev ?? next ?? 0;
+  });
+}
+
 interface Gray {
   width: number;
   height: number;

@@ -147,6 +147,14 @@ describe("scene build step", () => {
       string,
       { F: number; H: number; N: number; holdAfter: [number, number] }
     >;
+    // R13.17: the rejected in-pass pair of the normal scene gets the mean of its neighbours, mirrored per pass.
+    const [mirroredPass, forwardPass] = stats.normal!.passShifts;
+    expect(mirroredPass!.estimated).toEqual([-103, -162, -207, 0, -184]);
+    expect(mirroredPass!.final).toEqual([-103, -162, -207, -196, -184]);
+    expect(forwardPass!.final[3]).toBe(196);
+    for (const mood of ["worried", "onfire"]) {
+      for (const p of stats[mood]!.passShifts) expect(p.final).toEqual(p.estimated);
+    }
     for (const [mood, n] of Object.entries(counts)) {
       const e = scenes[mood]!;
       // LP-3: F is the sum of (1 + k) over the pairs and equals the frames written.

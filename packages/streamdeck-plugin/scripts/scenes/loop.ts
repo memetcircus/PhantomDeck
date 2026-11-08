@@ -10,7 +10,7 @@
 import sharp from "sharp";
 import { measureBackground } from "./background";
 import { SCENE_INBETWEEN_FRAMES_FALLBACK } from "@phantomdeck/core";
-import { DX_MAX, entryDistance, estimateShift, interpolate, pairInBetweens, slideIn, slideInCount } from "./motion";
+import { DX_MAX, entryDistance, estimateShift, interpolate, pairInBetweens, slideIn, slideInCount, substituteShifts } from "./motion";
 import type { Frame } from "./motion";
 import type { Rgb } from "./normalize";
 
@@ -58,6 +58,10 @@ export interface LoopResult {
   frames: Buffer[];
   /** Estimated shift per pair n -> n + 1 (2S entries, last is the wrap-around). Junction pairs are 0. */
   shifts: number[];
+  /** Shift actually used per pair, after substituteShifts (same order as `shifts`). */
+  finalShifts: number[];
+  /** Per pass (mirrored first, forward second): estimated and final shifts of the in-pass pairs only. */
+  passShifts: { estimated: number[]; final: number[] }[];
   /** In-between count per pair, same order. */
   counts: number[];
   /** The two entry slide-ins: mirrored pass (from the right) first, then forward pass (from the left). */
@@ -89,8 +93,25 @@ export async function buildLoopDetailed(frames: readonly Buffer[], clean?: Buffe
   const bgs = await Promise.all(base.map((f) => measureBackground(f)));
   // The clean frame is uniform: its first pixel is the (integer) corrected background target.
   const bg: Rgb = { r: raws[0]!.data[0]!, g: raws[0]!.data[1]!, b: raws[0]!.data[2]! };
+  // In-pass pairs: mirrored pass n = 1 .. s - 1, forward pass n = s + 2 .. 2s. Estimate per pass, then substitute.
+  const estimatedAt = new Map<number, number>();
+  const finalAt = new Map<number, number>();
+  const passes: number[][] = [[], []];
+  for (let n = 1; n < s; n++) passes[0]!.push(n);
+  for (let n = s + 2; n <= 2 * s; n++) passes[1]!.push(n);
+  const passShifts: LoopResult["passShifts"] = [];
+  for (const pairs of passes) {
+    const estimated = pairs.map((n) => estimateShift(raws[n]!, raws[n + 1]!, { dxMax: DX_MAX }));
+    const final = substituteShifts(estimated);
+    pairs.forEach((n, j) => {
+      estimatedAt.set(n, estimated[j]!);
+      finalAt.set(n, final[j]!);
+    });
+    passShifts.push({ estimated, final });
+  }
   const loop: Buffer[] = [];
   const shifts: number[] = [];
+  const finalShifts: number[] = [];
   const counts: number[] = [];
   const entries: LoopResult["entries"] = [];
   for (let n = 0; n < base.length; n++) {
@@ -103,14 +124,16 @@ export async function buildLoopDetailed(frames: readonly Buffer[], clean?: Buffe
       const distance = entryDistance(target, direction, bg);
       const m = slideInCount(distance);
       shifts.push(0);
+      finalShifts.push(0);
       counts.push(m);
       entries.push({ direction, distance, count: m });
       for (const f of slideIn(target, direction, bg, m)) loop.push(await fromFrame(f, channels));
       continue;
     }
-    const dx = fadeAt(n) ? 0 : estimateShift(raws[n]!, raws[nn]!, { dxMax: DX_MAX });
+    const dx = fadeAt(n) ? 0 : finalAt.get(n)!;
     const k = fadeAt(n) ? SCENE_INBETWEEN_FRAMES_FALLBACK : pairInBetweens(dx);
-    shifts.push(dx);
+    shifts.push(fadeAt(n) ? 0 : estimatedAt.get(n)!);
+    finalShifts.push(dx);
     counts.push(k);
     for (let i = 1; i <= k; i++) {
       loop.push(
@@ -120,7 +143,7 @@ export async function buildLoopDetailed(frames: readonly Buffer[], clean?: Buffe
       );
     }
   }
-  return { frames: loop, shifts, counts, entries };
+  return { frames: loop, shifts, finalShifts, passShifts, counts, entries };
 }
 
 /** A uniform frame with the size and channel count of `like` and the given color (opaque when it has alpha). */

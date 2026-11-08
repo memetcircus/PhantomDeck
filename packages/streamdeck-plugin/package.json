@@ -8,6 +8,7 @@
     "build": "rollup -c rollup.config.mjs",
     "build:keys": "vite-node scripts/run-build-assets.ts",
     "build:plugin-icons": "vite-node scripts/make-plugin-icons.ts",
+    "review:scenes": "vite-node scripts/review-strip.ts",
     "install-hooks": "vite-node scripts/run-install-hooks.ts --",
     "check-layout": "vite-node scripts/run-check-layout.ts"
   },
