@@ -7,7 +7,7 @@
 export const SCENE_INBETWEEN_FRAMES = 2;
 
 /** Time one source frame is shown, in milliseconds. */
-export const SCENE_SOURCE_STEP_MS = 400;
+export const SCENE_SOURCE_STEP_MS = 250;
 
 /** Total frame count N of the alternating loop: forward pass, mirrored pass, K in-betweens after each frame. */
 export function loopLength(s: number, k: number): number {

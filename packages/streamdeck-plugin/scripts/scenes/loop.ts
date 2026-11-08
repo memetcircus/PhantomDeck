@@ -1,10 +1,13 @@
 /**
  * Scene build step 5: the alternating loop (R13.9 to R13.13).
- * Forward pass, mirrored pass, and K cross-dissolve in-between frames after every base frame,
+ * Forward pass, mirrored pass, and K motion-compensated in-between frames (cross-dissolve fallback) after every base frame,
  * including the forward-to-mirrored junction and the wrap-around to the first frame.
  * Everything is computed on full normalized frames, in memory, with integer math.
  */
 import sharp from "sharp";
+import { measureBackground } from "./background";
+import { DX_MAX, estimateShift, interpolate } from "./motion";
+import type { Frame } from "./motion";
 
 const PNG = { compressionLevel: 9, adaptiveFiltering: false, palette: false, progressive: false };
 
@@ -46,16 +49,54 @@ export async function dissolveFrames(a: Buffer, b: Buffer, i: number, k: number)
     .toBuffer();
 }
 
-/** Builds the loop of S x 2 x (K + 1) frames from S normalized, background-corrected frames. */
-export async function buildLoop(frames: readonly Buffer[], k: number): Promise<Buffer[]> {
+export interface LoopResult {
+  frames: Buffer[];
+  /** Estimated shift per base pair n -> n + 1 (2S entries, last is the wrap-around). */
+  shifts: number[];
+}
+
+async function toFrame(buf: Buffer): Promise<Frame> {
+  const { data, info } = await sharp(buf).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  return { width: info.width, height: info.height, data: new Uint8Array(data) };
+}
+
+async function fromFrame(frame: Frame, channels: 3 | 4): Promise<Buffer> {
+  const img = sharp(Buffer.from(frame.data), { raw: { width: frame.width, height: frame.height, channels: 4 } });
+  return (channels === 3 ? img.removeAlpha() : img).png(PNG).toBuffer();
+}
+
+/**
+ * Builds the loop of S x 2 x (K + 1) frames from S normalized, background-corrected frames.
+ * One shift is estimated per pair of consecutive loop frames and reused for its K in-betweens.
+ * A zero shift (or a gain below the margin) gives the plain cross-dissolve.
+ */
+export async function buildLoopDetailed(frames: readonly Buffer[], k: number): Promise<LoopResult> {
   if (!Number.isInteger(k) || k < 0) throw new Error(`K must be an integer of 0 or more, got ${k}`);
   const mirrored = await Promise.all(frames.map((f) => mirrorFrame(f)));
   const base = [...frames, ...mirrored];
   const loop: Buffer[] = [];
+  const shifts: number[] = [];
+  const raws = k > 0 ? await Promise.all(base.map((f) => toFrame(f))) : [];
+  const bgs = k > 0 ? await Promise.all(base.map((f) => measureBackground(f))) : [];
   for (let n = 0; n < base.length; n++) {
-    const next = base[(n + 1) % base.length]!;
+    const nn = (n + 1) % base.length;
     loop.push(base[n]!);
-    for (let i = 1; i <= k; i++) loop.push(await dissolveFrames(base[n]!, next, i, k));
+    if (k === 0) continue;
+    const dx = estimateShift(raws[n]!, raws[nn]!, { dxMax: DX_MAX });
+    shifts.push(dx);
+    const channels = (await sharp(base[n]!).metadata()).channels === 3 ? 3 : 4;
+    for (let i = 1; i <= k; i++) {
+      loop.push(
+        dx === 0
+          ? await dissolveFrames(base[n]!, base[nn]!, i, k)
+          : await fromFrame(interpolate(raws[n]!, raws[nn]!, i, k, dx, bgs[n]!, bgs[nn]!), channels),
+      );
+    }
   }
-  return loop;
+  return { frames: loop, shifts };
+}
+
+/** Same as buildLoopDetailed, frames only. */
+export async function buildLoop(frames: readonly Buffer[], k: number): Promise<Buffer[]> {
+  return (await buildLoopDetailed(frames, k)).frames;
 }

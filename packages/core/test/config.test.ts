@@ -29,12 +29,12 @@ describe("loadConfig", () => {
   });
 
   // Validates: Requirements 14.12
-  it("LP-5: the sceneFrameIntervalMs default is 133 ms, derived from the shared constants", () => {
-    expect(DEFAULTS.sceneFrameIntervalMs).toBe(133);
+  it("LP-5: the sceneFrameIntervalMs default is 83 ms, derived from the shared constants", () => {
+    expect(DEFAULTS.sceneFrameIntervalMs).toBe(83);
     expect(DEFAULTS.sceneFrameIntervalMs).toBe(frameIntervalMs(SCENE_SOURCE_STEP_MS, SCENE_INBETWEEN_FRAMES));
     write({ sceneFrameIntervalMs: 0 });
     const { config, fellBack } = loadConfig(file);
-    expect(config.sceneFrameIntervalMs).toBe(133);
+    expect(config.sceneFrameIntervalMs).toBe(83);
     expect(fellBack).toEqual(["sceneFrameIntervalMs"]);
   });
   it("applies valid values", () => {
