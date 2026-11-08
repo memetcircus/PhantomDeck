@@ -6,7 +6,7 @@
  * `<name>.sdPlugin/imgs/generated/keys/<name>.png`.
  *
  * Part 2, scenes: for each mood folder runs trim, normalize, background
- * correction and slice, and writes `<name>.sdPlugin/imgs/generated/scenes/<mood>/frame-FF-tile-TT.png`,
+ * correction, alternating loop (mirror and in-between frames) and slice, and writes `<name>.sdPlugin/imgs/generated/scenes/<mood>/frame-FF-tile-TT.png`,
  * `scenes.json` and a contact sheet per normalize mode.
  *
  * Never writes into `assets/`. Output is deterministic: fixed resize kernel,
@@ -16,7 +16,7 @@ import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
-import { keyTileFileName, LAYOUT, tileSvg } from "@phantomdeck/core";
+import { keyTileFileName, LAYOUT, SCENE_INBETWEEN_FRAMES, tileSvg } from "@phantomdeck/core";
 import type { TileKind } from "@phantomdeck/core";
 import type { Layout } from "@phantomdeck/core";
 import { generatedKeysDir, generatedScenesDir, PLUGIN_FOLDER_NAME } from "../src/generated-dir";
@@ -24,6 +24,7 @@ import { trimBorders } from "./scenes/trim";
 import { DEFAULT_SCENE_MODE, normalizeFrame, SCENE_HEIGHT, SCENE_WIDTH } from "./scenes/normalize";
 import type { NormalizeMode } from "./scenes/normalize";
 import { correctSceneBackground } from "./scenes/background";
+import { buildLoop } from "./scenes/loop";
 import { sliceFrame, tileFileName } from "./scenes/slice";
 
 export const KEY_SIZE = 144;
@@ -171,10 +172,12 @@ export interface BuildScenesOptions {
   moods?: readonly string[];
   /** Normalize mode for the tiles. Defaults to DEFAULT_SCENE_MODE. */
   mode?: NormalizeMode;
+  /** In-between frames K. Defaults to SCENE_INBETWEEN_FRAMES. */
+  inbetweenFrames?: number;
 }
 
 export interface BuildScenesResult {
-  /** Frame count per mood, as written to `scenes.json`. */
+  /** Total loop frame count N per mood (S x 2 x (K + 1)), as written to `scenes.json`. */
   counts: Record<string, number>;
   contactSheets: string[];
 }
@@ -231,6 +234,7 @@ export async function buildScenes(opts: BuildScenesOptions): Promise<BuildScenes
   }
   const mode = opts.mode ?? DEFAULT_SCENE_MODE;
   const moods = opts.moods ?? SCENE_MOODS;
+  const k = opts.inbetweenFrames ?? SCENE_INBETWEEN_FRAMES;
 
   // Read and validate everything before touching the output.
   const sources = new Map<string, Buffer[]>();
@@ -253,16 +257,17 @@ export async function buildScenes(opts: BuildScenesOptions): Promise<BuildScenes
     }
     const normalized = await Promise.all(trimmed.map((f) => normalizeFrame(f, mode)));
     const corrected = await correctSceneBackground(normalized);
+    const loop = await buildLoop(corrected, k);
 
     const moodDir = path.join(outDir, mood);
     await mkdir(moodDir, { recursive: true });
-    for (let frame = 0; frame < corrected.length; frame++) {
-      const tiles = await sliceFrame(corrected[frame]!);
+    for (let frame = 0; frame < loop.length; frame++) {
+      const tiles = await sliceFrame(loop[frame]!);
       for (let t = 0; t < tiles.length; t++) {
         await writeFile(path.join(moodDir, tileFileName(frame, t)), tiles[t]!);
       }
     }
-    counts[mood] = corrected.length;
+    counts[mood] = loop.length;
   }
 
   await writeFile(path.join(outDir, "scenes.json"), JSON.stringify(counts) + "\n");

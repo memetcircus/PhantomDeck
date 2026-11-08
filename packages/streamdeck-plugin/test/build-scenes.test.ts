@@ -4,7 +4,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import sharp from "sharp";
+import { loopLength, SCENE_INBETWEEN_FRAMES as K } from "@phantomdeck/core";
 import { buildScenes } from "../scripts/build-assets";
+import { dissolveFrames, mirrorFrame } from "../scripts/scenes/loop";
 import { DEFAULT_SCENE_MODE } from "../scripts/scenes/normalize";
 
 const repoRoot = path.resolve(__dirname, "../../..");
@@ -66,7 +68,12 @@ describe("scene build step", () => {
     const src = await makeFixture({ normal: 1, worried: 3, onfire: 7 });
     const out = await tmp();
     const { counts } = await buildScenes({ scenesSrcDir: src, outDir: out });
-    expect(counts).toEqual({ normal: 1, worried: 3, onfire: 7 });
+    expect(counts).toEqual({
+      normal: loopLength(1, K),
+      worried: loopLength(3, K),
+      onfire: loopLength(7, K),
+    });
+    expect(counts).toEqual({ normal: 6, worried: 18, onfire: 42 });
     expect(JSON.parse(await readFile(path.join(out, "scenes.json"), "utf8"))).toEqual(counts);
     for (const [mood, n] of Object.entries(counts)) {
       expect((await readdir(path.join(out, mood))).length).toBe(n * 15);
@@ -110,15 +117,63 @@ describe("scene build step", () => {
     expect(await hashTree(a)).toBe(await hashTree(b));
   });
 
-  it("builds the real assets: 6, 5 and 6 frames with 15 tiles each, assets/ untouched", async () => {
+  it("builds the real assets: loops of 36, 30 and 36 frames with 15 tiles each, assets/ untouched", async () => {
     const assets = path.join(repoRoot, "assets");
     const before = await hashTree(assets);
     const out = await tmp();
     const { counts } = await buildScenes({ scenesSrcDir: assets, outDir: out });
-    expect(counts).toEqual({ normal: 6, worried: 5, onfire: 6 });
+    expect(counts).toEqual({ normal: 36, worried: 30, onfire: 36 });
     for (const [mood, n] of Object.entries(counts)) {
       expect((await readdir(path.join(out, mood))).length).toBe(n * 15);
     }
     expect(await hashTree(assets)).toBe(before);
   }, 120_000);
+
+  it("K = 0 gives 2 x S frames", async () => {
+    const src = await makeFixture({ normal: 2, worried: 3, onfire: 1 });
+    const out = await tmp();
+    const { counts } = await buildScenes({ scenesSrcDir: src, outDir: out, inbetweenFrames: 0 });
+    expect(counts).toEqual({ normal: 4, worried: 6, onfire: 2 });
+  });
+});
+
+async function pixels(png: Buffer): Promise<Buffer> {
+  return sharp(png).raw().toBuffer();
+}
+
+async function randomFrame(seed: number): Promise<Buffer> {
+  const raw = Buffer.alloc(8 * 4 * 3);
+  let x = seed + 1;
+  for (let i = 0; i < raw.length; i++) {
+    x = (x * 1103515245 + 12345) & 0x7fffffff;
+    raw[i] = x >> 16;
+  }
+  return sharp(raw, { raw: { width: 8, height: 4, channels: 3 } }).png().toBuffer();
+}
+
+describe("loop primitives", () => {
+  it("LP-1: mirroring twice equals the original", async () => {
+    for (let seed = 0; seed < 20; seed++) {
+      const f = await randomFrame(seed);
+      expect(await pixels(await mirrorFrame(await mirrorFrame(f)))).toEqual(await pixels(f));
+    }
+  });
+
+  it("LP-2: dissolving two identical frames equals the frame, for every weight", async () => {
+    for (let k = 0; k <= 4; k++) {
+      const f = await randomFrame(k);
+      for (let i = 1; i <= k; i++) {
+        expect(await pixels(await dissolveFrames(f, f, i, k))).toEqual(await pixels(f));
+      }
+    }
+  });
+
+  it("dissolve uses weight i / (K + 1) with round-half-up", async () => {
+    const mk = (v: number) =>
+      sharp(Buffer.from([v, v, v]), { raw: { width: 1, height: 1, channels: 3 } }).png().toBuffer();
+    const out = await pixels(await dissolveFrames(await mk(0), await mk(100), 1, 2));
+    expect([...out]).toEqual([33, 33, 33]);
+    const out2 = await pixels(await dissolveFrames(await mk(0), await mk(100), 2, 2));
+    expect([...out2]).toEqual([67, 67, 67]);
+  });
 });

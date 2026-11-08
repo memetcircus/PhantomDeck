@@ -33,6 +33,12 @@ export type { TileKind } from "./images/placeholder";
 export { createSceneLibrary, sceneFrame, tilePath, MOODS } from "./scene/library";
 export type { SceneLibrary, SceneReader } from "./scene/library";
 export type { DeckPort } from "./deck-port";
+export {
+  SCENE_INBETWEEN_FRAMES,
+  SCENE_SOURCE_STEP_MS,
+  loopLength,
+  frameIntervalMs,
+} from "./scene/constants";
 export { createSceneScheduler, DEFAULT_SCENE_INTERVAL_MS } from "./scene/scheduler";
 export type {
   SceneScheduler,
