@@ -6,7 +6,6 @@
  */
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import { buildOutputDirs, SCENE_MOODS } from "./build-assets";
 import { TILE_COLS, TILE_COUNT, TILE_ROWS, TILE_SIZE, tileFileName } from "./scenes/slice";
@@ -65,7 +64,7 @@ async function sheet(moodDir: string, frames: number[]): Promise<Buffer> {
     .toBuffer();
 }
 
-async function main(): Promise<void> {
+export async function main(): Promise<void> {
   const scenesDir = buildOutputDirs().scenes;
   const scenes = JSON.parse(await readFile(path.join(scenesDir, "scenes.json"), "utf8")) as Record<
     string,
@@ -84,11 +83,4 @@ async function main(): Promise<void> {
     await writeFile(exit, await sheet(moodDir, Array.from({ length: entry.F - first }, (_, f) => first + f)));
     process.stdout.write(`${mood}: F=${entry.F}, pass ${count} frames -> ${pass}, exit ${first}..${entry.F - 1} -> ${exit}\n`);
   }
-}
-
-if (process.argv[1] !== undefined && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  main().catch((err: unknown) => {
-    process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
-    process.exitCode = 1;
-  });
 }
