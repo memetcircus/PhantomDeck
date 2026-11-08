@@ -16,8 +16,17 @@ import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
-import { keyTileFileName, LAYOUT, SCENE_INBETWEEN_FRAMES, tileSvg } from "@phantomdeck/core";
-import type { TileKind } from "@phantomdeck/core";
+import {
+  holdFrames,
+  keyTileFileName,
+  LAYOUT,
+  SCENE_INBETWEEN_FRAMES,
+  SCENE_PAUSE_MS,
+  SCENE_SOURCE_STEP_MS,
+  sceneEntry,
+  tileSvg,
+} from "@phantomdeck/core";
+import type { SceneEntry, TileKind } from "@phantomdeck/core";
 import type { Layout } from "@phantomdeck/core";
 import { generatedKeysDir, generatedScenesDir, PLUGIN_FOLDER_NAME } from "../src/generated-dir";
 import { trimBorders } from "./scenes/trim";
@@ -177,8 +186,10 @@ export interface BuildScenesOptions {
 }
 
 export interface BuildScenesResult {
-  /** Total loop frame count N per mood (S x 2 x (K + 1)), as written to `scenes.json`. */
+  /** Stored frame count F per mood (S x 2 x (K + 1)): the number of frames with tile files. */
   counts: Record<string, number>;
+  /** The `scenes.json` entry per mood: `{ F, H, N, holdAfter }`. */
+  scenes: Record<string, SceneEntry>;
   contactSheets: string[];
 }
 
@@ -248,6 +259,9 @@ export async function buildScenes(opts: BuildScenesOptions): Promise<BuildScenes
   await mkdir(outDir, { recursive: true });
 
   const counts: Record<string, number> = {};
+  const scenes: Record<string, SceneEntry> = {};
+  // H comes from the exact interval, not from the rounded config value (R13.19).
+  const holds = holdFrames(SCENE_PAUSE_MS, SCENE_SOURCE_STEP_MS / (k + 1));
   const sheetFrames: Record<NormalizeMode, Buffer[]> = { cover: [], letterbox: [] };
 
   for (const mood of moods) {
@@ -268,9 +282,10 @@ export async function buildScenes(opts: BuildScenesOptions): Promise<BuildScenes
       }
     }
     counts[mood] = loop.length;
+    scenes[mood] = sceneEntry(corrected.length, k, holds);
   }
 
-  await writeFile(path.join(outDir, "scenes.json"), JSON.stringify(counts) + "\n");
+  await writeFile(path.join(outDir, "scenes.json"), JSON.stringify(scenes) + "\n");
 
   const contactSheets: string[] = [];
   for (const m of ["cover", "letterbox"] as const) {
@@ -278,7 +293,7 @@ export async function buildScenes(opts: BuildScenesOptions): Promise<BuildScenes
     await writeFile(dest, await contactSheet(sheetFrames[m]));
     contactSheets.push(dest);
   }
-  return { counts, contactSheets };
+  return { counts, scenes, contactSheets };
 }
 
 const here = path.dirname(fileURLToPath(import.meta.url));

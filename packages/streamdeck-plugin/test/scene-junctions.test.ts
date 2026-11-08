@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import sharp from "sharp";
-import { createSceneLibrary, loopLength, sceneFrame } from "@phantomdeck/core";
+import { createSceneLibrary, loopLength, sceneEntry, sceneFrame, storedFrame } from "@phantomdeck/core";
 import type { Col, Row } from "@phantomdeck/core";
 import { buildLoop } from "../scripts/scenes/loop";
 
@@ -24,16 +24,19 @@ async function syntheticFrames(s: number): Promise<Buffer[]> {
 
 describe("scene loop junctions", () => {
   // Validates: Requirements 14.1, 14.13
-  it("SC-9: every loop index, including both junctions and the wrap, maps to a present non-blank tile", async () => {
+  it("SC-9: every position, including holds, both junctions and the wrap, maps to a present non-blank tile", async () => {
     await fc.assert(
-      fc.asyncProperty(fc.integer({ min: 1, max: 8 }), fc.integer({ min: 0, max: 4 }), async (s, k) => {
+      fc.asyncProperty(fc.integer({ min: 1, max: 8 }), fc.integer({ min: 0, max: 4 }), fc.integer({ min: 0, max: 12 }), async (s, k, h) => {
         const loop = await buildLoop(await syntheticFrames(s), k);
-        const n = loopLength(s, k);
-        expect(loop.length).toBe(n);
+        const f = loopLength(s, k);
+        const entry = sceneEntry(s, k, h);
+        const n = entry.N;
+        expect(loop.length).toBe(f);
+        expect(n).toBe(f + 2 * h);
         const reader = {
           read(path: string) {
             if (path === "scenes.json") {
-              return new TextEncoder().encode(JSON.stringify({ normal: n, worried: n, onfire: n }));
+              return new TextEncoder().encode(JSON.stringify({ normal: entry, worried: entry, onfire: entry }));
             }
             const m = /frame-(\d+)-tile-/.exec(path);
             return m ? loop[Number(m[1])] : undefined;
@@ -48,7 +51,10 @@ describe("scene loop junctions", () => {
           const uri = lib.tile("normal", 1 as Row, 2 as Col, i);
           expect(uri).toBeDefined();
           expect(uri!.length).toBeGreaterThan("data:image/png;base64,".length);
-          const raw = await sharp(loop[wrapped]!).raw().toBuffer();
+          const stored = storedFrame(wrapped, entry);
+          expect(stored).toBeGreaterThanOrEqual(0);
+          expect(stored).toBeLessThan(f);
+          const raw = await sharp(loop[stored]!).raw().toBuffer();
           expect(new Set(raw).size).toBeGreaterThan(1); // not a uniform (blank) frame
         }
       }),

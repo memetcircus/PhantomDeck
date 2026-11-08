@@ -36,9 +36,13 @@ export type { DeckPort } from "./deck-port";
 export {
   SCENE_INBETWEEN_FRAMES,
   SCENE_SOURCE_STEP_MS,
+  SCENE_PAUSE_MS,
+  holdFrames,
   loopLength,
   frameIntervalMs,
 } from "./scene/constants";
+export { isValidEntry, sceneEntry, storedFrame } from "./scene/loop-layout";
+export type { HoldLayout, SceneEntry } from "./scene/loop-layout";
 export { createSceneScheduler, DEFAULT_SCENE_INTERVAL_MS } from "./scene/scheduler";
 export type {
   SceneScheduler,

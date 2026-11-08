@@ -74,7 +74,11 @@ describe("scene build step", () => {
       onfire: loopLength(7, K),
     });
     expect(counts).toEqual({ normal: 6, worried: 18, onfire: 42 });
-    expect(JSON.parse(await readFile(path.join(out, "scenes.json"), "utf8"))).toEqual(counts);
+    expect(JSON.parse(await readFile(path.join(out, "scenes.json"), "utf8"))).toEqual({
+      normal: { F: 6, H: 10, N: 26, holdAfter: [0, 3] },
+      worried: { F: 18, H: 10, N: 38, holdAfter: [6, 15] },
+      onfire: { F: 42, H: 10, N: 62, holdAfter: [18, 39] },
+    });
     for (const [mood, n] of Object.entries(counts)) {
       expect((await readdir(path.join(out, mood))).length).toBe(n * 15);
     }
@@ -123,6 +127,11 @@ describe("scene build step", () => {
     const out = await tmp();
     const { counts } = await buildScenes({ scenesSrcDir: assets, outDir: out });
     expect(counts).toEqual({ normal: 36, worried: 30, onfire: 36 });
+    expect(JSON.parse(await readFile(path.join(out, "scenes.json"), "utf8"))).toEqual({
+      normal: { F: 36, H: 10, N: 56, holdAfter: [15, 33] },
+      worried: { F: 30, H: 10, N: 50, holdAfter: [12, 27] },
+      onfire: { F: 36, H: 10, N: 56, holdAfter: [15, 33] },
+    });
     for (const [mood, n] of Object.entries(counts)) {
       expect((await readdir(path.join(out, mood))).length).toBe(n * 15);
     }

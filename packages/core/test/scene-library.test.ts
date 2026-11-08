@@ -8,13 +8,16 @@ import type { Mood } from "../src/store";
 
 const enc = (s: string) => new TextEncoder().encode(s);
 
+/** F = n stored frames, no hold. A single frame is also valid through the library's fallback. */
+const entryOf = (n: number) => ({ F: n, H: 0, N: n, holdAfter: [0, Math.max(n - 1, 0)] });
+
 function fakeReader(counts: Record<Mood, number>, missing: Set<string> = new Set()) {
   const reads = new Map<string, number>();
   const reader: SceneReader = {
     read(p) {
       reads.set(p, (reads.get(p) ?? 0) + 1);
       if (missing.has(p)) return undefined;
-      if (p === "scenes.json") return enc(JSON.stringify(counts));
+      if (p === "scenes.json") return enc(JSON.stringify(Object.fromEntries(Object.entries(counts).map(([m, n]) => [m, entryOf(n)]))));
       return enc(p);
     },
   };
@@ -112,5 +115,46 @@ describe("scene library", () => {
     drain();
     expect(lib.tile("normal", 0, 4, 1)).toBeUndefined();
     expect(reads.get(tilePath("normal", 1, 4))).toBe(1);
+  });
+
+  // Validates: Requirements 13.18, 13.19, 14.1, 14.15
+  it("LP-8: holds add no files; N = F + 2H; held positions show the end-of-pass frame", () => {
+    const entry = { F: 6, H: 10, N: 26, holdAfter: [0, 3] };
+    const reads = new Map<string, number>();
+    const reader: SceneReader = {
+      read(p) {
+        reads.set(p, (reads.get(p) ?? 0) + 1);
+        return enc(p === "scenes.json" ? JSON.stringify({ normal: entry, worried: entry, onfire: entry }) : p);
+      },
+    };
+    queue.length = 0;
+    const lib = createSceneLibrary(reader, createSilentLogger(), defer);
+    expect(lib.frameCount("normal")).toBe(26);
+    lib.preload();
+    drain();
+    expect(reads.size).toBe(1 + 3 * 6 * 15); // stored frames only, no extra file per hold
+    const uri = (p: number) => lib.tile("normal", 0, 0, p);
+    for (let p = 1; p <= 10; p += 1) expect(uri(p)).toBe(uri(0)); // hold after a = 0
+    expect(uri(11)).not.toBe(uri(0)); // first in-between run to the next pass
+    for (let p = 14; p <= 23; p += 1) expect(uri(p)).toBe(uri(13)); // hold after b = 3 (position b + H)
+    expect(uri(24)).toBe(uri(24 + 26)); // wrap
+    expect(uri(25)).toBe(lib.tile("normal", 0, 0, -1));
+    expect(uri(11)).toBe(`data:image/png;base64,${Buffer.from("normal/frame-01-tile-00.png").toString("base64")}`);
+    expect(uri(25)).toBe(`data:image/png;base64,${Buffer.from("normal/frame-05-tile-00.png").toString("base64")}`);
+  });
+
+  it("refuses a mood whose entry has F + 2H != N and treats it as one frame", () => {
+    const bad = { F: 6, H: 10, N: 25, holdAfter: [0, 3] };
+    const good = { F: 6, H: 10, N: 26, holdAfter: [0, 3] };
+    const warns: string[] = [];
+    const logger = { ...createSilentLogger(), warn: (m: string) => void warns.push(m) };
+    const reader: SceneReader = {
+      read: (p) => (p === "scenes.json" ? enc(JSON.stringify({ normal: bad, worried: good, onfire: 7 })) : enc(p)),
+    };
+    const lib = createSceneLibrary(reader, logger);
+    expect(lib.frameCount("normal")).toBe(1);
+    expect(lib.frameCount("worried")).toBe(26);
+    expect(lib.frameCount("onfire")).toBe(1); // old plain-number shape is refused too
+    expect(warns.length).toBe(2);
   });
 });
