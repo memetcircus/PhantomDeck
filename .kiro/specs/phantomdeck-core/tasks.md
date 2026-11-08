@@ -190,13 +190,13 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - In `config/defaults.ts` the `sceneFrameIntervalMs` default becomes 83 through the shared constants. Update the existing config tests.
     - Tests: LP-8 (hold frames add no files; N = F + 2H; held positions map to the end-of-pass frame; the junction after the hold goes to the first frame of the next pass); SC-9 updated for positions (no blank at any position, including both junctions and the wrap-around); the library refuses a mood when F + 2H != N; the config default is 83 and an invalid value falls back to it.
     - _Requirements: 13.12, 13.18, 13.19, 14.1, 14.12, 14.15_
-  - [ ] 8.8 Constant-speed in-between counts
+  - [x] 8.8 Constant-speed in-between counts
     - In `scripts/scenes/motion.ts` (or the constants module, wherever the design places it) add `pairInBetweens(dx)` and the constants `PX_PER_FRAME = 55` and `K0 = 2`. Each pair gets `k_n` in-between frames so the displacement per displayed image stays near PX_PER_FRAME. Pairs with no usable shift (dx = 0 or below the SAD margin) and the junction pairs use `K0`.
     - `buildLoop` calls `pairInBetweens` per pair instead of one global K. `scenes.json` stores F computed from the real counts. The scene library is unchanged.
     - In `scene/constants.ts` set a fixed `SCENE_FRAME_INTERVAL_MS = 83`. Remove the 250 ms source step (`SCENE_SOURCE_STEP_MS`) and `frameIntervalMs(step, k)`. The `sceneFrameIntervalMs` config default derives from `SCENE_FRAME_INTERVAL_MS`.
     - Tests: LP-9 (displacement per displayed image is within 0.5x to 1.5x PX_PER_FRAME when |dx| >= PX_PER_FRAME); LP-3 rewritten (F = sum over pairs of (1 + k_n)); LP-6 and LP-7 still pass; determinism (two builds are byte-identical); the real assets build with the new counts and the build prints F and N per mood; update the constants, config, loop and library tests that assumed the old formula; `assets/` is untouched.
     - _Requirements: 13.10, 13.11, 13.12, 14.12_
-  - [ ] 8.9 Clean pause frame
+  - [x] 8.9 Clean pause frame
     - The build creates one clean frame per scene: 720x432, solid color equal to the scene's corrected background target. It inserts that frame after the last frame of each pass (forward and mirrored), with `K0` cross-dissolve junction pairs on both sides of it. `scenes.json` records `holdAfter` as the stored indices of the clean frames, and the hold shows the clean frame.
     - The library validates the `holdAfter` entries and refuses a mood with an inconsistent entry. The scheduler logic is unchanged.
     - Tests: LP-10 (the clean frame is uniform and equals the background target); LP-8 updated (held positions map to the clean frame, and the stored frame before the hold is a dissolve toward it); SC-9 updated for the intentional clean frame (no blank position other than the clean frame itself); the library refuses an inconsistent entry; two builds are byte-identical; `assets/` is untouched; the real build prints F and N per mood.
