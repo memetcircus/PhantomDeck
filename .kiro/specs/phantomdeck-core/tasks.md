@@ -178,20 +178,32 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - In `config/defaults.ts` the `sceneFrameIntervalMs` default becomes `frameIntervalMs()` (133) from the shared constants. Update the existing config tests. The scheduler logic itself is unchanged.
     - Tests: SC-9 (every loop index, including both junctions and the wrap-around, maps to a present tile and never a blank); the config default equals 133 and an invalid value falls back to it; a mood change does not issue a blank image; the frame counter continues after a mood change.
     - _Requirements: 14.1, 14.12, 14.13_
-  - [ ] 8.6 Motion-compensated in-between frames
+  - [x] 8.6 Motion-compensated in-between frames
     - `scripts/scenes/motion.ts` exports `estimateShift` (horizontal shift dx between two consecutive frames, searched over -DX_MAX to +DX_MAX by sum of absolute differences, ties toward the smaller |dx|, then the negative one), `warpHorizontal` (translate a frame, fill uncovered columns with that frame's own background color) and `interpolate` (in-between frame i of K from the two translated frames with the integer blend of the design). `DX_MAX` and the SAD margin live in one place in the motion module.
     - In `buildLoop`, use `interpolate` instead of the plain cross-dissolve for every in-between frame, including the forward-to-mirrored junction and the wrap-around. If the best dx is 0, or the SAD gain over dx = 0 is below the margin, fall back to the cross-dissolve for that pair.
     - In `scene/constants.ts` change the source step `SCENE_SOURCE_STEP_MS` from 400 to 250 and update every dependent test.
     - Tests: LP-6 (dx = 0 equals the plain cross-dissolve); LP-7 (a synthetic block moved by a known shift appears at the interpolated position within 1 px, in both directions, for K = 1, 2 and 3); determinism (two builds are byte-identical); ties choose the smaller |dx|; the small-gain pair uses the cross-dissolve; the real assets still produce F = 36, 30 and 36 stored frames with 15 tiles each; `assets/` is untouched.
     - _Requirements: 13.10, 13.14, 13.15, 13.16, 13.17, 14.12_
-  - [ ] 8.7 Hold frames and the position map
+  - [x] 8.7 Hold frames and the position map
     - In `scene/constants.ts` add `SCENE_PAUSE_MS = 800` and `holdFrames(pauseMs, intervalMs)`. The build writes F (stored frames), H (hold positions per pass end) and N = F + 2H plus the hold positions into `scenes.json`; hold frames add no files.
     - `SceneLibrary` validates F + 2H = N for each mood (refuses the mood otherwise) and maps each loop position to a stored frame, so held positions show the end-of-pass frame. With K = 2 the position counts are N = 56, 50 and 56. The junction after a hold is a dissolve or shift to the first frame of the next pass. The scheduler logic is unchanged except that it asks for positions up to N, and the held ticks use the same skip, epoch and restore rules.
     - In `config/defaults.ts` the `sceneFrameIntervalMs` default becomes 83 through the shared constants. Update the existing config tests.
     - Tests: LP-8 (hold frames add no files; N = F + 2H; held positions map to the end-of-pass frame; the junction after the hold goes to the first frame of the next pass); SC-9 updated for positions (no blank at any position, including both junctions and the wrap-around); the library refuses a mood when F + 2H != N; the config default is 83 and an invalid value falls back to it.
     - _Requirements: 13.12, 13.18, 13.19, 14.1, 14.12, 14.15_
-  - [ ] 8.8 (manual) Check the alternating scene on the deck
-    - Owner confirms on the real deck that the chase alternates (left to right, then right to left), that the speed is acceptable, and that the animation does not look like a slideshow. Measure whether the deck keeps up at about 133 ms and note skipped ticks in the plugin log. If it does not keep up, the fallback is K = 0 with a 400 ms interval (a one-constant change).
+  - [ ] 8.8 Constant-speed in-between counts
+    - In `scripts/scenes/motion.ts` (or the constants module, wherever the design places it) add `pairInBetweens(dx)` and the constants `PX_PER_FRAME = 55` and `K0 = 2`. Each pair gets `k_n` in-between frames so the displacement per displayed image stays near PX_PER_FRAME. Pairs with no usable shift (dx = 0 or below the SAD margin) and the junction pairs use `K0`.
+    - `buildLoop` calls `pairInBetweens` per pair instead of one global K. `scenes.json` stores F computed from the real counts. The scene library is unchanged.
+    - In `scene/constants.ts` set a fixed `SCENE_FRAME_INTERVAL_MS = 83`. Remove the 250 ms source step (`SCENE_SOURCE_STEP_MS`) and `frameIntervalMs(step, k)`. The `sceneFrameIntervalMs` config default derives from `SCENE_FRAME_INTERVAL_MS`.
+    - Tests: LP-9 (displacement per displayed image is within 0.5x to 1.5x PX_PER_FRAME when |dx| >= PX_PER_FRAME); LP-3 rewritten (F = sum over pairs of (1 + k_n)); LP-6 and LP-7 still pass; determinism (two builds are byte-identical); the real assets build with the new counts and the build prints F and N per mood; update the constants, config, loop and library tests that assumed the old formula; `assets/` is untouched.
+    - _Requirements: 13.10, 13.11, 13.12, 14.12_
+  - [ ] 8.9 Clean pause frame
+    - The build creates one clean frame per scene: 720x432, solid color equal to the scene's corrected background target. It inserts that frame after the last frame of each pass (forward and mirrored), with `K0` cross-dissolve junction pairs on both sides of it. `scenes.json` records `holdAfter` as the stored indices of the clean frames, and the hold shows the clean frame.
+    - The library validates the `holdAfter` entries and refuses a mood with an inconsistent entry. The scheduler logic is unchanged.
+    - Tests: LP-10 (the clean frame is uniform and equals the background target); LP-8 updated (held positions map to the clean frame, and the stored frame before the hold is a dissolve toward it); SC-9 updated for the intentional clean frame (no blank position other than the clean frame itself); the library refuses an inconsistent entry; two builds are byte-identical; `assets/` is untouched; the real build prints F and N per mood.
+    - _Requirements: 13.12, 13.18, 13.19, 14.15_
+  - [ ] 8.10 (manual) Check the alternating scene on the deck
+    - Owner confirms on the real deck that the chase alternates (left to right, then right to left), that the speed is constant and does not look like a slideshow, and that the pause starts on a clean frame without dust. Confirm that the deck keeps up at the 83 ms interval and note skipped ticks in the plugin log. If it does not keep up, the fallback is a larger interval (a one-constant change to `SCENE_FRAME_INTERVAL_MS`).
+    - Also confirm that the deck returns home when Kiro finishes (hook Stop delivery). Note any `agent-stop` request that did not arrive.
     - Record the result in `docs/spikes/phase1-first-deck.md`.
     - Tests: owner confirms.
     - _Requirements: 14.12, 14.14_
@@ -724,395 +736,407 @@ Every wave holds one task, because each task is its own commit and push. Order f
   {
    "id": 35,
    "tasks": [
-    "9.1"
+    "8.8"
    ]
   },
   {
    "id": 36,
    "tasks": [
-    "9.2"
+    "8.9"
    ]
   },
   {
    "id": 37,
    "tasks": [
-    "10.1"
+    "9.1"
    ]
   },
   {
    "id": 38,
    "tasks": [
-    "10.2"
+    "9.2"
    ]
   },
   {
    "id": 39,
    "tasks": [
-    "11.1"
+    "10.1"
    ]
   },
   {
    "id": 40,
    "tasks": [
-    "11.2"
+    "10.2"
    ]
   },
   {
    "id": 41,
    "tasks": [
-    "11.3"
+    "11.1"
    ]
   },
   {
    "id": 42,
    "tasks": [
-    "8.8"
+    "11.2"
    ]
   },
   {
    "id": 43,
    "tasks": [
-    "11.4"
+    "11.3"
    ]
   },
   {
    "id": 44,
    "tasks": [
-    "12.1"
+    "8.10"
    ]
   },
   {
    "id": 45,
    "tasks": [
-    "12.2"
+    "11.4"
    ]
   },
   {
    "id": 46,
    "tasks": [
-    "12.3"
+    "12.1"
    ]
   },
   {
    "id": 47,
    "tasks": [
-    "12.4"
+    "12.2"
    ]
   },
   {
    "id": 48,
    "tasks": [
-    "12.5"
+    "12.3"
    ]
   },
   {
    "id": 49,
    "tasks": [
-    "12.6"
+    "12.4"
    ]
   },
   {
    "id": 50,
    "tasks": [
-    "13.1"
+    "12.5"
    ]
   },
   {
    "id": 51,
    "tasks": [
-    "13.2"
+    "12.6"
    ]
   },
   {
    "id": 52,
    "tasks": [
-    "13.3"
+    "13.1"
    ]
   },
   {
    "id": 53,
    "tasks": [
-    "13.4"
+    "13.2"
    ]
   },
   {
    "id": 54,
    "tasks": [
-    "13.5"
+    "13.3"
    ]
   },
   {
    "id": 55,
    "tasks": [
-    "13.6"
+    "13.4"
    ]
   },
   {
    "id": 56,
    "tasks": [
-    "13.7"
+    "13.5"
    ]
   },
   {
    "id": 57,
    "tasks": [
-    "13.8"
+    "13.6"
    ]
   },
   {
    "id": 58,
    "tasks": [
-    "13.9"
+    "13.7"
    ]
   },
   {
    "id": 59,
    "tasks": [
-    "14.1"
+    "13.8"
    ]
   },
   {
    "id": 60,
    "tasks": [
-    "14.2"
+    "13.9"
    ]
   },
   {
    "id": 61,
    "tasks": [
-    "14.3"
+    "14.1"
    ]
   },
   {
    "id": 62,
    "tasks": [
-    "14.4"
+    "14.2"
    ]
   },
   {
    "id": 63,
    "tasks": [
-    "14.5"
+    "14.3"
    ]
   },
   {
    "id": 64,
    "tasks": [
-    "14.6"
+    "14.4"
    ]
   },
   {
    "id": 65,
    "tasks": [
-    "15.1"
+    "14.5"
    ]
   },
   {
    "id": 66,
    "tasks": [
-    "15.2"
+    "14.6"
    ]
   },
   {
    "id": 67,
    "tasks": [
-    "15.3"
+    "15.1"
    ]
   },
   {
    "id": 68,
    "tasks": [
-    "15.4"
+    "15.2"
    ]
   },
   {
    "id": 69,
    "tasks": [
-    "16.1"
+    "15.3"
    ]
   },
   {
    "id": 70,
    "tasks": [
-    "17.1"
+    "15.4"
    ]
   },
   {
    "id": 71,
    "tasks": [
-    "17.2"
+    "16.1"
    ]
   },
   {
    "id": 72,
    "tasks": [
-    "17.3"
+    "17.1"
    ]
   },
   {
    "id": 73,
    "tasks": [
-    "18.1"
+    "17.2"
    ]
   },
   {
    "id": 74,
    "tasks": [
-    "18.2"
+    "17.3"
    ]
   },
   {
    "id": 75,
    "tasks": [
-    "18.3"
+    "18.1"
    ]
   },
   {
    "id": 76,
    "tasks": [
-    "19.1"
+    "18.2"
    ]
   },
   {
    "id": 77,
    "tasks": [
-    "20.1"
+    "18.3"
    ]
   },
   {
    "id": 78,
    "tasks": [
-    "20.2"
+    "19.1"
    ]
   },
   {
    "id": 79,
    "tasks": [
-    "20.3"
+    "20.1"
    ]
   },
   {
    "id": 80,
    "tasks": [
-    "21.1"
+    "20.2"
    ]
   },
   {
    "id": 81,
    "tasks": [
-    "22.1"
+    "20.3"
    ]
   },
   {
    "id": 82,
    "tasks": [
-    "22.2"
+    "21.1"
    ]
   },
   {
    "id": 83,
    "tasks": [
-    "22.3"
+    "22.1"
    ]
   },
   {
    "id": 84,
    "tasks": [
-    "23.1"
+    "22.2"
    ]
   },
   {
    "id": 85,
    "tasks": [
-    "24.1"
+    "22.3"
    ]
   },
   {
    "id": 86,
    "tasks": [
-    "24.2"
+    "23.1"
    ]
   },
   {
    "id": 87,
    "tasks": [
-    "25.1"
+    "24.1"
    ]
   },
   {
    "id": 88,
    "tasks": [
-    "26.1"
+    "24.2"
    ]
   },
   {
    "id": 89,
    "tasks": [
-    "26.2"
+    "25.1"
    ]
   },
   {
    "id": 90,
    "tasks": [
-    "26.3"
+    "26.1"
    ]
   },
   {
    "id": 91,
    "tasks": [
-    "26.4"
+    "26.2"
    ]
   },
   {
    "id": 92,
    "tasks": [
-    "26.5"
+    "26.3"
    ]
   },
   {
    "id": 93,
    "tasks": [
-    "26.6"
+    "26.4"
    ]
   },
   {
    "id": 94,
    "tasks": [
-    "27.1"
+    "26.5"
    ]
   },
   {
    "id": 95,
    "tasks": [
-    "27.2"
+    "26.6"
    ]
   },
   {
    "id": 96,
    "tasks": [
-    "27.3"
+    "27.1"
    ]
   },
   {
    "id": 97,
    "tasks": [
-    "27.4"
+    "27.2"
    ]
   },
   {
    "id": 98,
    "tasks": [
-    "28.1"
+    "27.3"
    ]
   },
   {
    "id": 99,
    "tasks": [
-    "29.1"
+    "27.4"
    ]
   },
   {
    "id": 100,
+   "tasks": [
+    "28.1"
+   ]
+  },
+  {
+   "id": 101,
+   "tasks": [
+    "29.1"
+   ]
+  },
+  {
+   "id": 102,
    "tasks": [
     "29.2"
    ]
