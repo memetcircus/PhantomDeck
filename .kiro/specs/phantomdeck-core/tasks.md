@@ -217,7 +217,7 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - The real build prints per pass the estimated and the substituted shifts. It also writes a review strip per mood to `/tmp/phantomdeck-shots/pass-<mood>.png` (not committed) with the stored frames of the first pass at small size.
     - Tests: LP-14 (examples `[-103,-162,-207,0,-184]` gives `[-103,-162,-207,-196,-184]`, `[0,0,0]` is unchanged, `[0,100,0]` gives `[100,100,100]`; property: usable entries are unchanged, no zero in the output when any input is non-zero, determinism); a synthetic three-frame pass with a rejected middle pair interpolates with the substitute shift; LP-3, LP-9 and the determinism test still hold; `assets/` is untouched; on the real assets the rejected pair of the normal scene gets a non-zero shift.
     - _Requirements: 13.11, 13.14, 13.15, 13.17_
-  - [ ] 8.13 Exhaustive shift search
+  - [x] 8.13 Exhaustive shift search
     - Replace the coarse 4x search in `estimateShift` by an exhaustive full-resolution search over -DX_MAX..+DX_MAX. SAD is taken over every 4th row and all columns. Columns that a shift leaves uncovered are filled with the corner background color. Keep the same tie rule (smaller |dx|, then the negative one) and the 5 percent margin over dx = 0.
     - Remove the coarse stage and the helpers that become unused. The build prints the measured estimation time.
     - Tests: LP-15 (the result equals an independent brute-force minimum on random two-block pairs with different shifts; regression for the failure mode: a large faint object plus a small high-contrast object); LP-6, LP-7, LP-9, LP-14 and the determinism test still hold.
