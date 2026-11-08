@@ -202,8 +202,8 @@ describe("motion-compensated in-betweens", () => {
     const frames = [await mk(40), await mk(120)];
     const one = await buildLoopDetailed(frames);
     const two = await buildLoopDetailed(frames);
-    expect(one.shifts).toEqual([0, 0, 0, 0]);
-    expect(one.counts).toEqual([2, 2, 2, 2]);
+    expect(one.shifts).toEqual([0, 0, 0, 0, 0, 0]); // S = 2: 2S + 2 pairs, clean frames included
+    expect(one.counts).toEqual([2, 2, 2, 2, 2, 2]);
     expect(one.frames.map((f) => f.toString("base64"))).toEqual(two.frames.map((f) => f.toString("base64")));
     expect(one.frames[1]!.equals(await dissolveFrames(frames[0]!, frames[1]!, 1, 2))).toBe(true);
   });

@@ -10,7 +10,7 @@ describe("loop layout", () => {
     expect(PX_PER_FRAME).toBe(55);
     expect(SCENE_INBETWEEN_FRAMES_FALLBACK).toBe(2);
     expect(holdFrames(SCENE_PAUSE_MS, SCENE_FRAME_INTERVAL_MS)).toBe(10);
-    // S = 2: pairs 0 (k=1), 1 junction (k=2), 2 (k=3), 3 junction (k=2)
+    // S = 1: base sequence F0, clean, mirror(F0), clean. All four pairs: k = 1, 2, 3, 2. Clean frames at stored 2 and 9.
     expect(buildLoopLayout([1, 2, 3, 2], 10)).toEqual({
       F: 12,
       H: 10,
@@ -22,12 +22,14 @@ describe("loop layout", () => {
   it("rejects odd or invalid pair counts", () => {
     expect(() => buildLoopLayout([2, 2, 2], 1)).toThrow();
     expect(() => buildLoopLayout([2, -1], 1)).toThrow();
+    expect(() => buildLoopLayout([2, 2], 1)).toThrow(); // a loop with clean frames has at least 4 pairs
+    expect(() => buildLoopLayout([2, 2, 2, -1], 1)).toThrow();
   });
   // Validates: Requirements 13.18, 13.19
-  it("LP-8: holds repeat the end-of-pass frames and everything else is monotonic", () => {
+  it("LP-8: holds repeat the clean frames and everything else is monotonic", () => {
     fc.assert(
       fc.property(
-        fc.array(fc.integer({ min: 1, max: 9 }), { minLength: 1, maxLength: 8 }),
+        fc.array(fc.integer({ min: 1, max: 9 }), { minLength: 2, maxLength: 9 }),
         fc.integer({ min: 0, max: 12 }),
         (ks, h) => {
           const e = buildLoopLayout([...ks, ...ks], h);
@@ -52,9 +54,21 @@ describe("loop layout", () => {
   });
 
   // Validates: Requirements 14.1, 14.15
+  it("isValidEntry refuses inconsistent holdAfter entries", () => {
+    const ok = { F: 12, H: 10, N: 32, holdAfter: [2, 9] as [number, number] };
+    expect(isValidEntry(ok)).toBe(true);
+    expect(isValidEntry({ ...ok, holdAfter: [9, 2] })).toBe(false); // a < b
+    expect(isValidEntry({ ...ok, holdAfter: [2, 2] })).toBe(false);
+    expect(isValidEntry({ ...ok, holdAfter: [-1, 9] })).toBe(false);
+    expect(isValidEntry({ ...ok, holdAfter: [2, 12] })).toBe(false); // b < F
+    expect(isValidEntry({ ...ok, holdAfter: [2.5, 9] })).toBe(false);
+    expect(isValidEntry({ ...ok, N: 31 })).toBe(false);
+  });
+
+  // Validates: Requirements 14.1, 14.15
   it("covers every stored frame and every position maps into [0, F)", () => {
     fc.assert(
-      fc.property(fc.array(fc.integer({ min: 1, max: 9 }), { minLength: 1, maxLength: 8 }), fc.integer({ min: 0, max: 12 }), (ks, h) => {
+      fc.property(fc.array(fc.integer({ min: 1, max: 9 }), { minLength: 2, maxLength: 9 }), fc.integer({ min: 0, max: 12 }), (ks, h) => {
         const e = buildLoopLayout([...ks, ...ks], h);
         const seen = new Set<number>();
         for (let p = 0; p < e.N; p += 1) {

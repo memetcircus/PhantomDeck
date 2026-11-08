@@ -9,7 +9,7 @@ export interface HoldLayout {
   F: number;
   /** Hold positions at the end of each pass. */
   H: number;
-  /** Stored indices of the last source frame of the forward pass and of the mirrored pass. */
+  /** Stored indices of the clean frame after the forward pass and of the clean frame after the mirrored pass. */
   holdAfter: readonly [number, number];
 }
 
@@ -26,13 +26,13 @@ export interface LoopLayout extends SceneEntry {
   pairStart: number[];
 }
 /**
- * Layout of a loop of `counts.length` = 2S pairs (S per pass). `counts[n]` is the in-between count k of pair n.
- * Each pair stores 1 + k frames, so F is their sum. `holdAfter` holds the stored indices of the last
- * source frame of each pass: the first frame of pair S - 1 and of pair 2S - 1.
+ * Layout of a loop of `counts.length` = M = 2S + 2 pairs (S source frames per pass plus one clean frame per pass).
+ * `counts[n]` is the in-between count k of pair n. Each pair stores 1 + k frames, so F is their sum.
+ * `holdAfter` holds the stored indices of the two clean frames: the first frame of pair S and of pair M - 1.
  */
 export function buildLoopLayout(counts: readonly number[], hold: number): LoopLayout {
   const m = counts.length;
-  if (m < 2 || m % 2 !== 0) throw new Error(`A loop needs an even number of pairs of 2 or more, got ${m}`);
+  if (m < 4 || m % 2 !== 0) throw new Error(`A loop needs an even number of pairs of 4 or more, got ${m}`);
   for (const k of counts) {
     if (!Number.isInteger(k) || k < 0) throw new Error(`In-between count must be an integer of 0 or more, got ${k}`);
   }
@@ -42,8 +42,8 @@ export function buildLoopLayout(counts: readonly number[], hold: number): LoopLa
     pairStart.push(f);
     f += 1 + k;
   }
-  const s = m / 2;
-  return { F: f, H: hold, N: f + 2 * hold, holdAfter: [pairStart[s - 1]!, pairStart[m - 1]!], pairStart };
+  const s = m / 2 - 1;
+  return { F: f, H: hold, N: f + 2 * hold, holdAfter: [pairStart[s]!, pairStart[m - 1]!], pairStart };
 }
 
 /** True if the entry is internally consistent: F + 2H = N and 0 <= a < b < F. */

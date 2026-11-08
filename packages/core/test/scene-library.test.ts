@@ -118,7 +118,7 @@ describe("scene library", () => {
   });
 
   // Validates: Requirements 13.18, 13.19, 14.1, 14.15
-  it("LP-8: holds add no files; N = F + 2H; held positions show the end-of-pass frame", () => {
+  it("LP-8: holds add no files; N = F + 2H; held positions show the clean frame", () => {
     const entry = { F: 6, H: 10, N: 26, holdAfter: [0, 3] };
     const reads = new Map<string, number>();
     const reader: SceneReader = {
@@ -134,7 +134,7 @@ describe("scene library", () => {
     drain();
     expect(reads.size).toBe(1 + 3 * 6 * 15); // stored frames only, no extra file per hold
     const uri = (p: number) => lib.tile("normal", 0, 0, p);
-    for (let p = 1; p <= 10; p += 1) expect(uri(p)).toBe(uri(0)); // hold after a = 0
+    for (let p = 1; p <= 10; p += 1) expect(uri(p)).toBe(uri(0)); // hold after the clean frame a = 0
     expect(uri(11)).not.toBe(uri(0)); // first in-between run to the next pass
     for (let p = 14; p <= 23; p += 1) expect(uri(p)).toBe(uri(13)); // hold after b = 3 (position b + H)
     expect(uri(24)).toBe(uri(24 + 26)); // wrap
@@ -156,5 +156,17 @@ describe("scene library", () => {
     expect(lib.frameCount("worried")).toBe(26);
     expect(lib.frameCount("onfire")).toBe(1); // old plain-number shape is refused too
     expect(warns.length).toBe(2);
+  });
+
+  it("refuses a mood whose holdAfter entry is out of range or not ordered", () => {
+    const mk = (holdAfter: unknown) => ({ F: 6, H: 10, N: 26, holdAfter });
+    const file = { normal: mk([3, 0]), worried: mk([0, 6]), onfire: mk([0, 3]) };
+    const reader: SceneReader = {
+      read: (p) => (p === "scenes.json" ? enc(JSON.stringify(file)) : enc(p)),
+    };
+    const lib = createSceneLibrary(reader, createSilentLogger());
+    expect(lib.frameCount("normal")).toBe(1); // a > b
+    expect(lib.frameCount("worried")).toBe(1); // b >= F
+    expect(lib.frameCount("onfire")).toBe(26);
   });
 });

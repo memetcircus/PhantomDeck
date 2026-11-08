@@ -1,7 +1,8 @@
 /**
  * Scene build step 5: the alternating loop (R13.9 to R13.13).
- * Forward pass, mirrored pass, and k_n motion-compensated in-between frames (cross-dissolve fallback) after every base frame,
- * k_n from the shift of the pair (constant speed per image). The forward-to-mirrored junction and the wrap-around use K0.
+ * Base sequence: forward pass, clean frame, mirrored pass, clean frame (cyclic). k_n motion-compensated in-between frames
+ * (cross-dissolve fallback) follow every base frame, k_n from the shift of the pair (constant speed per image).
+ * Every pair that contains a clean frame is a junction pair: no search, K0 cross-dissolve.
  * Everything is computed on full normalized frames, in memory, with integer math.
  */
 import sharp from "sharp";
@@ -9,6 +10,7 @@ import { measureBackground } from "./background";
 import { SCENE_INBETWEEN_FRAMES_FALLBACK } from "@phantomdeck/core";
 import { DX_MAX, estimateShift, interpolate, pairInBetweens } from "./motion";
 import type { Frame } from "./motion";
+import type { Rgb } from "./normalize";
 
 const PNG = { compressionLevel: 9, adaptiveFiltering: false, palette: false, progressive: false };
 
@@ -66,15 +68,18 @@ async function fromFrame(frame: Frame, channels: 3 | 4): Promise<Buffer> {
   return (channels === 3 ? img.removeAlpha() : img).png(PNG).toBuffer();
 }
 /**
- * Builds the loop from S normalized, background-corrected frames: S frames, their mirrors, and k_n in-betweens
- * after each of the 2S base frames. In-pass pairs estimate a shift and get k_n = pairInBetweens(dx); a zero shift
- * (or a gain below the margin) gives the plain cross-dissolve with K0. The two junction pairs
- * (forward to mirrored, wrap-around) are not searched: cross-dissolve with K0.
+ * Builds the loop from S normalized, background-corrected frames and the clean frame (default: a solid frame of the
+ * first frame's measured background): 2S + 2 base frames and k_n in-betweens after each. In-pass pairs estimate a
+ * shift and get k_n = pairInBetweens(dx); a zero shift (or a gain below the margin) gives the plain cross-dissolve
+ * with K0. The four pairs with a clean frame are not searched: cross-dissolve with K0.
  */
-export async function buildLoopDetailed(frames: readonly Buffer[]): Promise<LoopResult> {
+export async function buildLoopDetailed(frames: readonly Buffer[], clean?: Buffer): Promise<LoopResult> {
   const s = frames.length;
   const mirrored = await Promise.all(frames.map((f) => mirrorFrame(f)));
-  const base = [...frames, ...mirrored];
+  const cleanFrame = clean ?? (await solidFrame(frames[0]!, await measureBackground(frames[0]!)));
+  // Cyclic base sequence: forward pass, clean, mirrored pass, clean. The clean frame is uniform, so it is not mirrored.
+  const base = [...frames, cleanFrame, ...mirrored, cleanFrame];
+  const cleanAt = (n: number): boolean => n === s || n === 2 * s + 1;
   const raws = await Promise.all(base.map((f) => toFrame(f)));
   const bgs = await Promise.all(base.map((f) => measureBackground(f)));
   const loop: Buffer[] = [];
@@ -82,7 +87,7 @@ export async function buildLoopDetailed(frames: readonly Buffer[]): Promise<Loop
   const counts: number[] = [];
   for (let n = 0; n < base.length; n++) {
     const nn = (n + 1) % base.length;
-    const junction = n === s - 1 || n === base.length - 1;
+    const junction = cleanAt(n) || cleanAt(nn);
     const dx = junction ? 0 : estimateShift(raws[n]!, raws[nn]!, { dxMax: DX_MAX });
     const k = junction ? SCENE_INBETWEEN_FRAMES_FALLBACK : pairInBetweens(dx);
     shifts.push(dx);
@@ -99,7 +104,18 @@ export async function buildLoopDetailed(frames: readonly Buffer[]): Promise<Loop
   }
   return { frames: loop, shifts, counts };
 }
+
+/** A uniform frame with the size and channel count of `like` and the given color (opaque when it has alpha). */
+export async function solidFrame(like: Buffer, color: Rgb): Promise<Buffer> {
+  const meta = await sharp(like).metadata();
+  const channels = meta.channels === 3 ? 3 : 4;
+  return sharp({
+    create: { width: meta.width!, height: meta.height!, channels, background: { r: color.r, g: color.g, b: color.b, alpha: 1 } },
+  })
+    .png(PNG)
+    .toBuffer();
+}
 /** Same as buildLoopDetailed, frames only. */
-export async function buildLoop(frames: readonly Buffer[]): Promise<Buffer[]> {
-  return (await buildLoopDetailed(frames)).frames;
+export async function buildLoop(frames: readonly Buffer[], clean?: Buffer): Promise<Buffer[]> {
+  return (await buildLoopDetailed(frames, clean)).frames;
 }

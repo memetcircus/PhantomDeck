@@ -31,8 +31,8 @@ import { generatedKeysDir, generatedScenesDir, PLUGIN_FOLDER_NAME } from "../src
 import { trimBorders } from "./scenes/trim";
 import { DEFAULT_SCENE_MODE, normalizeFrame, SCENE_HEIGHT, SCENE_WIDTH } from "./scenes/normalize";
 import type { NormalizeMode } from "./scenes/normalize";
-import { correctSceneBackground } from "./scenes/background";
-import { buildLoopDetailed } from "./scenes/loop";
+import { correctSceneBackgroundWithTarget } from "./scenes/background";
+import { buildLoopDetailed, solidFrame } from "./scenes/loop";
 import { sliceFrame, tileFileName } from "./scenes/slice";
 
 export const KEY_SIZE = 144;
@@ -188,7 +188,7 @@ export interface BuildScenesResult {
   /** The `scenes.json` entry per mood: `{ F, H, N, holdAfter }`. */
   scenes: Record<string, SceneEntry>;
   /** Per mood: source frame count S, per-pair in-between counts and tile file count. */
-  stats: Record<string, { s: number; pairCounts: number[]; tileFiles: number }>;
+  stats: Record<string, { s: number; pairCounts: number[]; tileFiles: number; target: { r: number; g: number; b: number } }>;
   contactSheets: string[];
 }
 
@@ -268,8 +268,9 @@ export async function buildScenes(opts: BuildScenesOptions): Promise<BuildScenes
       sheetFrames[m].push(...(await Promise.all(trimmed.map((f) => normalizeFrame(f, m)))));
     }
     const normalized = await Promise.all(trimmed.map((f) => normalizeFrame(f, mode)));
-    const corrected = await correctSceneBackground(normalized);
-    const { frames: loop, counts: pairCounts } = await buildLoopDetailed(corrected);
+    const { frames: corrected, target } = await correctSceneBackgroundWithTarget(normalized);
+    const clean = await solidFrame(corrected[0]!, target);
+    const { frames: loop, counts: pairCounts } = await buildLoopDetailed(corrected, clean);
     const layout = buildLoopLayout(pairCounts, holds);
     if (layout.F !== loop.length) throw new Error(`Scene "${mood}": layout F ${layout.F} != ${loop.length} built frames`);
 
@@ -287,7 +288,7 @@ export async function buildScenes(opts: BuildScenesOptions): Promise<BuildScenes
     }
     counts[mood] = layout.F;
     scenes[mood] = { F: layout.F, H: layout.H, N: layout.N, holdAfter: layout.holdAfter };
-    stats[mood] = { s: corrected.length, pairCounts, tileFiles };
+    stats[mood] = { s: corrected.length, pairCounts, tileFiles, target };
   }
 
   await writeFile(path.join(outDir, "scenes.json"), JSON.stringify(scenes) + "\n");
@@ -337,7 +338,7 @@ export async function main(): Promise<void> {
   for (const [mood, st] of Object.entries(scenes.stats)) {
     const e = scenes.scenes[mood]!;
     process.stdout.write(
-      `Scene ${mood}: S=${st.s} k=[${st.pairCounts.join(",")}] F=${e.F} H=${e.H} N=${e.N} holdAfter=[${e.holdAfter.join(",")}] tileFiles=${st.tileFiles}\n`,
+      `Scene ${mood}: S=${st.s} k=[${st.pairCounts.join(",")}] F=${e.F} H=${e.H} N=${e.N} holdAfter=[${e.holdAfter.join(",")}] tileFiles=${st.tileFiles} clean=rgb(${st.target.r},${st.target.g},${st.target.b})\n`,
     );
   }
   process.stdout.write(`Scenes folder: ${await folderBytes(out.scenes)} bytes\n`);

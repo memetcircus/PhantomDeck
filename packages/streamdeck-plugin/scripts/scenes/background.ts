@@ -77,7 +77,21 @@ export async function correctSceneBackground(
   frames: Buffer[],
   tolerance: number = BACKGROUND_TOLERANCE,
 ): Promise<Buffer[]> {
-  if (frames.length === 0) return [];
+  return (await correctSceneBackgroundWithTarget(frames, tolerance)).frames;
+}
+
+export interface CorrectedScene {
+  frames: Buffer[];
+  /** The scene target the correction aims at, rounded to integers (round half up). Black for an empty scene. */
+  target: Rgb;
+}
+
+/** Same as correctSceneBackground, and also returns the integer scene target (used for the clean pause frame). */
+export async function correctSceneBackgroundWithTarget(
+  frames: Buffer[],
+  tolerance: number = BACKGROUND_TOLERANCE,
+): Promise<CorrectedScene> {
+  if (frames.length === 0) return { frames: [], target: { r: 0, g: 0, b: 0 } };
   const measured = await Promise.all(frames.map((f) => measureBackground(f)));
   const target: Rgb = {
     r: median(measured.map((m) => m.r)),
@@ -101,5 +115,6 @@ export async function correctSceneBackground(
       );
     }
   });
-  return corrected;
+  const rounded: Rgb = { r: Math.floor(target.r + 0.5), g: Math.floor(target.g + 0.5), b: Math.floor(target.b + 0.5) };
+  return { frames: corrected, target: rounded };
 }

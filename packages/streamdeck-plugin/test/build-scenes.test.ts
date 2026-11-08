@@ -4,9 +4,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import sharp from "sharp";
-import { SCENE_FRAME_INTERVAL_MS, SCENE_INBETWEEN_FRAMES_FALLBACK as K0 } from "@phantomdeck/core";
+import { SCENE_FRAME_INTERVAL_MS, SCENE_INBETWEEN_FRAMES_FALLBACK as K0, storedFrame } from "@phantomdeck/core";
 import { buildScenes } from "../scripts/build-assets";
 import { dissolveFrames, mirrorFrame } from "../scripts/scenes/loop";
+import { tileFileName } from "../scripts/scenes/slice";
 import { DEFAULT_SCENE_MODE } from "../scripts/scenes/normalize";
 
 const repoRoot = path.resolve(__dirname, "../../..");
@@ -68,14 +69,14 @@ describe("scene build step", () => {
     const src = await makeFixture({ normal: 1, worried: 3, onfire: 7 });
     const out = await tmp();
     const { counts } = await buildScenes({ scenesSrcDir: src, outDir: out });
-    // Flat fixtures have no usable shift: every pair is a K0 cross-dissolve, so F = 2S x (1 + K0).
+    // Flat fixtures have no usable shift: every pair is a K0 cross-dissolve, so F = (2S + 2) x (1 + K0).
     expect(K0).toBe(2);
     expect(SCENE_FRAME_INTERVAL_MS).toBe(83);
-    expect(counts).toEqual({ normal: 6, worried: 18, onfire: 42 });
+    expect(counts).toEqual({ normal: 12, worried: 24, onfire: 48 });
     expect(JSON.parse(await readFile(path.join(out, "scenes.json"), "utf8"))).toEqual({
-      normal: { F: 6, H: 10, N: 26, holdAfter: [0, 3] },
-      worried: { F: 18, H: 10, N: 38, holdAfter: [6, 15] },
-      onfire: { F: 42, H: 10, N: 62, holdAfter: [18, 39] },
+      normal: { F: 12, H: 10, N: 32, holdAfter: [3, 9] },
+      worried: { F: 24, H: 10, N: 44, holdAfter: [9, 21] },
+      onfire: { F: 48, H: 10, N: 68, holdAfter: [21, 45] },
     });
     for (const [mood, n] of Object.entries(counts)) {
       expect((await readdir(path.join(out, mood))).length).toBe(n * 15);
@@ -135,9 +136,43 @@ describe("scene build step", () => {
       expect(e).toEqual({ F: n, H: 10, N: n + 20, holdAfter: e.holdAfter });
       const starts = stats[mood]!.pairCounts.map((_, i, all) => all.slice(0, i).reduce((t, k) => t + 1 + k, 0));
       const sIn = stats[mood]!.s;
-      expect(e.holdAfter).toEqual([starts[sIn - 1], starts[2 * sIn - 1]]);
-      expect(stats[mood]!.pairCounts[sIn - 1]).toBe(K0);
-      expect(stats[mood]!.pairCounts[2 * sIn - 1]).toBe(K0);
+      // 2S + 2 pairs; the clean frames sit at base positions S and 2S + 1.
+      expect(stats[mood]!.pairCounts.length).toBe(2 * sIn + 2);
+      expect(e.holdAfter).toEqual([starts[sIn], starts[2 * sIn + 1]]);
+      for (const n of [sIn - 1, sIn, 2 * sIn, 2 * sIn + 1]) expect(stats[mood]!.pairCounts[n]).toBe(K0);
+      // LP-10: all 15 tiles of both clean frames are uniform and equal the background target (within 2/255).
+      const t = stats[mood]!.target;
+      const meanDist = async (frame: number): Promise<number> => {
+        let sum = 0;
+        let cnt = 0;
+        for (let tile = 0; tile < 15; tile++) {
+          const raw = await sharp(path.join(out, mood, tileFileName(frame, tile))).removeAlpha().raw().toBuffer();
+          for (let i = 0; i < raw.length; i += 3) {
+            sum += Math.abs(raw[i]! - t.r) + Math.abs(raw[i + 1]! - t.g) + Math.abs(raw[i + 2]! - t.b);
+            cnt += 1;
+          }
+        }
+        return sum / cnt;
+      };
+      for (const idx of e.holdAfter) {
+        for (let tile = 0; tile < 15; tile++) {
+          const raw = await sharp(path.join(out, mood, tileFileName(idx, tile))).removeAlpha().raw().toBuffer();
+          for (let i = 0; i < raw.length; i += 3) {
+            expect(Math.abs(raw[i]! - t.r)).toBeLessThanOrEqual(2);
+            expect(Math.abs(raw[i + 1]! - t.g)).toBeLessThanOrEqual(2);
+            expect(Math.abs(raw[i + 2]! - t.b)).toBeLessThanOrEqual(2);
+            expect([raw[i], raw[i + 1], raw[i + 2]]).toEqual([raw[0], raw[1], raw[2]]);
+          }
+        }
+      }
+      // LP-8: held positions show the clean frame; the stored frame before it is a dissolve toward it.
+      const entry = { F: e.F, H: e.H, N: e.N, holdAfter: e.holdAfter };
+      for (let i = 1; i <= e.H; i++) {
+        expect(storedFrame(e.holdAfter[0] + i, entry)).toBe(e.holdAfter[0]);
+        expect(storedFrame(e.holdAfter[1] + e.H + i, entry)).toBe(e.holdAfter[1]);
+      }
+      expect(await meanDist(e.holdAfter[0] - 1)).toBeLessThan(await meanDist(starts[sIn - 1]!));
+      expect(await meanDist(e.holdAfter[1] - 1)).toBeLessThan(await meanDist(starts[2 * sIn]!));
     }
     for (const [mood, n] of Object.entries(counts)) {
       expect((await readdir(path.join(out, mood))).length).toBe(n * 15);
