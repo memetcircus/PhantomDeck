@@ -1,12 +1,13 @@
 /**
  * Scene build step 5: the alternating loop (R13.9 to R13.13).
- * Forward pass, mirrored pass, and K motion-compensated in-between frames (cross-dissolve fallback) after every base frame,
- * including the forward-to-mirrored junction and the wrap-around to the first frame.
+ * Forward pass, mirrored pass, and k_n motion-compensated in-between frames (cross-dissolve fallback) after every base frame,
+ * k_n from the shift of the pair (constant speed per image). The forward-to-mirrored junction and the wrap-around use K0.
  * Everything is computed on full normalized frames, in memory, with integer math.
  */
 import sharp from "sharp";
 import { measureBackground } from "./background";
-import { DX_MAX, estimateShift, interpolate } from "./motion";
+import { SCENE_INBETWEEN_FRAMES_FALLBACK } from "@phantomdeck/core";
+import { DX_MAX, estimateShift, interpolate, pairInBetweens } from "./motion";
 import type { Frame } from "./motion";
 
 const PNG = { compressionLevel: 9, adaptiveFiltering: false, palette: false, progressive: false };
@@ -51,39 +52,42 @@ export async function dissolveFrames(a: Buffer, b: Buffer, i: number, k: number)
 
 export interface LoopResult {
   frames: Buffer[];
-  /** Estimated shift per base pair n -> n + 1 (2S entries, last is the wrap-around). */
+  /** Estimated shift per pair n -> n + 1 (2S entries, last is the wrap-around). Junction pairs are 0. */
   shifts: number[];
+  /** In-between count per pair, same order. */
+  counts: number[];
 }
-
 async function toFrame(buf: Buffer): Promise<Frame> {
   const { data, info } = await sharp(buf).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   return { width: info.width, height: info.height, data: new Uint8Array(data) };
 }
-
 async function fromFrame(frame: Frame, channels: 3 | 4): Promise<Buffer> {
   const img = sharp(Buffer.from(frame.data), { raw: { width: frame.width, height: frame.height, channels: 4 } });
   return (channels === 3 ? img.removeAlpha() : img).png(PNG).toBuffer();
 }
-
 /**
- * Builds the loop of S x 2 x (K + 1) frames from S normalized, background-corrected frames.
- * One shift is estimated per pair of consecutive loop frames and reused for its K in-betweens.
- * A zero shift (or a gain below the margin) gives the plain cross-dissolve.
+ * Builds the loop from S normalized, background-corrected frames: S frames, their mirrors, and k_n in-betweens
+ * after each of the 2S base frames. In-pass pairs estimate a shift and get k_n = pairInBetweens(dx); a zero shift
+ * (or a gain below the margin) gives the plain cross-dissolve with K0. The two junction pairs
+ * (forward to mirrored, wrap-around) are not searched: cross-dissolve with K0.
  */
-export async function buildLoopDetailed(frames: readonly Buffer[], k: number): Promise<LoopResult> {
-  if (!Number.isInteger(k) || k < 0) throw new Error(`K must be an integer of 0 or more, got ${k}`);
+export async function buildLoopDetailed(frames: readonly Buffer[]): Promise<LoopResult> {
+  const s = frames.length;
   const mirrored = await Promise.all(frames.map((f) => mirrorFrame(f)));
   const base = [...frames, ...mirrored];
+  const raws = await Promise.all(base.map((f) => toFrame(f)));
+  const bgs = await Promise.all(base.map((f) => measureBackground(f)));
   const loop: Buffer[] = [];
   const shifts: number[] = [];
-  const raws = k > 0 ? await Promise.all(base.map((f) => toFrame(f))) : [];
-  const bgs = k > 0 ? await Promise.all(base.map((f) => measureBackground(f))) : [];
+  const counts: number[] = [];
   for (let n = 0; n < base.length; n++) {
     const nn = (n + 1) % base.length;
-    loop.push(base[n]!);
-    if (k === 0) continue;
-    const dx = estimateShift(raws[n]!, raws[nn]!, { dxMax: DX_MAX });
+    const junction = n === s - 1 || n === base.length - 1;
+    const dx = junction ? 0 : estimateShift(raws[n]!, raws[nn]!, { dxMax: DX_MAX });
+    const k = junction ? SCENE_INBETWEEN_FRAMES_FALLBACK : pairInBetweens(dx);
     shifts.push(dx);
+    counts.push(k);
+    loop.push(base[n]!);
     const channels = (await sharp(base[n]!).metadata()).channels === 3 ? 3 : 4;
     for (let i = 1; i <= k; i++) {
       loop.push(
@@ -93,10 +97,9 @@ export async function buildLoopDetailed(frames: readonly Buffer[], k: number): P
       );
     }
   }
-  return { frames: loop, shifts };
+  return { frames: loop, shifts, counts };
 }
-
 /** Same as buildLoopDetailed, frames only. */
-export async function buildLoop(frames: readonly Buffer[], k: number): Promise<Buffer[]> {
-  return (await buildLoopDetailed(frames, k)).frames;
+export async function buildLoop(frames: readonly Buffer[]): Promise<Buffer[]> {
+  return (await buildLoopDetailed(frames)).frames;
 }

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { isPhaseShipped, loadConfig } from "../src/config/config";
-import { frameIntervalMs, SCENE_INBETWEEN_FRAMES, SCENE_SOURCE_STEP_MS } from "../src/scene/constants";
+import { SCENE_FRAME_INTERVAL_MS } from "../src/scene/constants";
 import { DEFAULTS, DEFAULT_THRESHOLDS, SHIPPED_PHASE } from "../src/config/defaults";
 
 let dir: string;
@@ -31,7 +31,7 @@ describe("loadConfig", () => {
   // Validates: Requirements 14.12
   it("LP-5: the sceneFrameIntervalMs default is 83 ms, derived from the shared constants", () => {
     expect(DEFAULTS.sceneFrameIntervalMs).toBe(83);
-    expect(DEFAULTS.sceneFrameIntervalMs).toBe(frameIntervalMs(SCENE_SOURCE_STEP_MS, SCENE_INBETWEEN_FRAMES));
+    expect(DEFAULTS.sceneFrameIntervalMs).toBe(SCENE_FRAME_INTERVAL_MS);
     write({ sceneFrameIntervalMs: 0 });
     const { config, fellBack } = loadConfig(file);
     expect(config.sceneFrameIntervalMs).toBe(83);

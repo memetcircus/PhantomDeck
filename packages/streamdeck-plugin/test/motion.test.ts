@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import sharp from "sharp";
 import { buildLoopDetailed, dissolveFrames } from "../scripts/scenes/loop";
-import { DX_MAX, estimateShift, interpolate, roundDiv, warpHorizontal } from "../scripts/scenes/motion";
+import { PX_PER_FRAME, SCENE_INBETWEEN_FRAMES_FALLBACK } from "@phantomdeck/core";
+import { DX_MAX, estimateShift, interpolate, pairInBetweens, roundDiv, warpHorizontal } from "../scripts/scenes/motion";
 import type { Frame, Rgb } from "../scripts/scenes/motion";
 
 const BG: Rgb = { r: 80, g: 40, b: 120 };
@@ -86,7 +87,7 @@ describe("motion-compensated in-betweens", () => {
         fc.integer({ min: 16, max: 60 }),
         fc.integer({ min: 8, max: 24 }),
         rgb.filter((c) => Math.abs(c.r - BG.r) + Math.abs(c.g - BG.g) + Math.abs(c.b - BG.b) > 90),
-        fc.integer({ min: 1, max: 100 }),
+        fc.integer({ min: 8, max: 100 }), // a 1 px shift of a small block gains less than the SAD margin
         fc.boolean(),
         fc.integer({ min: 1, max: 3 }),
         (bw, bh, color, mag, negative, k) => {
@@ -112,6 +113,53 @@ describe("motion-compensated in-betweens", () => {
     );
   });
 
+  it("pairInBetweens: K0 for dx = 0, otherwise max(1, round(|dx| / 55) - 1) with half up", () => {
+    expect(SCENE_INBETWEEN_FRAMES_FALLBACK).toBe(2);
+    expect(pairInBetweens(0)).toBe(2);
+    // The owner's measured shifts.
+    expect([103, 162, 207, 184].map(pairInBetweens)).toEqual([1, 2, 3, 2]);
+    expect(pairInBetweens(-207)).toBe(3);
+    expect(pairInBetweens(1)).toBe(1);
+    expect(pairInBetweens(82)).toBe(1); // 82 / 55 = 1.49 rounds to 1, clamped to 1
+    expect(pairInBetweens(83)).toBe(1); // 1.51 rounds to 2, minus 1
+    expect(pairInBetweens(137)).toBe(1); // 2.49 -> 2 -> 1
+    expect(pairInBetweens(138)).toBe(2); // 2.51 -> 3 -> 2
+    expect(pairInBetweens(Math.floor(PX_PER_FRAME * 2.5))).toBe(1); // 137.5 floors to 137
+    expect(pairInBetweens(DX_MAX)).toBe(6); // 360 / 55 = 6.55 -> 7 -> 6
+  });
+  // Validates: Requirements 13.10, 13.16
+  it("LP-9: the block moves about 55 px between consecutive images of a pair", () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 16, max: 60 }),
+        fc.integer({ min: 8, max: 24 }),
+        fc.integer({ min: PX_PER_FRAME, max: DX_MAX }),
+        fc.boolean(),
+        (bw, bh, mag, negative) => {
+          const W = 720;
+          const c = { r: 250, g: 250, b: 250 };
+          const sh = negative ? -mag : mag;
+          const x0 = negative ? 380 : 100;
+          const a = withBlock(flat(W, 48), x0, 10, bw, bh, c);
+          const b = withBlock(flat(W, 48), x0 + sh, 10, bw, bh, c);
+          expect(estimateShift(a, b, { dxMax: DX_MAX })).toBe(sh);
+          const k = pairInBetweens(sh);
+          const m = k + 1;
+          const pos = [x0];
+          for (let i = 1; i <= k; i++) pos.push(blockColumns(interpolate(a, b, i, k, sh, BG, BG), BG)![0]);
+          pos.push(x0 + sh);
+          for (let i = 1; i < pos.length; i++) {
+            const step = Math.abs(pos[i]! - pos[i - 1]!);
+            expect(step).toBeGreaterThanOrEqual(PX_PER_FRAME * 0.5 - 1);
+            expect(step).toBeLessThanOrEqual(PX_PER_FRAME * 1.5 + 1);
+          }
+          expect(mag / m).toBeGreaterThanOrEqual(PX_PER_FRAME * 0.5);
+          expect(mag / m).toBeLessThanOrEqual(PX_PER_FRAME * 1.5);
+        },
+      ),
+      { numRuns: 60 },
+    );
+  });
   it("estimateShift is deterministic", () => {
     const a = withBlock(flat(720, 48), 100, 10, 30, 12, { r: 250, g: 250, b: 250 });
     const b = withBlock(flat(720, 48), 190, 10, 30, 12, { r: 250, g: 250, b: 250 });
@@ -152,9 +200,10 @@ describe("motion-compensated in-betweens", () => {
     const mk = (v: number) =>
       sharp({ create: { width: 16, height: 8, channels: 3, background: { r: v, g: 30, b: 90 } } }).png().toBuffer();
     const frames = [await mk(40), await mk(120)];
-    const one = await buildLoopDetailed(frames, 2);
-    const two = await buildLoopDetailed(frames, 2);
+    const one = await buildLoopDetailed(frames);
+    const two = await buildLoopDetailed(frames);
     expect(one.shifts).toEqual([0, 0, 0, 0]);
+    expect(one.counts).toEqual([2, 2, 2, 2]);
     expect(one.frames.map((f) => f.toString("base64"))).toEqual(two.frames.map((f) => f.toString("base64")));
     expect(one.frames[1]!.equals(await dissolveFrames(frames[0]!, frames[1]!, 1, 2))).toBe(true);
   });

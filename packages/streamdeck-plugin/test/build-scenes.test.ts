@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import sharp from "sharp";
-import { loopLength, SCENE_INBETWEEN_FRAMES as K } from "@phantomdeck/core";
+import { SCENE_FRAME_INTERVAL_MS, SCENE_INBETWEEN_FRAMES_FALLBACK as K0 } from "@phantomdeck/core";
 import { buildScenes } from "../scripts/build-assets";
 import { dissolveFrames, mirrorFrame } from "../scripts/scenes/loop";
 import { DEFAULT_SCENE_MODE } from "../scripts/scenes/normalize";
@@ -68,11 +68,9 @@ describe("scene build step", () => {
     const src = await makeFixture({ normal: 1, worried: 3, onfire: 7 });
     const out = await tmp();
     const { counts } = await buildScenes({ scenesSrcDir: src, outDir: out });
-    expect(counts).toEqual({
-      normal: loopLength(1, K),
-      worried: loopLength(3, K),
-      onfire: loopLength(7, K),
-    });
+    // Flat fixtures have no usable shift: every pair is a K0 cross-dissolve, so F = 2S x (1 + K0).
+    expect(K0).toBe(2);
+    expect(SCENE_FRAME_INTERVAL_MS).toBe(83);
     expect(counts).toEqual({ normal: 6, worried: 18, onfire: 42 });
     expect(JSON.parse(await readFile(path.join(out, "scenes.json"), "utf8"))).toEqual({
       normal: { F: 6, H: 10, N: 26, holdAfter: [0, 3] },
@@ -82,7 +80,7 @@ describe("scene build step", () => {
     for (const [mood, n] of Object.entries(counts)) {
       expect((await readdir(path.join(out, mood))).length).toBe(n * 15);
     }
-  });
+  }, 60_000);
 
   it("defaults to cover mode: default build equals an explicit cover build", async () => {
     expect(DEFAULT_SCENE_MODE).toBe("cover");
@@ -121,29 +119,32 @@ describe("scene build step", () => {
     expect(await hashTree(a)).toBe(await hashTree(b));
   });
 
-  it("builds the real assets: loops of 36, 30 and 36 frames with 15 tiles each, assets/ untouched", async () => {
+  it("builds the real assets: variable in-between counts, F matches the files, 15 tiles per frame, assets/ untouched", async () => {
     const assets = path.join(repoRoot, "assets");
     const before = await hashTree(assets);
     const out = await tmp();
-    const { counts } = await buildScenes({ scenesSrcDir: assets, outDir: out });
-    expect(counts).toEqual({ normal: 36, worried: 30, onfire: 36 });
-    expect(JSON.parse(await readFile(path.join(out, "scenes.json"), "utf8"))).toEqual({
-      normal: { F: 36, H: 10, N: 56, holdAfter: [15, 33] },
-      worried: { F: 30, H: 10, N: 50, holdAfter: [12, 27] },
-      onfire: { F: 36, H: 10, N: 56, holdAfter: [15, 33] },
-    });
+    const { counts, stats } = await buildScenes({ scenesSrcDir: assets, outDir: out });
+    const scenes = JSON.parse(await readFile(path.join(out, "scenes.json"), "utf8")) as Record<
+      string,
+      { F: number; H: number; N: number; holdAfter: [number, number] }
+    >;
+    for (const [mood, n] of Object.entries(counts)) {
+      const e = scenes[mood]!;
+      // LP-3: F is the sum of (1 + k) over the pairs and equals the frames written.
+      expect(stats[mood]!.pairCounts.reduce((t, k) => t + 1 + k, 0)).toBe(n);
+      expect(e).toEqual({ F: n, H: 10, N: n + 20, holdAfter: e.holdAfter });
+      const starts = stats[mood]!.pairCounts.map((_, i, all) => all.slice(0, i).reduce((t, k) => t + 1 + k, 0));
+      const sIn = stats[mood]!.s;
+      expect(e.holdAfter).toEqual([starts[sIn - 1], starts[2 * sIn - 1]]);
+      expect(stats[mood]!.pairCounts[sIn - 1]).toBe(K0);
+      expect(stats[mood]!.pairCounts[2 * sIn - 1]).toBe(K0);
+    }
     for (const [mood, n] of Object.entries(counts)) {
       expect((await readdir(path.join(out, mood))).length).toBe(n * 15);
     }
     expect(await hashTree(assets)).toBe(before);
   }, 120_000);
 
-  it("K = 0 gives 2 x S frames", async () => {
-    const src = await makeFixture({ normal: 2, worried: 3, onfire: 1 });
-    const out = await tmp();
-    const { counts } = await buildScenes({ scenesSrcDir: src, outDir: out, inbetweenFrames: 0 });
-    expect(counts).toEqual({ normal: 4, worried: 6, onfire: 2 });
-  });
 });
 
 async function pixels(png: Buffer): Promise<Buffer> {

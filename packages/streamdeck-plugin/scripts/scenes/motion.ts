@@ -4,6 +4,7 @@
  * is deterministic on every machine.
  */
 
+import { PX_PER_FRAME, SCENE_INBETWEEN_FRAMES_FALLBACK } from "@phantomdeck/core";
 export interface Frame {
   width: number;
   height: number;
@@ -32,6 +33,14 @@ export function roundDiv(n: number, d: number): number {
   return n < 0 ? -q : q;
 }
 
+/**
+ * In-between count k of one pair, so the moving content advances about PX_PER_FRAME px per image.
+ * No usable shift (dx = 0) gives K0. Otherwise max(1, round(|dx| / PX_PER_FRAME) - 1), round half up.
+ */
+export function pairInBetweens(dx: number): number {
+  if (dx === 0) return SCENE_INBETWEEN_FRAMES_FALLBACK;
+  return Math.max(1, roundDiv(Math.abs(dx), PX_PER_FRAME) - 1);
+}
 interface Gray {
   width: number;
   height: number;

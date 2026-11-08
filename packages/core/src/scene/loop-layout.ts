@@ -3,7 +3,6 @@
  * The loop has F stored frames and two holds of H positions each, so N = F + 2H positions.
  * A hold repeats the stored frame at the end of a pass; it adds no files.
  */
-import { loopLength } from "./constants";
 
 export interface HoldLayout {
   /** Stored frame count. */
@@ -21,10 +20,30 @@ export interface SceneEntry extends HoldLayout {
   holdAfter: [number, number];
 }
 
-/** The entry the build writes for S source frames, K in-betweens and H hold positions. */
-export function sceneEntry(s: number, k: number, h: number): SceneEntry {
-  const f = loopLength(s, k);
-  return { F: f, H: h, N: f + 2 * h, holdAfter: [(s - 1) * (k + 1), (2 * s - 1) * (k + 1)] };
+/** Layout of the stored loop built from the in-between count of each pair. */
+export interface LoopLayout extends SceneEntry {
+  /** Stored index of the first frame of each pair, in loop order. */
+  pairStart: number[];
+}
+/**
+ * Layout of a loop of `counts.length` = 2S pairs (S per pass). `counts[n]` is the in-between count k of pair n.
+ * Each pair stores 1 + k frames, so F is their sum. `holdAfter` holds the stored indices of the last
+ * source frame of each pass: the first frame of pair S - 1 and of pair 2S - 1.
+ */
+export function buildLoopLayout(counts: readonly number[], hold: number): LoopLayout {
+  const m = counts.length;
+  if (m < 2 || m % 2 !== 0) throw new Error(`A loop needs an even number of pairs of 2 or more, got ${m}`);
+  for (const k of counts) {
+    if (!Number.isInteger(k) || k < 0) throw new Error(`In-between count must be an integer of 0 or more, got ${k}`);
+  }
+  const pairStart: number[] = [];
+  let f = 0;
+  for (const k of counts) {
+    pairStart.push(f);
+    f += 1 + k;
+  }
+  const s = m / 2;
+  return { F: f, H: hold, N: f + 2 * hold, holdAfter: [pairStart[s - 1]!, pairStart[m - 1]!], pairStart };
 }
 
 /** True if the entry is internally consistent: F + 2H = N and 0 <= a < b < F. */

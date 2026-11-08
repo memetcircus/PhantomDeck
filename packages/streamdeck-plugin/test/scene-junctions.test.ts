@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import sharp from "sharp";
-import { createSceneLibrary, loopLength, sceneEntry, sceneFrame, storedFrame } from "@phantomdeck/core";
+import { createSceneLibrary, buildLoopLayout, sceneFrame, storedFrame } from "@phantomdeck/core";
 import type { Col, Row } from "@phantomdeck/core";
-import { buildLoop } from "../scripts/scenes/loop";
+import { buildLoopDetailed } from "../scripts/scenes/loop";
 
 const silent = { debug() {}, info() {}, warn() {}, error() {} };
 
@@ -26,10 +26,11 @@ describe("scene loop junctions", () => {
   // Validates: Requirements 14.1, 14.13
   it("SC-9: every position, including holds, both junctions and the wrap, maps to a present non-blank tile", async () => {
     await fc.assert(
-      fc.asyncProperty(fc.integer({ min: 1, max: 8 }), fc.integer({ min: 0, max: 4 }), fc.integer({ min: 0, max: 12 }), async (s, k, h) => {
-        const loop = await buildLoop(await syntheticFrames(s), k);
-        const f = loopLength(s, k);
-        const entry = sceneEntry(s, k, h);
+      fc.asyncProperty(fc.integer({ min: 1, max: 8 }), fc.integer({ min: 0, max: 12 }), async (s, h) => {
+        const { frames: loop, counts } = await buildLoopDetailed(await syntheticFrames(s));
+        const layout = buildLoopLayout(counts, h);
+        const entry = { F: layout.F, H: layout.H, N: layout.N, holdAfter: layout.holdAfter };
+        const f = layout.F;
         const n = entry.N;
         expect(loop.length).toBe(f);
         expect(n).toBe(f + 2 * h);

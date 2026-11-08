@@ -12,18 +12,17 @@
  * Never writes into `assets/`. Output is deterministic: fixed resize kernel,
  * fixed PNG settings, no metadata, sorted file order.
  */
-import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import {
+  buildLoopLayout,
   holdFrames,
   keyTileFileName,
   LAYOUT,
-  SCENE_INBETWEEN_FRAMES,
+  SCENE_FRAME_INTERVAL_MS,
   SCENE_PAUSE_MS,
-  SCENE_SOURCE_STEP_MS,
-  sceneEntry,
   tileSvg,
 } from "@phantomdeck/core";
 import type { SceneEntry, TileKind } from "@phantomdeck/core";
@@ -33,7 +32,7 @@ import { trimBorders } from "./scenes/trim";
 import { DEFAULT_SCENE_MODE, normalizeFrame, SCENE_HEIGHT, SCENE_WIDTH } from "./scenes/normalize";
 import type { NormalizeMode } from "./scenes/normalize";
 import { correctSceneBackground } from "./scenes/background";
-import { buildLoop } from "./scenes/loop";
+import { buildLoopDetailed } from "./scenes/loop";
 import { sliceFrame, tileFileName } from "./scenes/slice";
 
 export const KEY_SIZE = 144;
@@ -181,15 +180,15 @@ export interface BuildScenesOptions {
   moods?: readonly string[];
   /** Normalize mode for the tiles. Defaults to DEFAULT_SCENE_MODE. */
   mode?: NormalizeMode;
-  /** In-between frames K. Defaults to SCENE_INBETWEEN_FRAMES. */
-  inbetweenFrames?: number;
 }
 
 export interface BuildScenesResult {
-  /** Stored frame count F per mood (S x 2 x (K + 1)): the number of frames with tile files. */
+  /** Stored frame count F per mood (sum over all pairs of 1 + k): the number of frames with tile files. */
   counts: Record<string, number>;
   /** The `scenes.json` entry per mood: `{ F, H, N, holdAfter }`. */
   scenes: Record<string, SceneEntry>;
+  /** Per mood: source frame count S, per-pair in-between counts and tile file count. */
+  stats: Record<string, { s: number; pairCounts: number[]; tileFiles: number }>;
   contactSheets: string[];
 }
 
@@ -245,7 +244,6 @@ export async function buildScenes(opts: BuildScenesOptions): Promise<BuildScenes
   }
   const mode = opts.mode ?? DEFAULT_SCENE_MODE;
   const moods = opts.moods ?? SCENE_MOODS;
-  const k = opts.inbetweenFrames ?? SCENE_INBETWEEN_FRAMES;
 
   // Read and validate everything before touching the output.
   const sources = new Map<string, Buffer[]>();
@@ -260,8 +258,8 @@ export async function buildScenes(opts: BuildScenesOptions): Promise<BuildScenes
 
   const counts: Record<string, number> = {};
   const scenes: Record<string, SceneEntry> = {};
-  // H comes from the exact interval, not from the rounded config value (R13.19).
-  const holds = holdFrames(SCENE_PAUSE_MS, SCENE_SOURCE_STEP_MS / (k + 1));
+  const stats: BuildScenesResult["stats"] = {};
+  const holds = holdFrames(SCENE_PAUSE_MS, SCENE_FRAME_INTERVAL_MS);
   const sheetFrames: Record<NormalizeMode, Buffer[]> = { cover: [], letterbox: [] };
 
   for (const mood of moods) {
@@ -271,7 +269,9 @@ export async function buildScenes(opts: BuildScenesOptions): Promise<BuildScenes
     }
     const normalized = await Promise.all(trimmed.map((f) => normalizeFrame(f, mode)));
     const corrected = await correctSceneBackground(normalized);
-    const loop = await buildLoop(corrected, k);
+    const { frames: loop, counts: pairCounts } = await buildLoopDetailed(corrected);
+    const layout = buildLoopLayout(pairCounts, holds);
+    if (layout.F !== loop.length) throw new Error(`Scene "${mood}": layout F ${layout.F} != ${loop.length} built frames`);
 
     const moodDir = path.join(outDir, mood);
     await mkdir(moodDir, { recursive: true });
@@ -281,8 +281,13 @@ export async function buildScenes(opts: BuildScenesOptions): Promise<BuildScenes
         await writeFile(path.join(moodDir, tileFileName(frame, t)), tiles[t]!);
       }
     }
-    counts[mood] = loop.length;
-    scenes[mood] = sceneEntry(corrected.length, k, holds);
+    const tileFiles = (await readdir(moodDir)).length;
+    if (tileFiles !== layout.F * 15) {
+      throw new Error(`Scene "${mood}": wrote ${tileFiles} tile files, expected F x 15 = ${layout.F * 15}`);
+    }
+    counts[mood] = layout.F;
+    scenes[mood] = { F: layout.F, H: layout.H, N: layout.N, holdAfter: layout.holdAfter };
+    stats[mood] = { s: corrected.length, pairCounts, tileFiles };
   }
 
   await writeFile(path.join(outDir, "scenes.json"), JSON.stringify(scenes) + "\n");
@@ -293,7 +298,7 @@ export async function buildScenes(opts: BuildScenesOptions): Promise<BuildScenes
     await writeFile(dest, await contactSheet(sheetFrames[m]));
     contactSheets.push(dest);
   }
-  return { counts, scenes, contactSheets };
+  return { counts, scenes, stats, contactSheets };
 }
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -305,7 +310,16 @@ export function buildOutputDirs(): { keys: string; scenes: string } {
   const pluginDir = path.join(pluginRoot, PLUGIN_FOLDER_NAME);
   return { keys: generatedKeysDir(pluginDir), scenes: generatedScenesDir(pluginDir) };
 }
+async function folderBytes(dir: string): Promise<number> {
+  let total = 0;
+  for (const e of await readdir(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    total += e.isDirectory() ? await folderBytes(p) : (await stat(p)).size;
+  }
+  return total;
+}
 export async function main(): Promise<void> {
+  const started = Date.now();
   const out = buildOutputDirs();
   const result = await buildKeyIcons({
     layout: LAYOUT,
@@ -320,6 +334,13 @@ export async function main(): Promise<void> {
     scenesSrcDir: path.join(repoRoot, "assets"),
     outDir: out.scenes,
   });
-  process.stdout.write(`Wrote scenes ${JSON.stringify(scenes.counts)}\n`);
+  for (const [mood, st] of Object.entries(scenes.stats)) {
+    const e = scenes.scenes[mood]!;
+    process.stdout.write(
+      `Scene ${mood}: S=${st.s} k=[${st.pairCounts.join(",")}] F=${e.F} H=${e.H} N=${e.N} holdAfter=[${e.holdAfter.join(",")}] tileFiles=${st.tileFiles}\n`,
+    );
+  }
+  process.stdout.write(`Scenes folder: ${await folderBytes(out.scenes)} bytes\n`);
+  process.stdout.write(`Scene build time: ${Date.now() - started} ms\n`);
   for (const sheet of scenes.contactSheets) process.stdout.write(`Contact sheet: ${sheet}\n`);
 }

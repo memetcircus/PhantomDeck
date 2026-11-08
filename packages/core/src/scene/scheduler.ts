@@ -8,10 +8,10 @@ import type { DeckPort } from "../deck-port";
 import type { Pos } from "../layout/types";
 import type { Logger } from "../logger";
 import type { Mood } from "../store";
-import { frameIntervalMs, SCENE_INBETWEEN_FRAMES, SCENE_SOURCE_STEP_MS } from "./constants";
+import { SCENE_FRAME_INTERVAL_MS } from "./constants";
 import { SCENE_COLS, SCENE_ROWS, type SceneLibrary } from "./library";
 
-export const DEFAULT_SCENE_INTERVAL_MS = frameIntervalMs(SCENE_SOURCE_STEP_MS, SCENE_INBETWEEN_FRAMES);
+export const DEFAULT_SCENE_INTERVAL_MS = SCENE_FRAME_INTERVAL_MS;
 
 export interface SchedulerClock {
   setInterval(fn: () => void, ms: number): unknown;
