@@ -1,3 +1,5 @@
+import { frameIntervalMs, SCENE_INBETWEEN_FRAMES, SCENE_SOURCE_STEP_MS } from "../scene/constants";
+
 export type ChatFocusStrategyName = "cmdL" | "assumeFocused" | "cmdShiftL";
 
 export interface Thresholds {
@@ -40,7 +42,7 @@ export const DEFAULTS = Object.freeze({
   wsPort: 9957,
   receiverPort: 9959,
   chatFocus: "cmdL" as ChatFocusStrategyName,
-  sceneFrameIntervalMs: 150,
+  sceneFrameIntervalMs: frameIntervalMs(SCENE_SOURCE_STEP_MS, SCENE_INBETWEEN_FRAMES),
   workTimeoutMs: 600000,
 });
 

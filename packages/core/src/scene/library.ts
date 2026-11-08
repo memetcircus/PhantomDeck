@@ -22,8 +22,12 @@ export interface SceneLibrary {
   frameCount(mood: Mood): number;
   /** The tile for `frame` (wrapped into range). Undefined if the file is missing. */
   tile(mood: Mood, row: Row, col: Col, frame: number): string | undefined;
-  /** Loads every tile of every mood into memory. Safe to call repeatedly. */
-  preload(): void;
+  /**
+   * Loads every tile into memory without blocking: `first` (default normal) frame by frame, then the
+   * other moods. Yields between frames through the injected scheduler. Safe to call repeatedly;
+   * a newer call replaces an older run that is still in progress.
+   */
+  preload(first?: Mood): void;
 }
 
 /** Wraps any integer frame into [0, n). Requires n >= 1. Correct for negative frames. */
@@ -62,7 +66,19 @@ function parseCounts(bytes: Uint8Array | undefined, logger: Logger): Record<Mood
   return counts;
 }
 
-export function createSceneLibrary(reader: SceneReader, logger: Logger): SceneLibrary {
+/** Runs `fn` later, on a fresh turn of the event loop. Injected so tests stay synchronous. */
+export type Defer = (fn: () => void) => void;
+
+const defaultDefer: Defer = (fn) => {
+  setImmediate(fn);
+};
+
+export function createSceneLibrary(
+  reader: SceneReader,
+  logger: Logger,
+  defer: Defer = defaultDefer,
+): SceneLibrary {
+  let run = 0;
   let counts: Record<Mood, number> | undefined;
   // A key maps to a data URI, or to null when the file was missing (read once either way).
   const cache = new Map<string, string | null>();
@@ -88,13 +104,26 @@ export function createSceneLibrary(reader: SceneReader, logger: Logger): SceneLi
       const f = sceneFrame(frame, getCounts()[mood]);
       return load(mood, f, row * SCENE_COLS + col);
     },
-    preload() {
+    preload(first = "normal") {
       const c = getCounts();
-      for (const m of MOODS) {
-        for (let f = 0; f < c[m]; f += 1) {
-          for (let t = 0; t < SCENE_TILES; t += 1) load(m, f, t);
+      const order = [first, ...MOODS.filter((m) => m !== first)];
+      run += 1;
+      const mine = run;
+      let mi = 0;
+      let f = 0;
+      const step = (): void => {
+        if (mine !== run) return; // replaced by a newer preload call
+        while (mi < order.length && f >= c[order[mi] as Mood]) {
+          mi += 1;
+          f = 0;
         }
-      }
+        if (mi >= order.length) return;
+        const m = order[mi] as Mood;
+        for (let t = 0; t < SCENE_TILES; t += 1) load(m, f, t);
+        f += 1;
+        defer(step);
+      };
+      defer(step);
     },
   };
 }

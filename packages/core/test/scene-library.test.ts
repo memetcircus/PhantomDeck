@@ -21,6 +21,12 @@ function fakeReader(counts: Record<Mood, number>, missing: Set<string> = new Set
   return { reader, reads };
 }
 
+/** A fake scheduler: deferred steps queue up until drained or run one at a time. */
+const queue: (() => void)[] = [];
+const defer = (fn: () => void): void => void queue.push(fn);
+const drain = (): void => {
+  for (let guard = 0; queue.length > 0 && guard < 100000; guard += 1) queue.shift()!();
+};
 describe("scene library", () => {
   // Validates: Requirements 14.1
   it("SC-1: tile(f) equals tile(f + n) and the wrapped index is in [0, n)", () => {
@@ -44,13 +50,14 @@ describe("scene library", () => {
   // Validates: Requirements 14.7
   it("reads each file once, including repeated and wrapped requests", () => {
     const { reader, reads } = fakeReader({ normal: 6, worried: 5, onfire: 6 });
-    const lib = createSceneLibrary(reader, createSilentLogger());
+    const lib = createSceneLibrary(reader, createSilentLogger(), defer);
     expect(lib.frameCount("worried")).toBe(5);
     for (let i = 0; i < 3; i += 1) lib.tile("normal", 0, 0, 0);
     lib.tile("normal", 0, 0, 6);
     expect(reads.get(tilePath("normal", 0, 0))).toBe(1);
     lib.preload();
     lib.preload();
+    drain();
     expect(reads.get("scenes.json")).toBe(1);
     expect(reads.size).toBe(1 + (6 + 5 + 6) * 15);
     expect([...reads.values()].every((c) => c === 1)).toBe(true);
@@ -76,5 +83,34 @@ describe("scene library", () => {
   it("falls back to one frame when scenes.json is missing", () => {
     const lib = createSceneLibrary({ read: () => undefined }, createSilentLogger());
     expect(lib.frameCount("onfire")).toBe(1);
+  });
+
+  // Validates: Requirements 14.1
+  it("preloads the current mood first, then the others, one frame per yield", () => {
+    queue.length = 0;
+    const { reader, reads } = fakeReader({ normal: 3, worried: 2, onfire: 2 });
+    const lib = createSceneLibrary(reader, createSilentLogger(), defer);
+    lib.preload("onfire");
+    expect(reads.size).toBe(1); // only scenes.json: no tile is read before the first yield
+    queue.shift()!();
+    expect(reads.size).toBe(1 + 15); // scenes.json + frame 0 of onfire
+    expect([...reads.keys()].every((k) => k === "scenes.json" || k.startsWith("onfire/frame-00"))).toBe(true);
+    drain();
+    const order = [...reads.keys()].filter((k) => k !== "scenes.json").map((k) => k.split("/")[0]);
+    const firstOther = order.findIndex((m) => m !== "onfire");
+    expect(order.slice(0, firstOther).every((m) => m === "onfire")).toBe(true);
+    expect(order.slice(firstOther).includes("onfire")).toBe(false);
+    expect(reads.size).toBe(1 + (3 + 2 + 2) * 15);
+  });
+  // Validates: Requirements 14.6
+  it("a missing tile during preload never throws and is read once", () => {
+    queue.length = 0;
+    const missing = new Set([tilePath("normal", 1, 4)]);
+    const { reader, reads } = fakeReader({ normal: 2, worried: 1, onfire: 1 }, missing);
+    const lib = createSceneLibrary(reader, createSilentLogger(), defer);
+    lib.preload();
+    drain();
+    expect(lib.tile("normal", 0, 4, 1)).toBeUndefined();
+    expect(reads.get(tilePath("normal", 1, 4))).toBe(1);
   });
 });

@@ -127,6 +127,24 @@ describe("scene scheduler", () => {
     expect(t.calls.map((c) => c.image)).toEqual(["tile:normal:0:0:0", "tile:normal:1:0:0", "tile:worried:2:0:0"]);
   });
 
+  // Validates: Requirements 14.5
+  it("a mood change issues no blank image, even when the new mood has a missing tile", async () => {
+    const t = setup({
+      cells: [{ row: 0, col: 0 }],
+      library: fakeLibrary({ normal: 6, worried: 5, onfire: 6 }, (m) => m === "worried"),
+    });
+    t.scheduler.start();
+    await flush();
+    t.mood.value = "worried";
+    t.fire();
+    await flush();
+    t.mood.value = "onfire";
+    t.fire();
+    await flush();
+    expect(t.calls.map((c) => c.image)).toEqual(["tile:normal:0:0:0", "tile:onfire:2:0:0"]);
+    expect(t.calls.every((c) => c.image.length > 0)).toBe(true);
+    expect(t.scheduler.frame()).toBe(3);
+  });
   // Validates: Requirements 14.8
   it("SC-6: a tick issues nothing while earlier writes are pending, and does not advance", async () => {
     await fc.assert(

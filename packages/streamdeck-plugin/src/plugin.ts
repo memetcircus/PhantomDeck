@@ -60,6 +60,7 @@ const library = createSceneLibrary(
 );
 
 let lastEpoch = 0;
+let lastWorkActive = false;
 let renderer: Renderer | undefined;
 
 const store: DeckStore = new DeckStore({
@@ -69,6 +70,8 @@ const store: DeckStore = new DeckStore({
   work: { inactivityTimeoutMs: config.workTimeoutMs },
   onEffect: (effect) => logger.debug(`No flow wired yet for action ${effect.action}`),
   onChange: (snapshot) => {
+    if (snapshot.workActive && !lastWorkActive) library.preload(snapshot.mood);
+    lastWorkActive = snapshot.workActive;
     if (snapshot.epoch !== lastEpoch) {
       lastEpoch = snapshot.epoch;
       renderer?.applyView(snapshot.router);
@@ -109,6 +112,7 @@ streamDeck.actions.registerAction(
   }),
 );
 
+library.preload(store.getSnapshot().mood);
 const hookServer = createHookServer({
   port: config.httpPort,
   logger,
