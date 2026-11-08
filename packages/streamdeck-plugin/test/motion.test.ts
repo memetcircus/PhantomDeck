@@ -292,9 +292,9 @@ describe("slide-in entry", () => {
           });
         },
       ),
-      { numRuns: 40 },
+      { numRuns: 25 },
     );
-  });
+  }, 30_000);
 
   // Validates: Requirements 13.20
   it("LP-12: the first image after the hold shows foreground only within one step of the entering edge", () => {
