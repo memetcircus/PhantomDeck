@@ -20,21 +20,21 @@ export const LAYOUT: Layout = {
   home: [
     // Row 0
     action("home.screenshot", "Screenshot", "screenshot", { art: "screenshot" }),
-    action("home.voice", "Voice", "voice"),
-    opener("home.snippets", "Snippets", "snippets"),
-    opener("home.ops", "Kiro Ops", "ops"),
-    opener("home.sessions", "Sessions", "sessions", { phase: 2, excludeFromAnimation: true }),
+    action("home.voice", "Voice", "voice", { art: "voice" }),
+    opener("home.snippets", "Snippets", "snippets", { art: "snippets" }),
+    opener("home.ops", "Kiro Ops", "ops", { art: "kiro_ops" }),
+    opener("home.sessions", "Sessions", "sessions", { art: "sessions", phase: 2, excludeFromAnimation: true }),
     // Row 1
     action("home.struct", "Struct", "struct", { art: "struct" }),
-    opener("home.git", "Git", "git"),
-    opener("home.specs", "Specs", "specs"),
+    opener("home.git", "Git", "git", { art: "git" }),
+    opener("home.specs", "Specs", "specs", { art: "specs" }),
     action("home.go", "Go!", "go", { art: "go" }),
     action("home.ask-kiro", "Ask Kiro", "ask-kiro", { art: "ask_kiro" }),
     // Row 2
     action("home.term-to-chat", "Term to Chat", "term-to-chat", { art: "term_to_chat" }),
-    opener("home.stats", "Stats", "stats", PHASE_2),
-    opener("home.rec", "Rec", "rec"),
-    opener("home.kiro-cli", "Kiro CLI", "kiro-cli", PHASE_2),
+    opener("home.stats", "Stats", "stats", { art: "stats", ...PHASE_2 }),
+    opener("home.rec", "Rec", "rec", { art: "rec" }),
+    opener("home.kiro-cli", "Kiro CLI", "kiro-cli", { art: "kiro_cli", ...PHASE_2 }),
     action("home.stop", "Stop", "stop", { art: "stop", excludeFromAnimation: true }),
   ],
   drawers: {

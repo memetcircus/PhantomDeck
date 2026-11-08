@@ -96,6 +96,8 @@ describe("art versus placeholders match R3 (R3.7)", () => {
     const backs = DRAWER_IDS.map((d) => `${d}:Back=back`);
     const rest = [
       "home:Screenshot=screenshot", "home:Struct=struct", "home:Go!=go", "home:Ask Kiro=ask_kiro", "home:Term to Chat=term_to_chat", "home:Stop=stop",
+      "home:Voice=voice", "home:Snippets=snippets", "home:Kiro Ops=kiro_ops", "home:Sessions=sessions", "home:Git=git",
+      "home:Specs=specs", "home:Stats=stats", "home:Rec=rec", "home:Kiro CLI=kiro_cli",
       "snippets:Be Honest=be_honest", "snippets:Don't Code Yet=dont_code_yet", "snippets:Show Options=show_options",
       "snippets:Explain Why=explain_why", "snippets:Keep Short=keep_short", "snippets:No Tests=no_tests",
       "ops:Criticize=criticize", "ops:Refactor=refactor", "ops:Write Tests=write_tests", "ops:Explain=explain", "ops:Fix Bug=fix_bug",
@@ -112,7 +114,6 @@ describe("art versus placeholders match R3 (R3.7)", () => {
     const placeholders = named((k) => k.art === undefined && k.kind !== "stat" && (k.kind !== "empty" || k.label !== ""));
     expect([...placeholders].sort()).toEqual(
       [
-        "home:Voice", "home:Snippets", "home:Kiro Ops", "home:Sessions", "home:Git", "home:Specs", "home:Stats", "home:Rec", "home:Kiro CLI",
         "git:Review Changes", "git:PR Description", "git:Resolve Conflicts",
         "specs:Next Task", "specs:Update Spec",
         "sessions:Previous Tab", "sessions:Next Tab", "sessions:Close Session", "sessions:Find in Chat",

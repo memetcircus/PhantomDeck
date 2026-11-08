@@ -126,7 +126,7 @@ Keys with finished art (use the file by name; image content was not visually che
 
 | Page | Keys |
 |---|---|
-| Home | Screenshot (`screenshot`), Struct (`struct`), Go! (`go`), Ask Kiro (`ask_kiro`), Term to Chat (`term_to_chat`), Stop (`stop`) |
+| Home | Screenshot (`screenshot`), Struct (`struct`), Go! (`go`), Ask Kiro (`ask_kiro`), Term to Chat (`term_to_chat`), Stop (`stop`), Voice (`voice`), Snippets (`snippets`), Kiro Ops (`kiro_ops`), Sessions (`sessions`), Git (`git`), Specs (`specs`), Stats (`stats`), Rec (`rec`), Kiro CLI (`kiro_cli`) |
 | All drawers | BACK (`back`) |
 | Snippets | Be Honest (`be_honest`), Don't Code Yet (`dont_code_yet`), Show Options (`show_options`), Explain Why (`explain_why`), Keep Short (`keep_short`), No Tests (`no_tests`) |
 | Kiro Ops | Criticize (`criticize`), Refactor (`refactor`), Write Tests (`write_tests`), Explain (`explain`), Fix Bug (`fix_bug`), Optimize (`optimize`), Review (`review`), Document (`document`), Simplify (`simplify`) |
@@ -139,7 +139,6 @@ Keys that need a generated text placeholder:
 
 | Page | Keys |
 |---|---|
-| Home (9 openers and inputs) | Voice, Snippets, Kiro Ops, Sessions, Git, Specs, Stats, Rec, Kiro CLI |
 | Git | Review Changes, PR Description, Resolve Conflicts |
 | Specs | Next Task, Update Spec |
 | Sessions | Previous Tab, Next Tab, Close Session, Find in Chat |
