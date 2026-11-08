@@ -67,3 +67,16 @@ Confirmed by the owner on the real deck:
 - The motion is still a little choppy.
 - The deck returned to the home page when the animation finished (the Stop hook was delivered this time).
 
+## Task 8.15: normal scene accepted (exhaustive shift search, narrow-window blend, 66 ms)
+
+Confirmed by the owner on the real deck, normal scene only:
+
+- The two jumps seen when the pumpkin nearly vanishes at the right and at the left of the deck are fixed.
+- The motion is smooth and no longer feels robotic.
+- The entry (blank start, ghost enters from the right with the pumpkin behind it) is good.
+- The deck returns home when Kiro finishes.
+
+Not yet checked on the deck: the worried and onfire scenes. They need the mood to change, which depends on task 12.5 (health polling wired to the store); until then the mood stays `normal`.
+
+Known remaining single-image artifacts seen in the review strips (normal frames 17, 20, 32; worried frames 22, 30): a half-faded sprite at the middle of a pair. The owner did not report them on the deck.
+
