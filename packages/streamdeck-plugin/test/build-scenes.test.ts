@@ -87,14 +87,14 @@ describe("scene build step", () => {
     const out = await tmp();
     const { counts } = await buildScenes({ scenesSrcDir: src, outDir: out });
     // Flat fixtures have no foreground and no usable shift: the two entries are full-width slide-ins
-    // (D = 720, m = 12 in-betweens), every other pair is a K0 cross-dissolve: F = 2 x 13 + (2S) x (1 + K0).
+    // (D = 720, m = 15 in-betweens), every other pair is a K0 cross-dissolve: F = 2 x 16 + (2S) x (1 + K0).
     expect(K0).toBe(2);
-    expect(SCENE_FRAME_INTERVAL_MS).toBe(83);
-    expect(counts).toEqual({ normal: 32, worried: 44, onfire: 68 });
+    expect(SCENE_FRAME_INTERVAL_MS).toBe(66);
+    expect(counts).toEqual({ normal: 38, worried: 50, onfire: 74 });
     expect(JSON.parse(await readFile(path.join(out, "scenes.json"), "utf8"))).toEqual({
-      normal: { F: 32, H: 10, N: 52, holdAfter: [0, 16] },
-      worried: { F: 44, H: 10, N: 64, holdAfter: [0, 22] },
-      onfire: { F: 68, H: 10, N: 88, holdAfter: [0, 34] },
+      normal: { F: 38, H: 12, N: 62, holdAfter: [0, 19] },
+      worried: { F: 50, H: 12, N: 74, holdAfter: [0, 25] },
+      onfire: { F: 74, H: 12, N: 98, holdAfter: [0, 37] },
     });
     for (const [mood, n] of Object.entries(counts)) {
       expect((await readdir(path.join(out, mood))).length).toBe(n * 15);
@@ -151,7 +151,7 @@ describe("scene build step", () => {
       const e = scenes[mood]!;
       // LP-3: F is the sum of (1 + k) over the pairs and equals the frames written.
       expect(stats[mood]!.pairCounts.reduce((t, k) => t + 1 + k, 0)).toBe(n);
-      expect(e).toEqual({ F: n, H: 10, N: n + 20, holdAfter: e.holdAfter });
+      expect(e).toEqual({ F: n, H: 12, N: n + 24, holdAfter: e.holdAfter });
       const starts = stats[mood]!.pairCounts.map((_, i, all) => all.slice(0, i).reduce((t, k) => t + 1 + k, 0));
       const sIn = stats[mood]!.s;
       // 2S + 2 pairs; base sequence clean, mirrored, clean, forward: the clean frames sit at base positions 0 and S + 1.

@@ -5,11 +5,12 @@ import { buildLoopLayout, isValidEntry, storedFrame } from "../src/scene/loop-la
 
 describe("loop layout", () => {
   it("shipped constants and a hand-computed layout", () => {
-    expect(SCENE_FRAME_INTERVAL_MS).toBe(83);
+    expect(SCENE_FRAME_INTERVAL_MS).toBe(66);
     expect(SCENE_PAUSE_MS).toBe(800);
-    expect(PX_PER_FRAME).toBe(55);
+    expect(PX_PER_FRAME).toBe(44);
     expect(SCENE_INBETWEEN_FRAMES_FALLBACK).toBe(2);
-    expect(holdFrames(SCENE_PAUSE_MS, SCENE_FRAME_INTERVAL_MS)).toBe(10);
+    expect(holdFrames(SCENE_PAUSE_MS, SCENE_FRAME_INTERVAL_MS)).toBe(12);
+    expect(holdFrames(800, 66)).toBe(12);
     // S = 1: base sequence clean, mirror(F0), clean, F0. Pairs: entry 1, fade 2, entry 3, fade 2. Clean frames at stored 0 and 5.
     expect(buildLoopLayout([1, 2, 3, 2], 10)).toEqual({
       F: 12,

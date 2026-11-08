@@ -127,22 +127,22 @@ describe("motion-compensated in-betweens", () => {
     );
   });
 
-  it("pairInBetweens: K0 for dx = 0, otherwise max(1, round(|dx| / 55) - 1) with half up", () => {
+  it("pairInBetweens: K0 for dx = 0, otherwise max(1, round(|dx| / 44) - 1) with half up", () => {
     expect(SCENE_INBETWEEN_FRAMES_FALLBACK).toBe(2);
     expect(pairInBetweens(0)).toBe(2);
     // The owner's measured shifts.
-    expect([103, 162, 207, 184].map(pairInBetweens)).toEqual([1, 2, 3, 2]);
-    expect(pairInBetweens(-207)).toBe(3);
+    expect([103, 162, 207, 184].map(pairInBetweens)).toEqual([1, 3, 4, 3]);
+    expect(pairInBetweens(-207)).toBe(4);
     expect(pairInBetweens(1)).toBe(1);
-    expect(pairInBetweens(82)).toBe(1); // 82 / 55 = 1.49 rounds to 1, clamped to 1
-    expect(pairInBetweens(83)).toBe(1); // 1.51 rounds to 2, minus 1
-    expect(pairInBetweens(137)).toBe(1); // 2.49 -> 2 -> 1
-    expect(pairInBetweens(138)).toBe(2); // 2.51 -> 3 -> 2
-    expect(pairInBetweens(Math.floor(PX_PER_FRAME * 2.5))).toBe(1); // 137.5 floors to 137
-    expect(pairInBetweens(DX_MAX)).toBe(6); // 360 / 55 = 6.55 -> 7 -> 6
+    expect(pairInBetweens(65)).toBe(1); // 65 / 44 = 1.48 rounds to 1, clamped to 1
+    expect(pairInBetweens(66)).toBe(1); // 1.5 rounds to 2, minus 1
+    expect(pairInBetweens(109)).toBe(1); // 2.48 -> 2 -> 1
+    expect(pairInBetweens(110)).toBe(2); // 2.5 -> 3 -> 2
+    expect(pairInBetweens(Math.floor(PX_PER_FRAME * 2.5))).toBe(2); // 110
+    expect(pairInBetweens(DX_MAX)).toBe(7); // 360 / 44 = 8.18 -> 8 -> 7
   });
   // Validates: Requirements 13.10, 13.16
-  it("LP-9: the block moves about 55 px between consecutive images of a pair", () => {
+  it("LP-9: the block moves about 44 px between consecutive images of a pair", () => {
     fc.assert(
       fc.property(
         fc.integer({ min: 16, max: 60 }),
@@ -247,9 +247,9 @@ describe("slide-in entry", () => {
 
   it("slideInCount follows the constant-speed rule", () => {
     expect(slideInCount(1)).toBe(1);
-    expect(slideInCount(82)).toBe(1);
-    expect(slideInCount(83)).toBe(1);
-    expect(slideInCount(138)).toBe(2);
+    expect(slideInCount(65)).toBe(1);
+    expect(slideInCount(66)).toBe(1);
+    expect(slideInCount(110)).toBe(2);
     expect(slideInCount(720)).toBe(roundDiv(720, PX_PER_FRAME) - 1);
   });
 
