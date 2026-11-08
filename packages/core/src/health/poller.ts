@@ -59,6 +59,16 @@ export function createHealthPoller(opts: HealthPollerOptions): HealthPoller {
   /** Last seen size per file path, for growth detection. */
   const sizes = new Map<string, number>();
 
+  /** Last logged line, so a steady value is logged once instead of every 3 s. Numbers only, no contents. */
+  let lastLogged = "";
+  function logHealth(health: { usage: number | null; media: number } | null, m: Mood): void {
+    if (!logger || health === null) return;
+    const line = `health: usage=${health.usage ?? "unknown"} media=${health.media} mood=${m}`;
+    if (line === lastLogged) return;
+    lastLogged = line;
+    logger.debug(line);
+  }
+
   function poll(): void {
     const snap = store.getSnapshot();
     if (!snap.workActive) return;
@@ -73,7 +83,10 @@ export function createHealthPoller(opts: HealthPollerOptions): HealthPoller {
     const prev = sizes.get(path);
     if (st) sizes.set(path, st.size);
     const grew = st !== null && prev !== undefined && st.size > prev;
-    store.setMood(moodFromHealth(reader.read(path), thresholds));
+    const health = reader.read(path);
+    const next = moodFromHealth(health, thresholds);
+    logHealth(health, next);
+    store.setMood(next);
     if (grew && id !== null) {
       logger?.debug("health poll: session file grew");
       store.hookEvent({ type: "ACTIVITY", id });
@@ -96,6 +109,7 @@ export function createHealthPoller(opts: HealthPollerOptions): HealthPoller {
     first = null;
     interval = null;
     sizes.clear();
+    lastLogged = "";
   }
 
   return {

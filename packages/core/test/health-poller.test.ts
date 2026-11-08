@@ -8,6 +8,7 @@ import { createSessionLocator } from "../src/health/locator";
 import { createHealthPoller, type PollTimer } from "../src/health/poller";
 import { createHealthReader } from "../src/health/reader";
 import { DeckStore } from "../src/store";
+import type { Logger } from "../src/logger";
 import type { Mood, StoreSnapshot } from "../src/store";
 
 const ICONS_DIR = join(dirname(fileURLToPath(import.meta.url)), "../../../assets/icons");
@@ -58,7 +59,7 @@ function line(payload: object): string {
 }
 const usage = (pct: number): string => line({ key: "contextUsage", value: { usagePercentage: pct } });
 
-function setup() {
+function setup(logger?: Logger) {
   const timer = new FakeTimer();
   let content = "";
   let exists = true;
@@ -93,6 +94,7 @@ function setup() {
     reader: createHealthReader(fs),
     stat: fs.stat,
     timer,
+    logger,
   });
   return {
     store,
@@ -169,6 +171,25 @@ describe("health poller", () => {
     t.timer.advance(3000);
     expect(t.snaps.length).toBeGreaterThan(count); // ACTIVITY notified
     expect(t.store.getSnapshot().workActive).toBe(true);
+  });
+
+  /** **Validates: Requirements 11.8** */
+  it("logs usage, media and mood at debug level once per change, and nothing else", () => {
+    const lines: string[] = [];
+    const rec = (level: string) => (m: string) => void lines.push(`${level}:${m}`);
+    const t = setup({ debug: rec("debug"), info: rec("info"), warn: rec("warn"), error: rec("error") });
+    t.append(line({ type: "user", images: [1, 2], text: "SECRET" }) + usage(62));
+    t.store.hookEvent({ type: "SUBMIT", id: "sess_a" });
+    t.timer.advance(0);
+    t.timer.advance(6000); // unchanged values add no line
+    t.append(usage(80));
+    t.timer.advance(3000);
+    expect(lines.filter((l) => l.includes("health:"))).toEqual([
+      "debug:health: usage=62 media=2 mood=worried",
+      "debug:health: usage=80 media=2 mood=onfire",
+    ]);
+    expect(lines.join("\n")).not.toContain("SECRET");
+    expect(lines.every((l) => l.startsWith("debug:"))).toBe(true);
   });
 
   it("unknown or missing file gives normal and does not throw", () => {

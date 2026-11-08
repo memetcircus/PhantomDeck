@@ -16,9 +16,10 @@ import {
   loadConfig,
   SHIPPED_PHASE,
 } from "@phantomdeck/core";
-import type { Logger } from "@phantomdeck/core";
+import type { HealthPoller, Logger } from "@phantomdeck/core";
 import { PluginDeckPort } from "./deck-port";
 import { generatedKeysDir, generatedScenesDir } from "./generated-dir";
+import { createHealthWiring, createNodeHealthFs, createNodeTimer, defaultSessionsRoot } from "./health-wiring";
 import { MacAutomation } from "./mac-automation";
 import { ProfileManager } from "./profile-manager";
 import { SlotAction } from "./slot-action";
@@ -62,6 +63,7 @@ const library = createSceneLibrary(
 let lastEpoch = 0;
 let lastWorkActive = false;
 let renderer: Renderer | undefined;
+let healthPoller: HealthPoller | undefined;
 
 const store: DeckStore = new DeckStore({
   registry: drawers,
@@ -76,7 +78,20 @@ const store: DeckStore = new DeckStore({
       lastEpoch = snapshot.epoch;
       renderer?.applyView(snapshot.router);
     }
+    // Starts and stops health polling with the work state (R11.7) and sets the mood (R12.7).
+    healthPoller?.onSnapshot(snapshot);
   },
+});
+
+// Session health polling over ~/.kiro/sessions. The thresholds come from the loaded config (R12.6).
+healthPoller = createHealthWiring({
+  store,
+  fs: createNodeHealthFs(),
+  root: defaultSessionsRoot(),
+  timer: createNodeTimer(),
+  now: () => Date.now(),
+  thresholds: config.thresholds,
+  logger,
 });
 
 renderer = new Renderer({
