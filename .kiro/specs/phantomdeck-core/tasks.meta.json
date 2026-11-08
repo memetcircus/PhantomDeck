@@ -633,6 +633,102 @@
         "chatSessionId": "sess_5a11d54b-ca3b-476c-a022-aa70d0919e92",
         "timestamp": 1794061709448
       }
+    ],
+    "8.4 Scene constants and the alternating loop in the asset build": [
+      {
+        "executionId": "0a205ebc-ba1b-4952-9c05-68a7a6fe8e52",
+        "chatSessionId": "sess_b0a8fd87-9f66-48b9-b821-198ce8a638e2",
+        "timestamp": 1794126224309
+      },
+      {
+        "executionId": "0a205ebc-ba1b-4952-9c05-68a7a6fe8e52",
+        "chatSessionId": "sess_b0a8fd87-9f66-48b9-b821-198ce8a638e2",
+        "timestamp": 1794126361969
+      }
+    ],
+    "8.5 Scene library and interval for the alternating loop": [
+      {
+        "executionId": "0a205ebc-ba1b-4952-9c05-68a7a6fe8e52",
+        "chatSessionId": "sess_b0a8fd87-9f66-48b9-b821-198ce8a638e2",
+        "timestamp": 1794126407610
+      },
+      {
+        "executionId": "0a205ebc-ba1b-4952-9c05-68a7a6fe8e52",
+        "chatSessionId": "sess_b0a8fd87-9f66-48b9-b821-198ce8a638e2",
+        "timestamp": 1794126623598
+      }
+    ],
+    "8.6 Motion-compensated in-between frames": [
+      {
+        "executionId": "5ce1a6d7-94a9-4116-b895-13c258170c36",
+        "chatSessionId": "sess_b0a8fd87-9f66-48b9-b821-198ce8a638e2",
+        "timestamp": 1794138092900
+      },
+      {
+        "executionId": "5ce1a6d7-94a9-4116-b895-13c258170c36",
+        "chatSessionId": "sess_b0a8fd87-9f66-48b9-b821-198ce8a638e2",
+        "timestamp": 1794138941035
+      }
+    ],
+    "8.7 Hold frames and the position map": [
+      {
+        "executionId": "5ce1a6d7-94a9-4116-b895-13c258170c36",
+        "chatSessionId": "sess_b0a8fd87-9f66-48b9-b821-198ce8a638e2",
+        "timestamp": 1794138941159
+      },
+      {
+        "executionId": "5ce1a6d7-94a9-4116-b895-13c258170c36",
+        "chatSessionId": "sess_b0a8fd87-9f66-48b9-b821-198ce8a638e2",
+        "timestamp": 1794139145275
+      }
+    ],
+    "8.8 Constant-speed in-between counts": [
+      {
+        "executionId": "009aba75-f67b-4749-b855-85b7c5faf8e6",
+        "chatSessionId": "sess_b0a8fd87-9f66-48b9-b821-198ce8a638e2",
+        "timestamp": 1794140256824
+      },
+      {
+        "executionId": "009aba75-f67b-4749-b855-85b7c5faf8e6",
+        "chatSessionId": "sess_b0a8fd87-9f66-48b9-b821-198ce8a638e2",
+        "timestamp": 1794140588599
+      }
+    ],
+    "8.9 Clean pause frame": [
+      {
+        "executionId": "009aba75-f67b-4749-b855-85b7c5faf8e6",
+        "chatSessionId": "sess_b0a8fd87-9f66-48b9-b821-198ce8a638e2",
+        "timestamp": 1794140588675
+      },
+      {
+        "executionId": "009aba75-f67b-4749-b855-85b7c5faf8e6",
+        "chatSessionId": "sess_b0a8fd87-9f66-48b9-b821-198ce8a638e2",
+        "timestamp": 1794140959951
+      }
+    ],
+    "8.10 Blank start and slide-in entry": [
+      {
+        "executionId": "1acbc694-3ce9-4b74-b600-f3d31725badb",
+        "chatSessionId": "sess_b0a8fd87-9f66-48b9-b821-198ce8a638e2",
+        "timestamp": 1794142736637
+      },
+      {
+        "executionId": "1acbc694-3ce9-4b74-b600-f3d31725badb",
+        "chatSessionId": "sess_b0a8fd87-9f66-48b9-b821-198ce8a638e2",
+        "timestamp": 1794143987292
+      }
+    ],
+    "8.11 Higher image rate": [
+      {
+        "executionId": "1acbc694-3ce9-4b74-b600-f3d31725badb",
+        "chatSessionId": "sess_b0a8fd87-9f66-48b9-b821-198ce8a638e2",
+        "timestamp": 1794143987371
+      },
+      {
+        "executionId": "1acbc694-3ce9-4b74-b600-f3d31725badb",
+        "chatSessionId": "sess_b0a8fd87-9f66-48b9-b821-198ce8a638e2",
+        "timestamp": 1794144307857
+      }
     ]
   }
 }

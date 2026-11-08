@@ -1,0 +1,69 @@
+# Phase 1 first deck check (task 11.3)
+
+Date started: 2026-11-08
+Task: phantomdeck-core 11.3. Requirements: 3.2, 3.3, 9.1, 9.2, 9.6.
+
+Only results the owner confirmed are recorded here. Items without a confirmation are listed as open.
+
+## Setup
+
+- Plugin linked with `streamdeck link`. The bundled profile installs as `PhantomDeck` after the owner deleted the hand-made profile and the "PhantomDeck copy" that the app created.
+- Global hook installed with `install-hooks` (port 9958). The workspace copy in `.kiro/hooks` keeps the `__PORT__` placeholder, so it sends nothing.
+- Kiro IDE 1.4.86, Stream Deck app 7.6, classic 15-key MK.2.
+
+## Findings during the check
+
+- The generated key images were written outside the plugin folder, so the deck showed no art. Fixed by a shared path helper (commit 88f801b).
+- The Stream Deck app does not draw SVG text in key images. Placeholder labels were blank until the build rendered them to PNG (commit 22f6199). Relevant to spike S2 (task 11.4).
+- Sessions, Stats and Kiro CLI are Phase 2 keys. They show a dimmed icon (commit 69942f0).
+
+## Checklist
+
+| # | Item | Result |
+|---|---|---|
+| 1 | Home page on the physical deck shows the same 15 keys as the app preview: icons in the right positions, Sessions, Stats and Kiro CLI dimmed | Confirmed by the owner |
+| 2 | After a prompt is sent in Kiro, the deck shows the working screen with only Stop live | The deck reacted to the prompt: confirmed by the owner. Not yet answered: Stop stays the live key, other keys do nothing, animation is smooth |
+| 3 | Stop returns the deck to the home page | Failed: the owner pressed Stop and the working animation did not stop. The plugin log shows 12 presses, each followed by `No flow wired yet for action stop`. The Stop flow is task 14.5, which is not done; `DeckStore.stopKey()` exists but nothing calls it. Owner decision: leave Stop to 14.5. Expected behaviour: pressing Stop ends the working animation and the deck goes home; it does not cancel Kiro's work |
+| 4 | When the agent finishes, the deck returns to the home page | Open |
+| 5 | The deck switches to PhantomDeck when Kiro launches (task 11.2) | Open |
+
+## Owner feedback on the working animation
+
+Reported by the owner on the real deck; not yet changed.
+
+- The pumpkin chases the ghost too fast.
+- The chase always runs left to right and then restarts at the left. The owner wants the next pass to be the mirror image (the pumpkin chases the ghost from right to left), then left to right again, and so on.
+
+## Task 8.6: first run of the alternating scene (K = 2, 400 ms step, 133 ms interval)
+
+Confirmed by the owner on the real deck:
+
+- The chase alternates direction: yes.
+- Speed: too slow.
+- Motion: not smooth, like a slide show. The cross-dissolve in-between frames fade the objects in and out, they do not move them.
+- The pause after both creatures have left the deck is too short; the next pass starts too quickly.
+- No stutter, freeze or skipped frames at a 133 ms interval (about 7.5 frames per second, 15 keys). Not measured in the log.
+
+## Task 8.8: second run (motion-compensated in-betweens, 250 ms step, 83 ms interval, 800 ms hold)
+
+Confirmed by the owner on the real deck:
+
+- Smoothness: a little smoother than before.
+- Speed: uneven. The chase speeds up and then stops suddenly at both ends.
+- Pause: it starts on the last source frame, which still shows dust (smoke) at the bottom left. The owner wants the pause to start on a clean, empty background.
+- No ghosting or jumps seen. No stutter.
+- The deck did not return to the home page when Kiro finished.
+
+Finding for the last item (plugin log and Kiro log, same run): the plugin received `prompt-submit` at 15:03:00 and no `agent-stop` afterwards. Kiro's own log shows hook invocations at 15:03:00 (prompt submit) and none at about 15:03:34, when the session file stopped changing. A manual POST to the hook server returned 204, so the server was working. The Stop hook was not delivered by Kiro for this turn, while it was delivered for earlier turns (for example 07:55:42 and 14:59:51).
+
+## Task 8.8 / 8.9 run (constant speed, clean pause frame, 83 ms)
+
+Confirmed by the owner on the real deck:
+
+- Speed: steady.
+- Pause: it now starts on a clean purple screen.
+- The loop started in the wrong place: the working screen opened with the pumpkin already on the deck. The owner wants the scene to start on the blank purple background, then the ghost enters from the right edge and runs left while the pumpkin chases it.
+- The fade-in of the creatures after the pause looks bad.
+- The motion is still a little choppy.
+- The deck returned to the home page when the animation finished (the Stop hook was delivered this time).
+
