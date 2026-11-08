@@ -211,7 +211,7 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - In `scene/constants.ts` only: `SCENE_FRAME_INTERVAL_MS` 83 -> 66 and `PX_PER_FRAME` 55 -> 44. H becomes 12. The `sceneFrameIntervalMs` config default becomes 66 through the constant. Update every test that hard-codes 83, 55 or 10.
     - Tests: the config default equals 66 and an invalid value falls back to it; `holdFrames(800, 66)` = 12; the LP-9 and LP-13 bounds still hold with the new constant; the real build prints F and N per mood, the scenes folder size and the file count.
     - _Requirements: 13.11, 13.18, 14.12, 14.14_
-  - [-] 8.12 Substitute shift for rejected in-pass pairs
+  - [x] 8.12 Substitute shift for rejected in-pass pairs
     - Add a pure `substituteShifts(shifts)` to the motion module. For each in-pass pair whose estimated shift was rejected (0), use the integer mean of the nearest earlier and the nearest later usable in-pass pair of the same pass, rounded half away from zero. If only one side has a usable pair, use that one.
     - `buildLoopDetailed` calls it for the mirrored pass and the forward pass separately, junction pairs excluded, before k and the in-between frames are computed. A pass with no usable pair keeps the cross-dissolve.
     - The real build prints per pass the estimated and the substituted shifts. It also writes a review strip per mood to `/tmp/phantomdeck-shots/pass-<mood>.png` (not committed) with the stored frames of the first pass at small size.
