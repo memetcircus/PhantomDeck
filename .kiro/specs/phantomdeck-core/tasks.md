@@ -296,7 +296,7 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - `health/mood.ts` with the thresholds from config (60, 75, 50, 70).
     - Tests: MD-1 monotonic; MD-2 more severe axis wins and the exact boundaries; unknown health gives `normal`.
     - _Requirements: 12.1, 12.2, 12.3, 12.4, 12.5, 12.6, 12.8_
-  - [ ] 12.5 Health polling wired to the store
+  - [x] 12.5 Health polling wired to the store
     - Poll the working session every 3000 ms while `workActive`, read once on `WORK_START`, send `ACTIVITY` when a file grows, set the mood in the store, apply the mood only while working.
     - Tests: fake clock and file system: poll starts on work start, stops on work end; a context change moves the mood to `worried` and then `onfire`; idle never polls; mood changes mid-scene go through the scheduler without a blank (integration with 8.2).
     - _Requirements: 9.7, 11.7, 12.7_
