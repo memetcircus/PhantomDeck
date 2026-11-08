@@ -217,11 +217,19 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - The real build prints per pass the estimated and the substituted shifts. It also writes a review strip per mood to `/tmp/phantomdeck-shots/pass-<mood>.png` (not committed) with the stored frames of the first pass at small size.
     - Tests: LP-14 (examples `[-103,-162,-207,0,-184]` gives `[-103,-162,-207,-196,-184]`, `[0,0,0]` is unchanged, `[0,100,0]` gives `[100,100,100]`; property: usable entries are unchanged, no zero in the output when any input is non-zero, determinism); a synthetic three-frame pass with a rejected middle pair interpolates with the substitute shift; LP-3, LP-9 and the determinism test still hold; `assets/` is untouched; on the real assets the rejected pair of the normal scene gets a non-zero shift.
     - _Requirements: 13.11, 13.14, 13.15, 13.17_
-  - [ ] 8.13 (manual) Check the alternating scene on the deck
+  - [ ] 8.13 Exhaustive shift search
+    - Replace the coarse 4x search in `estimateShift` by an exhaustive full-resolution search over -DX_MAX..+DX_MAX. SAD is taken over every 4th row and all columns. Columns that a shift leaves uncovered are filled with the corner background color. Keep the same tie rule (smaller |dx|, then the negative one) and the 5 percent margin over dx = 0.
+    - Remove the coarse stage and the helpers that become unused. The build prints the measured estimation time.
+    - Tests: LP-15 (the result equals an independent brute-force minimum on random two-block pairs with different shifts; regression for the failure mode: a large faint object plus a small high-contrast object); LP-6, LP-7, LP-9, LP-14 and the determinism test still hold.
+    - Real-asset regression: normal mirrored estimates within 2 px of [-104,-162,-206,-128,-88]; worried within 2 px of [-139,-234,-106] followed by a pair with no usable shift; onfire within 2 px of [-118,-80,-146,-168,-260].
+    - Update the tests that assumed the old estimates (for example the normal scene's substituted -196). The real build prints per pass the estimated, substituted and final shifts, and F, H, N, `holdAfter` and the estimation time.
+    - _Requirements: 13.14, 13.15_
+  - [ ] 8.14 (manual) Check the alternating scene on the deck
     - Owner confirms on the real deck that the scene opens on the blank purple screen, that the ghost enters from the right edge and runs left with the pumpkin behind it, and then the mirrored pass runs left to right. Confirm that the entry looks good, that the speed is steady, and whether the motion looks choppy at 66 ms.
     - Confirm that the deck keeps up at the 66 ms interval and note skipped ticks in the plugin log. If it does not keep up, the fallback is 83 ms with `PX_PER_FRAME` 55 (two constants in `scene/constants.ts`).
     - Also confirm that the deck returns home when Kiro finishes (hook Stop delivery). Note any `agent-stop` request that did not arrive.
     - Confirm that the jump seen in the pumpkin pair of the normal scene is gone. Report any remaining jump with the stored frame number from the plugin log if available.
+    - Confirm that the two jumps seen when the pumpkin nearly vanishes at the right and at the left of the deck are gone. Say whether the motion still feels robotic, and describe what feels robotic.
     - Record the result in `docs/spikes/phase1-first-deck.md`.
     - Tests: owner confirms.
     - _Requirements: 14.12, 14.14_
@@ -784,395 +792,401 @@ Every wave holds one task, because each task is its own commit and push. Order f
   {
    "id": 40,
    "tasks": [
-    "9.1"
+    "8.13"
    ]
   },
   {
    "id": 41,
    "tasks": [
-    "9.2"
+    "9.1"
    ]
   },
   {
    "id": 42,
    "tasks": [
-    "10.1"
+    "9.2"
    ]
   },
   {
    "id": 43,
    "tasks": [
-    "10.2"
+    "10.1"
    ]
   },
   {
    "id": 44,
    "tasks": [
-    "11.1"
+    "10.2"
    ]
   },
   {
    "id": 45,
    "tasks": [
-    "11.2"
+    "11.1"
    ]
   },
   {
    "id": 46,
    "tasks": [
-    "11.3"
+    "11.2"
    ]
   },
   {
    "id": 47,
    "tasks": [
-    "8.13"
+    "11.3"
    ]
   },
   {
    "id": 48,
    "tasks": [
-    "11.4"
+    "8.14"
    ]
   },
   {
    "id": 49,
    "tasks": [
-    "12.1"
+    "11.4"
    ]
   },
   {
    "id": 50,
    "tasks": [
-    "12.2"
+    "12.1"
    ]
   },
   {
    "id": 51,
    "tasks": [
-    "12.3"
+    "12.2"
    ]
   },
   {
    "id": 52,
    "tasks": [
-    "12.4"
+    "12.3"
    ]
   },
   {
    "id": 53,
    "tasks": [
-    "12.5"
+    "12.4"
    ]
   },
   {
    "id": 54,
    "tasks": [
-    "12.6"
+    "12.5"
    ]
   },
   {
    "id": 55,
    "tasks": [
-    "13.1"
+    "12.6"
    ]
   },
   {
    "id": 56,
    "tasks": [
-    "13.2"
+    "13.1"
    ]
   },
   {
    "id": 57,
    "tasks": [
-    "13.3"
+    "13.2"
    ]
   },
   {
    "id": 58,
    "tasks": [
-    "13.4"
+    "13.3"
    ]
   },
   {
    "id": 59,
    "tasks": [
-    "13.5"
+    "13.4"
    ]
   },
   {
    "id": 60,
    "tasks": [
-    "13.6"
+    "13.5"
    ]
   },
   {
    "id": 61,
    "tasks": [
-    "13.7"
+    "13.6"
    ]
   },
   {
    "id": 62,
    "tasks": [
-    "13.8"
+    "13.7"
    ]
   },
   {
    "id": 63,
    "tasks": [
-    "13.9"
+    "13.8"
    ]
   },
   {
    "id": 64,
    "tasks": [
-    "14.1"
+    "13.9"
    ]
   },
   {
    "id": 65,
    "tasks": [
-    "14.2"
+    "14.1"
    ]
   },
   {
    "id": 66,
    "tasks": [
-    "14.3"
+    "14.2"
    ]
   },
   {
    "id": 67,
    "tasks": [
-    "14.4"
+    "14.3"
    ]
   },
   {
    "id": 68,
    "tasks": [
-    "14.5"
+    "14.4"
    ]
   },
   {
    "id": 69,
    "tasks": [
-    "14.6"
+    "14.5"
    ]
   },
   {
    "id": 70,
    "tasks": [
-    "15.1"
+    "14.6"
    ]
   },
   {
    "id": 71,
    "tasks": [
-    "15.2"
+    "15.1"
    ]
   },
   {
    "id": 72,
    "tasks": [
-    "15.3"
+    "15.2"
    ]
   },
   {
    "id": 73,
    "tasks": [
-    "15.4"
+    "15.3"
    ]
   },
   {
    "id": 74,
    "tasks": [
-    "16.1"
+    "15.4"
    ]
   },
   {
    "id": 75,
    "tasks": [
-    "17.1"
+    "16.1"
    ]
   },
   {
    "id": 76,
    "tasks": [
-    "17.2"
+    "17.1"
    ]
   },
   {
    "id": 77,
    "tasks": [
-    "17.3"
+    "17.2"
    ]
   },
   {
    "id": 78,
    "tasks": [
-    "18.1"
+    "17.3"
    ]
   },
   {
    "id": 79,
    "tasks": [
-    "18.2"
+    "18.1"
    ]
   },
   {
    "id": 80,
    "tasks": [
-    "18.3"
+    "18.2"
    ]
   },
   {
    "id": 81,
    "tasks": [
-    "19.1"
+    "18.3"
    ]
   },
   {
    "id": 82,
    "tasks": [
-    "20.1"
+    "19.1"
    ]
   },
   {
    "id": 83,
    "tasks": [
-    "20.2"
+    "20.1"
    ]
   },
   {
    "id": 84,
    "tasks": [
-    "20.3"
+    "20.2"
    ]
   },
   {
    "id": 85,
    "tasks": [
-    "21.1"
+    "20.3"
    ]
   },
   {
    "id": 86,
    "tasks": [
-    "22.1"
+    "21.1"
    ]
   },
   {
    "id": 87,
    "tasks": [
-    "22.2"
+    "22.1"
    ]
   },
   {
    "id": 88,
    "tasks": [
-    "22.3"
+    "22.2"
    ]
   },
   {
    "id": 89,
    "tasks": [
-    "23.1"
+    "22.3"
    ]
   },
   {
    "id": 90,
    "tasks": [
-    "24.1"
+    "23.1"
    ]
   },
   {
    "id": 91,
    "tasks": [
-    "24.2"
+    "24.1"
    ]
   },
   {
    "id": 92,
    "tasks": [
-    "25.1"
+    "24.2"
    ]
   },
   {
    "id": 93,
    "tasks": [
-    "26.1"
+    "25.1"
    ]
   },
   {
    "id": 94,
    "tasks": [
-    "26.2"
+    "26.1"
    ]
   },
   {
    "id": 95,
    "tasks": [
-    "26.3"
+    "26.2"
    ]
   },
   {
    "id": 96,
    "tasks": [
-    "26.4"
+    "26.3"
    ]
   },
   {
    "id": 97,
    "tasks": [
-    "26.5"
+    "26.4"
    ]
   },
   {
    "id": 98,
    "tasks": [
-    "26.6"
+    "26.5"
    ]
   },
   {
    "id": 99,
    "tasks": [
-    "27.1"
+    "26.6"
    ]
   },
   {
    "id": 100,
    "tasks": [
-    "27.2"
+    "27.1"
    ]
   },
   {
    "id": 101,
    "tasks": [
-    "27.3"
+    "27.2"
    ]
   },
   {
    "id": 102,
    "tasks": [
-    "27.4"
+    "27.3"
    ]
   },
   {
    "id": 103,
    "tasks": [
-    "28.1"
+    "27.4"
    ]
   },
   {
    "id": 104,
    "tasks": [
-    "29.1"
+    "28.1"
    ]
   },
   {
    "id": 105,
+   "tasks": [
+    "29.1"
+   ]
+  },
+  {
+   "id": 106,
    "tasks": [
     "29.2"
    ]
