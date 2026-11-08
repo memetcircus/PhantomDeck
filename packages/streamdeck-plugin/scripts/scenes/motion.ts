@@ -24,8 +24,8 @@ export const DX_MAX = 360;
 /** A shift is used only if its SAD is at least this many percent lower than the SAD at dx = 0 (R13.17). */
 export const SAD_MARGIN_PERCENT = 5;
 
-/** Coarse search works on images downscaled by this factor in each direction. */
-const COARSE = 4;
+/** The SAD is taken over every ROW_STEP-th row (rows 0, 4, 8, ...). */
+const ROW_STEP = 4;
 
 /** Symmetric integer rounding of n / d, half away from zero. d must be positive. */
 export function roundDiv(n: number, d: number): number {
@@ -65,36 +65,17 @@ interface Gray {
   data: Uint8Array;
 }
 
+/** Integer luminance used by the shift search. */
+export function grayValue(r: number, g: number, b: number): number {
+  return (77 * r + 150 * g + 29 * b) >> 8;
+}
 function toGray(frame: Frame): Gray {
   const { width, height, data } = frame;
   const out = new Uint8Array(width * height);
   for (let p = 0, q = 0; p < out.length; p++, q += 4) {
-    out[p] = (77 * data[q]! + 150 * data[q + 1]! + 29 * data[q + 2]!) >> 8;
+    out[p] = grayValue(data[q]!, data[q + 1]!, data[q + 2]!);
   }
   return { width, height, data: out };
-}
-
-/** Box downscale by `f`. Edge blocks are clipped; the mean is rounded half up with integers. */
-function downscale(g: Gray, f: number): Gray {
-  const w = Math.ceil(g.width / f);
-  const h = Math.ceil(g.height / f);
-  const out = new Uint8Array(w * h);
-  for (let by = 0; by < h; by++) {
-    const y1 = Math.min(g.height, (by + 1) * f);
-    for (let bx = 0; bx < w; bx++) {
-      const x1 = Math.min(g.width, (bx + 1) * f);
-      let sum = 0;
-      let count = 0;
-      for (let y = by * f; y < y1; y++) {
-        for (let x = bx * f; x < x1; x++) {
-          sum += g.data[y * g.width + x]!;
-          count++;
-        }
-      }
-      out[by * w + bx] = Math.floor((2 * sum + count) / (2 * count));
-    }
-  }
-  return { width: w, height: h, data: out };
 }
 
 /** Border background value: the mean of the two middle values of the four corner pixels. */
@@ -104,16 +85,21 @@ function cornerBackground(g: Gray): number {
   return (c[1]! + c[2]!) >> 1;
 }
 
-/** SAD of `a` translated by `d` (uncovered columns filled with `bg`) against `b`. */
-function sad(a: Gray, b: Gray, d: number, bg: number): number {
-  const { width: w, height: h } = a;
+/**
+ * SAD of `a` translated by `d` (uncovered columns filled with `bg`) against `b`, over every ROW_STEP-th row.
+ * `bgCost` holds, per sampled row, the prefix sums of |bg - b[x]|, so the uncovered columns cost two lookups.
+ */
+function sad(a: Uint8Array, b: Uint8Array, w: number, h: number, d: number, bgCost: Int32Array): number {
+  const lo = d > 0 ? d : 0;
+  const hi = d < 0 ? w + d : w;
   let total = 0;
-  for (let y = 0; y < h; y++) {
+  for (let y = 0, r = 0; y < h; y += ROW_STEP, r++) {
     const row = y * w;
-    for (let x = 0; x < w; x++) {
-      const sx = x - d;
-      const v = sx >= 0 && sx < w ? a.data[row + sx]! : bg;
-      const diff = v - b.data[row + x]!;
+    const pre = r * (w + 1);
+    total += bgCost[pre + lo]! + (bgCost[pre + w]! - bgCost[pre + hi]!);
+    const off = row - d;
+    for (let x = lo; x < hi; x++) {
+      const diff = a[off + x]! - b[row + x]!;
       total += diff < 0 ? -diff : diff;
     }
   }
@@ -137,9 +123,11 @@ function better(cost: number, d: number, best: Best | undefined): boolean {
 /**
  * Horizontal shift dx (positive = content moves right from `a` to `b`) that minimizes
  * SAD(warp(a, dx), b) over -dxMax .. +dxMax. Returns 0 when the best shift is 0 or when
- * it gains less than SAD_MARGIN_PERCENT over dx = 0.
+ * it gains less than SAD_MARGIN_PERCENT over dx = 0. Columns a shift leaves uncovered are filled with
+ * `o.background` (a grey value), by default the corner background of `a`. The default is wrong when a creature
+ * touches a corner of `a` (the real normal scene does), so the build passes the known scene background.
  */
-export function estimateShift(a: Frame, b: Frame, o: { dxMax: number }): number {
+export function estimateShift(a: Frame, b: Frame, o: { dxMax: number; background?: number }): number {
   if (a.width !== b.width || a.height !== b.height) {
     throw new Error("estimateShift needs two frames of the same size");
   }
@@ -147,31 +135,28 @@ export function estimateShift(a: Frame, b: Frame, o: { dxMax: number }): number 
   if (dxMax < 1) return 0;
   const ga = toGray(a);
   const gb = toGray(b);
-  const sa = downscale(ga, COARSE);
-  const sb = downscale(gb, COARSE);
-
-  const cMax = Math.floor(dxMax / COARSE);
-  const smallBg = cornerBackground(sa);
-  let coarse: Best | undefined;
-  for (let c = -cMax; c <= cMax; c++) {
-    const cost = sad(sa, sb, c, smallBg);
-    if (better(cost, c, coarse)) coarse = { d: c, cost };
+  const { width: w, height: h } = ga;
+  const bg = o.background ?? cornerBackground(ga);
+  const rows = Math.ceil(h / ROW_STEP);
+  const bgCost = new Int32Array(rows * (w + 1));
+  for (let y = 0, r = 0; y < h; y += ROW_STEP, r++) {
+    let acc = 0;
+    for (let x = 0; x < w; x++) {
+      const diff = bg - gb.data[y * w + x]!;
+      acc += diff < 0 ? -diff : diff;
+      bgCost[r * (w + 1) + x + 1] = acc;
+    }
   }
-
-  const fullBg = cornerBackground(ga);
-  const zeroCost = sad(ga, gb, 0, fullBg);
-  let best: Best | undefined;
-  const centre = coarse!.d * COARSE;
-  for (let d = Math.max(-dxMax, centre - COARSE); d <= Math.min(dxMax, centre + COARSE); d++) {
-    const cost = d === 0 ? zeroCost : sad(ga, gb, d, fullBg);
+  const zeroCost = sad(ga.data, gb.data, w, h, 0, bgCost);
+  let best: Best = { d: 0, cost: zeroCost };
+  for (let d = -dxMax; d <= dxMax; d++) {
+    if (d === 0) continue;
+    const cost = sad(ga.data, gb.data, w, h, d, bgCost);
     if (better(cost, d, best)) best = { d, cost };
   }
-  // dx = 0 is always a candidate for the margin rule, even outside the refinement window.
-  if (better(zeroCost, 0, best)) best = { d: 0, cost: zeroCost };
-
-  if (best!.d === 0) return 0;
-  if (best!.cost * 100 > zeroCost * (100 - SAD_MARGIN_PERCENT)) return 0;
-  return best!.d;
+  if (best.d === 0) return 0;
+  if (best.cost * 100 > zeroCost * (100 - SAD_MARGIN_PERCENT)) return 0;
+  return best.d;
 }
 
 /** Translates every row by dx columns (positive = right). Uncovered columns get `bg`. */

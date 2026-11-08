@@ -341,6 +341,9 @@ describe("LP-14: substituteShifts", () => {
     expect(substituteShifts([])).toEqual([]);
   });
 
+  it("a rejected 4th pair after three usable ones takes its one earlier neighbour", () => {
+    expect(substituteShifts([-139, -234, -106, 0])).toEqual([-139, -234, -106, -106]);
+  });
   it("a rejected pair at the start or the end takes the one neighbour", () => {
     expect(substituteShifts([0, 100, 200, 0])).toEqual([100, 100, 200, 200]);
     expect(substituteShifts([0, 0, 90, 0, 0])).toEqual([90, 90, 90, 90, 90]);
@@ -350,10 +353,14 @@ describe("LP-14: substituteShifts", () => {
     expect(substituteShifts([100, 0, 0, 200])).toEqual([100, 150, 150, 200]);
   });
 
-  const shiftsArb = fc.array(fc.oneof({ weight: 1, arbitrary: fc.constant(0) }, { weight: 2, arbitrary: fc.integer({ min: -360, max: 360 }) }), {
-    maxLength: 12,
-  });
-
+  // Within one pass the creatures move one way, so all usable shifts of a pass share a sign (opposite signs could
+  // average to 0, for example [-308, 0, 308]).
+  const shiftsArb = fc
+    .tuple(
+      fc.boolean(),
+      fc.array(fc.oneof({ weight: 1, arbitrary: fc.constant(0) }, { weight: 2, arbitrary: fc.integer({ min: 1, max: 360 }) }), { maxLength: 12 }),
+    )
+    .map(([neg, xs]) => xs.map((v) => (neg && v !== 0 ? -v : v)));
   it("properties: same length, usable entries unchanged, no zero left, substitutes between neighbours, deterministic, idempotent", () => {
     fc.assert(
       fc.property(shiftsArb, (input) => {
@@ -441,5 +448,149 @@ describe("buildLoopDetailed with substituted shifts", () => {
     }
     // S = 3: in-pass pairs are 1, 2 (mirrored) and 5, 6 (forward).
     for (const n of [1, 2, 5, 6]) expect(res.counts[n]).toBe(SCENE_INBETWEEN_FRAMES_FALLBACK);
+  });
+});
+
+// ---- LP-15 helpers: independent references, written from the rules, not from the production code ----
+const grayAt = (f: Frame, p: number): number => (77 * f.data[p * 4]! + 150 * f.data[p * 4 + 1]! + 29 * f.data[p * 4 + 2]!) >> 8;
+function grayPlane(f: Frame): number[] {
+  return Array.from({ length: f.width * f.height }, (_, p) => grayAt(f, p));
+}
+function cornerBg(g: number[], w: number, h: number): number {
+  const c = [g[0]!, g[w - 1]!, g[(h - 1) * w]!, g[h * w - 1]!].sort((p, q) => p - q);
+  return (c[1]! + c[2]!) >> 1;
+}
+/** Plain SAD with a per-pixel branch, rows 0, 4, 8, ... */
+function refSad(a: number[], b: number[], w: number, h: number, d: number, bg: number): number {
+  let t = 0;
+  for (let y = 0; y < h; y += 4) {
+    for (let x = 0; x < w; x++) {
+      const sx = x - d;
+      t += Math.abs((sx >= 0 && sx < w ? a[y * w + sx]! : bg) - b[y * w + x]!);
+    }
+  }
+  return t;
+}
+/** Exhaustive minimum with the tie rule and the 5 percent margin. */
+function bruteForce(a: Frame, b: Frame, dxMax: number): number {
+  const w = a.width;
+  const h = a.height;
+  const ga = grayPlane(a);
+  const gb = grayPlane(b);
+  const bg = cornerBg(ga, w, h);
+  const zero = refSad(ga, gb, w, h, 0, bg);
+  let bd = 0;
+  let bc = zero;
+  for (let d = -Math.min(dxMax, w - 1); d <= Math.min(dxMax, w - 1); d++) {
+    const c = refSad(ga, gb, w, h, d, bg);
+    if (c < bc || (c === bc && (Math.abs(d) < Math.abs(bd) || (Math.abs(d) === Math.abs(bd) && d < bd)))) {
+      bd = d;
+      bc = c;
+    }
+  }
+  return bd === 0 || bc * 100 > zero * 95 ? 0 : bd;
+}
+/** The old algorithm: 4x box-downscaled coarse search, then +-4 px refinement at full resolution. */
+function coarseThenRefine(a: Frame, b: Frame, dxMax: number): number {
+  const w = a.width;
+  const h = a.height;
+  const ga = grayPlane(a);
+  const gb = grayPlane(b);
+  const small = (g: number[]): { v: number[]; w: number; h: number } => {
+    const sw = Math.ceil(w / 4);
+    const sh = Math.ceil(h / 4);
+    const v: number[] = [];
+    for (let by = 0; by < sh; by++) {
+      for (let bx = 0; bx < sw; bx++) {
+        let s = 0;
+        let n = 0;
+        for (let y = by * 4; y < Math.min(h, by * 4 + 4); y++) {
+          for (let x = bx * 4; x < Math.min(w, bx * 4 + 4); x++) {
+            s += g[y * w + x]!;
+            n++;
+          }
+        }
+        v.push(Math.floor((2 * s + n) / (2 * n)));
+      }
+    }
+    return { v, w: sw, h: sh };
+  };
+  const sa = small(ga);
+  const sb = small(gb);
+  const sad = (x: number[], y: number[], ww: number, hh: number, d: number, bg: number, step: number): number => {
+    let t = 0;
+    for (let r = 0; r < hh; r += step) for (let c = 0; c < ww; c++) t += Math.abs((c - d >= 0 && c - d < ww ? x[r * ww + c - d]! : bg) - y[r * ww + c]!);
+    return t;
+  };
+  const sbg = cornerBg(sa.v, sa.w, sa.h);
+  let cd = 0;
+  let cc = Infinity;
+  const cMax = Math.floor(dxMax / 4);
+  for (let c = -cMax; c <= cMax; c++) {
+    const cost = sad(sa.v, sb.v, sa.w, sa.h, c, sbg, 1);
+    if (cost < cc || (cost === cc && Math.abs(c) < Math.abs(cd))) {
+      cd = c;
+      cc = cost;
+    }
+  }
+  const bg = cornerBg(ga, w, h);
+  const zero = refSad(ga, gb, w, h, 0, bg);
+  let bd = 0;
+  let bc = zero;
+  for (let d = Math.max(-dxMax, cd * 4 - 4); d <= Math.min(dxMax, cd * 4 + 4); d++) {
+    const c = refSad(ga, gb, w, h, d, bg);
+    if (c < bc || (c === bc && Math.abs(d) < Math.abs(bd))) {
+      bd = d;
+      bc = c;
+    }
+  }
+  return bd === 0 || bc * 100 > zero * 95 ? 0 : bd;
+}
+// Validates: Requirements 13.14, 13.15
+describe("LP-15: estimateShift is exhaustive", () => {
+  const W = 160;
+  const H = 48;
+  const blockArb = fc.record({
+    w: fc.integer({ min: 4, max: 40 }),
+    h: fc.integer({ min: 4, max: 40 }),
+    y: fc.integer({ min: 0, max: 8 }),
+    color: rgb,
+    xa: fc.integer({ min: 0, max: 100 }),
+    xb: fc.integer({ min: 0, max: 100 }),
+  });
+  it("(a) equals an independent brute-force minimum on random two-block pairs", () => {
+    fc.assert(
+      fc.property(rgb, blockArb, blockArb, (bgc, p, q) => {
+        const draw = (useB: boolean): Frame => {
+          let f = flat(W, H, bgc);
+          for (const k of [p, q]) f = withBlock(f, Math.min(useB ? k.xb : k.xa, W - k.w), k.y, k.w, k.h, k.color);
+          return f;
+        };
+        const a = draw(false);
+        const b = draw(true);
+        expect(estimateShift(a, b, { dxMax: 60 })).toBe(bruteForce(a, b, 60));
+      }),
+      { numRuns: 60 },
+    );
+  });
+  it("(b) a large faint object plus a small high-contrast object: the coarse search misses the true minimum", () => {
+    // Mid-grey background. The faint object (contrast 6) moves 22 px left. The small object is a 16x12 patch of
+    // alternating white and black columns, so its mean equals the background: a 4x downscale erases it, while at full
+    // resolution it is the strongest feature and moves 37 px left.
+    const bgc: Rgb = { r: 128, g: 128, b: 128 };
+    const make = (faintX: number, stripeX: number): Frame => {
+      let f = withBlock(flat(W, H, bgc), faintX, 4, 60, 40, { r: 134, g: 134, b: 134 });
+      for (let i = 0; i < 16; i += 2) {
+        f = withBlock(f, stripeX + i, 20, 1, 12, { r: 255, g: 255, b: 255 });
+        f = withBlock(f, stripeX + i + 1, 20, 1, 12, { r: 0, g: 0, b: 0 });
+      }
+      return f;
+    };
+    const a = make(50, 100);
+    const b = make(28, 63);
+    expect(bruteForce(a, b, 60)).toBe(-37);
+    expect(estimateShift(a, b, { dxMax: 60 })).toBe(-37);
+    // The reference of the old algorithm settles on the faint object's neighbourhood instead.
+    expect(coarseThenRefine(a, b, 60)).toBe(-27);
   });
 });
