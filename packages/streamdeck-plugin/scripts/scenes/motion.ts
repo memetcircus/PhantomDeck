@@ -184,10 +184,26 @@ export function warpHorizontal(frame: Frame, dx: number, bg: Rgb): Frame {
   return { width, height, data: out };
 }
 
+/** Half width of the cross-fade window as a fraction of a pair: HALF_WINDOW = 1/8 (R13.16). One place only. */
+export const HALF_WINDOW_NUM = 1;
+export const HALF_WINDOW_DEN = 8;
+
 /**
- * In-between frame i of k between `a` and `b`. With dx = 0 this is the plain cross-dissolve.
+ * Weight of the later frame B on the 0..256 scale for in-between i of a pair with m = k + 1 steps (t = i / m).
+ * 0 for t <= 1/2 - HALF_WINDOW, 256 for t >= 1/2 + HALF_WINDOW, linear in between.
+ * Equals clamp(round(256 * (t - (1/2 - HALF_WINDOW)) / (2 * HALF_WINDOW)), 0, 256); for 1/8 this is
+ * clamp(roundDiv(1024 * i - 384 * m, m), 0, 256). Integer math only.
+ */
+export function blendWeight(i: number, m: number): number {
+  const n = HALF_WINDOW_NUM;
+  const d = HALF_WINDOW_DEN;
+  return Math.min(256, Math.max(0, roundDiv(64 * (2 * d * i - (d - 2 * n) * m), n * m)));
+}
+
+/**
+ * In-between frame i of k between `a` and `b`. With dx = 0 this is the plain linear cross-dissolve.
  * Otherwise `a` moves by round(dx * i / m) and `b` by -round(dx * (m - i) / m), m = k + 1,
- * and the two are blended with integer weight i / m on `b`. Alpha is 255.
+ * and the two are blended with the narrow-window weight blendWeight(i, m) on `b`. Alpha is 255.
  */
 export function interpolate(
   a: Frame,
@@ -206,9 +222,14 @@ export function interpolate(
   const wb = dx === 0 ? b : warpHorizontal(b, -roundDiv(dx * (m - i), m), bgB);
   const out = new Uint8Array(a.data.length);
   const half = Math.floor(m / 2);
+  const weightB = blendWeight(i, m);
+  const weightA = 256 - weightB;
   for (let p = 0; p < out.length; p += 4) {
     for (let c = 0; c < 3; c++) {
-      out[p + c] = Math.floor((wa.data[p + c]! * (m - i) + wb.data[p + c]! * i + half) / m);
+      out[p + c] =
+        dx === 0
+          ? Math.floor((wa.data[p + c]! * (m - i) + wb.data[p + c]! * i + half) / m)
+          : (weightA * wa.data[p + c]! + weightB * wb.data[p + c]! + 128) >> 8;
     }
     out[p + 3] = 255;
   }

@@ -9,6 +9,7 @@ import {
   entryDistance,
   estimateShift,
   foregroundBox,
+  blendWeight,
   interpolate,
   pairInBetweens,
   roundDiv,
@@ -126,6 +127,55 @@ describe("motion-compensated in-betweens", () => {
       ),
       { numRuns: 40 },
     );
+  });
+
+  // Validates: Requirements 13.16
+  it("LP-16: blendWeight is the narrow-window weight", () => {
+    const table: Record<number, number[]> = {
+      2: [128],
+      3: [0, 256],
+      4: [0, 128, 256],
+      5: [0, 26, 230, 256],
+      6: [0, 0, 128, 256, 256],
+      7: [0, 0, 55, 201, 256, 256],
+    };
+    for (const [m, ws] of Object.entries(table)) {
+      expect(Array.from({ length: Number(m) - 1 }, (_, n) => blendWeight(n + 1, Number(m)))).toEqual(ws);
+    }
+    fc.assert(
+      fc.property(fc.integer({ min: 2, max: 64 }), (m) => {
+        let prev = -1;
+        for (let i = 0; i <= m; i++) {
+          const w = blendWeight(i, m);
+          expect(Number.isInteger(w)).toBe(true);
+          expect(w).toBeGreaterThanOrEqual(0);
+          expect(w).toBeLessThanOrEqual(256);
+          if (8 * i <= 3 * m) expect(w).toBe(0);
+          if (8 * i >= 5 * m) expect(w).toBe(256);
+          if (2 * i === m) expect(w).toBe(128);
+          expect(w).toBeGreaterThanOrEqual(prev);
+          prev = w;
+          expect(w + blendWeight(m - i, m)).toBe(256);
+        }
+      }),
+      { numRuns: 63 },
+    );
+  });
+
+  it("a block that leaves the deck keeps its exact colour before the middle of the pair and is gone after it", () => {
+    const color: Rgb = { r: 250, g: 30, b: 60 };
+    const a = withBlock(flat(720, 12), 600, 2, 40, 8, color);
+    const b = flat(720, 12);
+    const k = 3; // m = 4: wB = 0, 128, 256
+    const first = interpolate(a, b, 1, k, 60, BG, BG);
+    const cols = blockColumns(first, BG)!;
+    for (let x = cols[0]; x <= cols[1]; x++) {
+      const o = (5 * 720 + x) * 4;
+      expect([...first.data.slice(o, o + 3)]).toEqual([color.r, color.g, color.b]);
+    }
+    expect(blockColumns(interpolate(a, b, 3, k, 60, BG, BG), BG)).toBeUndefined();
+    const again = interpolate(a, b, 1, k, 60, BG, BG);
+    expect([...again.data]).toEqual([...first.data]); // determinism
   });
 
   it("pairInBetweens: K0 for dx = 0, otherwise max(1, round(|dx| / 44) - 1) with half up", () => {
@@ -436,7 +486,10 @@ describe("buildLoopDetailed with substituted shifts", () => {
     const m = k + 1;
     for (let i = 1; i <= k; i++) {
       const col = await firstBlockColumn(res.frames[start + i]!);
-      expect(Math.abs(col - (650 + roundDiv(150 * i, m)))).toBeLessThanOrEqual(1);
+      // The substitute shift (150) does not match the real distance (400), so the two translated blocks do not
+      // overlap. The narrow blend shows only the earlier frame's block before the middle and only the later one after.
+      const expected = blendWeight(i, m) === 0 ? 650 + roundDiv(150 * i, m) : 1050 - roundDiv(150 * (m - i), m);
+      expect(Math.abs(col - expected)).toBeLessThanOrEqual(1);
     }
   });
 
