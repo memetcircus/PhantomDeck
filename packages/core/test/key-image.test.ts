@@ -54,7 +54,7 @@ describe("key image resolver", () => {
     const r = imageFor(action("a", "Later", "go", { art: "go", phase: 2 }), false);
     expect(r.image).toBe(svgUri(unavailableSvg("Later")));
     expect(r.title).toBe("");
-    expect(reads).toEqual(["keys/tile-unavailable-later.png"]); // the art file is never read for a dimmed key
+    expect(reads).toEqual(["keys/tile-unavailable-art-go.png"]); // the dimmed icon tile, never the normal art file
   });
 
   it("returns the empty tile for an empty key", () => {
@@ -105,5 +105,13 @@ describe("keyTileFileName", () => {
     expect(keyTileFileName("unavailable", "Don't Code Yet")).toBe("tile-unavailable-don-t-code-yet.png");
     expect(keyTileFileName("placeholder", "../../x")).toBe("tile-placeholder-x.png");
     expect(keyTileFileName("empty", "ignored")).toBe("tile-empty.png");
+  });
+});
+
+describe("keyTileFileName with art", () => {
+  it("names a dimmed key with art after the art, so a label-only key with the same label does not clash", () => {
+    expect(keyTileFileName("unavailable", "Kiro CLI", "kiro_cli")).toBe("tile-unavailable-art-kiro-cli.png");
+    expect(keyTileFileName("unavailable", "Kiro CLI")).toBe("tile-unavailable-kiro-cli.png");
+    expect(keyTileFileName("placeholder", "Kiro CLI", "kiro_cli")).toBe("tile-placeholder-kiro-cli.png");
   });
 });

@@ -35,11 +35,12 @@ export function createKeyImageResolver(opts: KeyImageResolverOptions): (key: Key
     return uri;
   };
   // The pre-rendered PNG shows the label in the app. The SVG is the fallback when the file is missing.
-  const tile = (kind: TileKind, label: string): string => png(keyTileFileName(kind, label)) ?? svgUri(tileSvg(kind, label));
+  const tile = (kind: TileKind, label: string, art?: string): string =>
+    png(keyTileFileName(kind, label, art)) ?? svgUri(tileSvg(kind, label));
   return (key, available) => {
     const done = (image: string): KeyImage => ({ image, title: "" });
     if (key.kind === "empty" && key.label === "") return done(tile("empty", ""));
-    if (!available) return done(tile("unavailable", key.label));
+    if (!available) return done(tile("unavailable", key.label, key.art));
     // `stat` keys show the normal placeholder until the gauge of task 27.1.
     if (key.kind === "stat") return done(tile("placeholder", key.label));
     if (key.art !== undefined) {

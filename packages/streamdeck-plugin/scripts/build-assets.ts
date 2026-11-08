@@ -96,29 +96,37 @@ export interface TileSpec {
   kind: TileKind;
   label: string;
   fileName: string;
+  /** Icon name when the key has art. A dimmed tile is then the icon, dimmed; otherwise it is a label tile. */
+  art?: string;
 }
+
+/** Brightness (RGB multiplier) and saturation factors of a dimmed icon (unavailable keys, R3.6). */
+export const DIM_BRIGHTNESS = 0.5;
+export const DIM_SATURATION = 0.4;
 
 /**
  * Tiles the resolver needs for a layout: a placeholder for every key without art (and every
- * `stat` key), a dimmed tile for every key of a later phase, and the blank tile.
+ * `stat` key), a dimmed tile for every key of a later phase (the dimmed icon when it has art),
+ * and the blank tile.
  * Sorted by file name. Throws when two different tiles map to the same file name.
  */
 export function requiredTiles(layout: Layout): TileSpec[] {
   const byName = new Map<string, TileSpec>();
-  const add = (kind: TileKind, label: string): void => {
-    const fileName = keyTileFileName(kind, label);
+  const add = (kind: TileKind, label: string, art?: string): void => {
+    const fileName = keyTileFileName(kind, label, art);
     const existing = byName.get(fileName);
-    if (existing !== undefined && existing.label !== label) {
+    // Keys with the same art share one dimmed icon, whatever their label. Label tiles must not clash.
+    if (existing !== undefined && art === undefined && existing.label !== label) {
       throw new Error(`Tile file name clash: "${existing.label}" and "${label}" both map to ${fileName}`);
     }
-    byName.set(fileName, { kind, label, fileName });
+    byName.set(fileName, art === undefined ? { kind, label, fileName } : { kind, label, fileName, art });
   };
   add("empty", "");
   for (const page of [layout.home, ...Object.values(layout.drawers)]) {
     for (const key of page) {
       if (key.kind === "empty" && key.label === "") continue;
       if (key.art === undefined || key.kind === "stat") add("placeholder", key.label);
-      if (key.availableFrom > 1) add("unavailable", key.label);
+      if (key.availableFrom > 1) add("unavailable", key.label, key.art);
     }
   }
   return [...byName.values()].sort((a, b) => a.fileName.localeCompare(b.fileName));
@@ -126,15 +134,22 @@ export function requiredTiles(layout: Layout): TileSpec[] {
 
 /**
  * Rasterizes the placeholder, dimmed and blank tiles to 144x144 PNG files. The Stream Deck app
- * does not draw SVG text, so the labels must be baked into pixels here.
+ * does not draw SVG text, so the labels must be baked into pixels here. A dimmed key with art
+ * is the icon with lower brightness and saturation.
  */
-export async function buildPlaceholderTiles(opts: { layout: Layout; outDir: string }): Promise<string[]> {
+export async function buildPlaceholderTiles(opts: { layout: Layout; iconsDir: string; outDir: string }): Promise<string[]> {
   const outDir = path.resolve(opts.outDir);
   await mkdir(outDir, { recursive: true });
   const written: string[] = [];
   for (const tile of requiredTiles(opts.layout)) {
-    const png = await sharp(Buffer.from(tileSvg(tile.kind, tile.label), "utf8"))
-      .resize(KEY_SIZE, KEY_SIZE)
+    const source =
+      tile.art === undefined
+        ? sharp(Buffer.from(tileSvg(tile.kind, tile.label), "utf8")).resize(KEY_SIZE, KEY_SIZE)
+        : sharp(await readFile(path.join(opts.iconsDir, `${tile.art}.png`)))
+            .resize(KEY_SIZE, KEY_SIZE, { kernel: sharp.kernel.lanczos3 })
+            .modulate({ saturation: DIM_SATURATION })
+            .linear([DIM_BRIGHTNESS, DIM_BRIGHTNESS, DIM_BRIGHTNESS, 1], [0, 0, 0, 0]);
+    const png = await source
       .png({ compressionLevel: 9, adaptiveFiltering: false, palette: false, progressive: false })
       .toBuffer();
     const dest = path.join(outDir, tile.fileName);
@@ -279,7 +294,7 @@ export async function main(): Promise<void> {
     warn: (m) => process.stderr.write(`warn: ${m}\n`),
   });
   process.stdout.write(`Wrote ${result.written.length} key icons\n`);
-  const tiles = await buildPlaceholderTiles({ layout: LAYOUT, outDir: out.keys });
+  const tiles = await buildPlaceholderTiles({ layout: LAYOUT, iconsDir: path.join(repoRoot, "assets", "icons"), outDir: out.keys });
   process.stdout.write(`Wrote ${tiles.length} placeholder tiles\n`);
   const scenes = await buildScenes({
     scenesSrcDir: path.join(repoRoot, "assets"),

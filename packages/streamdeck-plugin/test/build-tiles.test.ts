@@ -4,11 +4,13 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import sharp from "sharp";
+import type { Sharp } from "sharp";
 import { createKeyImageResolver, LAYOUT, keyTileFileName } from "@phantomdeck/core";
 import type { Layout } from "@phantomdeck/core";
 import { action, empty } from "@phantomdeck/core";
 import { buildPlaceholderTiles, requiredTiles } from "../scripts/build-assets";
 
+const iconsDir = path.join(path.resolve(__dirname, "../../.."), "assets", "icons");
 const tmpDirs: string[] = [];
 async function tmp(): Promise<string> {
   const d = await mkdtemp(path.join(tmpdir(), "phantomdeck-test-"));
@@ -25,9 +27,11 @@ describe("pre-rendered placeholder tiles (the app does not draw SVG text)", () =
     for (const wanted of ["Review Changes", "PR Description", "Next Task", "Update Spec", "Kiro CLI"]) {
       expect(names).toContain(keyTileFileName("placeholder", wanted));
     }
-    for (const wanted of ["Sessions", "Stats", "Kiro CLI"]) {
-      expect(names).toContain(keyTileFileName("unavailable", wanted));
+    for (const art of ["sessions", "stats", "kiro_cli"]) {
+      expect(names).toContain(keyTileFileName("unavailable", "x", art));
     }
+    // The stub key in the Kiro CLI drawer has the same label as the home key but no art.
+    expect(names).toContain(keyTileFileName("unavailable", "Kiro CLI"));
     expect(names).not.toContain(keyTileFileName("placeholder", "Voice"));
     expect(names).toContain("tile-empty.png");
     expect(new Set(names).size).toBe(names.length);
@@ -35,7 +39,7 @@ describe("pre-rendered placeholder tiles (the app does not draw SVG text)", () =
 
   it("writes 144x144 PNGs that are not a flat colour (the label is drawn)", async () => {
     const out = await tmp();
-    const written = await buildPlaceholderTiles({ layout: LAYOUT, outDir: out });
+    const written = await buildPlaceholderTiles({ layout: LAYOUT, iconsDir, outDir: out });
     expect(written.length).toBe(requiredTiles(LAYOUT).length);
     const git = sharp(await readFile(path.join(out, keyTileFileName("placeholder", "Review Changes"))));
     expect((await git.metadata()).width).toBe(144);
@@ -51,8 +55,8 @@ describe("pre-rendered placeholder tiles (the app does not draw SVG text)", () =
   it("is byte-identical on two runs", async () => {
     const a = await tmp();
     const b = await tmp();
-    await buildPlaceholderTiles({ layout: LAYOUT, outDir: a });
-    await buildPlaceholderTiles({ layout: LAYOUT, outDir: b });
+    await buildPlaceholderTiles({ layout: LAYOUT, iconsDir, outDir: a });
+    await buildPlaceholderTiles({ layout: LAYOUT, iconsDir, outDir: b });
     for (const f of await readdir(a)) {
       expect((await readFile(path.join(a, f))).equals(await readFile(path.join(b, f))), f).toBe(true);
     }
@@ -68,7 +72,7 @@ describe("pre-rendered placeholder tiles (the app does not draw SVG text)", () =
 
   it("covers every key the resolver can draw: no key falls back to SVG when the tiles are built", async () => {
     const out = await tmp();
-    await buildPlaceholderTiles({ layout: LAYOUT, outDir: out });
+    await buildPlaceholderTiles({ layout: LAYOUT, iconsDir, outDir: out });
     const imageFor = createKeyImageResolver({ keysDir: out, readFile: (p) => readFileSync(p) });
     for (const page of [LAYOUT.home, ...Object.values(LAYOUT.drawers)]) {
       for (const key of page) {
@@ -81,5 +85,26 @@ describe("pre-rendered placeholder tiles (the app does not draw SVG text)", () =
       }
     }
     expect(imageFor(empty("x"), true).image.startsWith("data:image/png;base64,")).toBe(true);
+  });
+
+  it("a dimmed key with art is its icon, darker and less colourful, not a label tile", async () => {
+    const out = await tmp();
+    await buildPlaceholderTiles({ layout: LAYOUT, iconsDir, outDir: out });
+    const icons = await tmp();
+    // The normal art for the same icon, as the key icon build makes it.
+    const { buildKeyIcons } = await import("../scripts/build-assets");
+    await buildKeyIcons({ layout: LAYOUT, iconsDir, outDir: icons });
+    for (const [label, art] of [["Sessions", "sessions"], ["Stats", "stats"], ["Kiro CLI", "kiro_cli"]] as const) {
+      const dim = sharp(await readFile(path.join(out, keyTileFileName("unavailable", label, art))));
+      const normal = sharp(await readFile(path.join(icons, `${art}.png`)));
+      expect((await dim.metadata()).width).toBe(144);
+      const mean = async (img: Sharp) => {
+        const ch = (await img.stats()).channels.slice(0, 3); // red, green, blue; alpha is channel 3
+        return ch.reduce((a, c) => a + c.mean, 0) / ch.length;
+      };
+      expect(await mean(dim), label).toBeLessThan((await mean(normal)) * 0.7);
+      // Not a label tile: the label tile is a flat gradient with a small bright area, the icon has far more variation.
+      expect((await dim.stats()).channels[0]!.stdev, label).toBeGreaterThan(15);
+    }
   });
 });

@@ -89,10 +89,13 @@ export function tileSvg(kind: TileKind, label: string): string {
 
 /**
  * File name of the pre-rendered PNG for a tile, shared by the asset build and the runtime
- * resolver so the two cannot drift. Labels that map to the same name are rejected by the build.
+ * resolver so the two cannot drift. A dimmed key with art is named after its art, because a
+ * label-only key can have the same label (the home "Kiro CLI" key and the stub key in its drawer).
+ * Label tiles whose labels map to the same name are rejected by the build.
  */
-export function keyTileFileName(kind: TileKind, label: string): string {
+export function keyTileFileName(kind: TileKind, label: string, art?: string): string {
   if (kind === "empty") return "tile-empty.png";
-  const slug = label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "key";
-  return `tile-${kind}-${slug}.png`;
+  const slug = (text: string): string => text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "key";
+  if (kind === "unavailable" && art !== undefined) return `tile-unavailable-art-${slug(art)}.png`;
+  return `tile-${kind}-${slug(label)}.png`;
 }
