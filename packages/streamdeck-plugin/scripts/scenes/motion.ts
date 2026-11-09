@@ -25,7 +25,7 @@ export const DX_MAX = 360;
 export const SAD_MARGIN_PERCENT = 5;
 
 /** The SAD is taken over every ROW_STEP-th row (rows 0, 4, 8, ...). */
-const ROW_STEP = 4;
+export const ROW_STEP = 4;
 
 /** Symmetric integer rounding of n / d, half away from zero. d must be positive. */
 export function roundDiv(n: number, d: number): number {
@@ -120,19 +120,30 @@ function better(cost: number, d: number, best: Best | undefined): boolean {
   return ad < ab || (ad === ab && d < best.d);
 }
 
+/** Result of the shift search with the two costs the alignment report needs (R13.25 diagnostic). */
+export interface ShiftEstimate {
+  /** The shift `estimateShift` returns: 0 when the best shift is 0 or gains less than SAD_MARGIN_PERCENT. */
+  dx: number;
+  /** SAD at dx = 0. */
+  sad0: number;
+  /** SAD of the best shift found, before the margin rule (equals `sad0` when the best shift is 0). */
+  sadBest: number;
+}
+
 /**
  * Horizontal shift dx (positive = content moves right from `a` to `b`) that minimizes
  * SAD(warp(a, dx), b) over -dxMax .. +dxMax. Returns 0 when the best shift is 0 or when
  * it gains less than SAD_MARGIN_PERCENT over dx = 0. Columns a shift leaves uncovered are filled with
  * `o.background` (a grey value), by default the corner background of `a`. The default is wrong when a creature
  * touches a corner of `a` (the real normal scene does), so the build passes the known scene background.
+ * Also returns the SAD at dx = 0 and the SAD of the best shift, for the alignment report.
  */
-export function estimateShift(a: Frame, b: Frame, o: { dxMax: number; background?: number }): number {
+export function estimateShiftDetailed(a: Frame, b: Frame, o: { dxMax: number; background?: number }): ShiftEstimate {
   if (a.width !== b.width || a.height !== b.height) {
     throw new Error("estimateShift needs two frames of the same size");
   }
   const dxMax = Math.min(Math.floor(o.dxMax), a.width - 1);
-  if (dxMax < 1) return 0;
+  if (dxMax < 1) return { dx: 0, sad0: 0, sadBest: 0 };
   const ga = toGray(a);
   const gb = toGray(b);
   const { width: w, height: h } = ga;
@@ -154,9 +165,14 @@ export function estimateShift(a: Frame, b: Frame, o: { dxMax: number; background
     const cost = sad(ga.data, gb.data, w, h, d, bgCost);
     if (better(cost, d, best)) best = { d, cost };
   }
-  if (best.d === 0) return 0;
-  if (best.cost * 100 > zeroCost * (100 - SAD_MARGIN_PERCENT)) return 0;
-  return best.d;
+  if (best.d === 0) return { dx: 0, sad0: zeroCost, sadBest: zeroCost };
+  if (best.cost * 100 > zeroCost * (100 - SAD_MARGIN_PERCENT)) return { dx: 0, sad0: zeroCost, sadBest: best.cost };
+  return { dx: best.d, sad0: zeroCost, sadBest: best.cost };
+}
+
+/** Horizontal shift of one pair (see `estimateShiftDetailed`). 0 means no usable shift. */
+export function estimateShift(a: Frame, b: Frame, o: { dxMax: number; background?: number }): number {
+  return estimateShiftDetailed(a, b, o).dx;
 }
 
 /** Translates every row by dx columns (positive = right). Uncovered columns get `bg`. */

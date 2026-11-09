@@ -10,7 +10,7 @@
 import sharp from "sharp";
 import { measureBackground } from "./background";
 import { SCENE_INBETWEEN_FRAMES_FALLBACK } from "@phantomdeck/core";
-import { DX_MAX, entryDistance, grayValue, estimateShift, interpolate, pairInBetweens, slideIn, slideInCount, substituteShifts } from "./motion";
+import { DX_MAX, ROW_STEP, entryDistance, estimateShiftDetailed, grayValue, interpolate, pairInBetweens, roundDiv, slideIn, slideInCount, substituteShifts } from "./motion";
 import type { Frame } from "./motion";
 import type { Rgb } from "./normalize";
 
@@ -54,8 +54,32 @@ export async function dissolveFrames(a: Buffer, b: Buffer, i: number, k: number)
     .toBuffer();
 }
 
+/** Alignment of one in-pass pair (diagnostic, changes no output). */
+export interface PairAlignment {
+  /** Pass 0 = mirrored, 1 = forward; `index` counts the in-pass pairs of that pass from 0. */
+  pass: 0 | 1;
+  index: number;
+  /** Shift the search returned (0 = rejected or none). */
+  dx: number;
+  /** SAD at dx = 0 and of the best shift found (before the margin rule). */
+  sad0: number;
+  sadBest: number;
+  /** (sad0 - sadBest) / sad0 in percent, 0 when sad0 is 0. */
+  gainPercent: number;
+  /** Mean absolute residual per sampled pixel of the best shift (sadBest / sampled pixels). */
+  residual: number;
+}
+
 export interface LoopResult {
   frames: Buffer[];
+  /**
+   * Per stored frame, the horizontal translations of the pictures that contribute to it: `[]` clean frame,
+   * `[0]` source frame, `[0, 0]` K0 dissolve, `[sA, sB]` motion-compensated in-between, `[s]` slide-in in-between.
+   * Used to locate the picture edges inside the deck (R13.25).
+   */
+  translations: number[][];
+  /** Per in-pass pair, mirrored pass first. */
+  alignment: PairAlignment[];
   /** Estimated shift per pair n -> n + 1 (2S entries, last is the wrap-around). Junction pairs are 0. */
   shifts: number[];
   /** Shift actually used per pair, after substituteShifts (same order as `shifts`). */
@@ -107,9 +131,23 @@ export async function buildLoopDetailed(frames: readonly Buffer[], clean?: Buffe
   for (let n = 1; n < s; n++) passes[0]!.push(n);
   for (let n = s + 2; n <= 2 * s; n++) passes[1]!.push(n);
   const passShifts: LoopResult["passShifts"] = [];
+  const alignment: PairAlignment[] = [];
   const estimationStart = Date.now();
   for (const pairs of passes) {
-    const estimated = pairs.map((n) => estimateShift(raws[n]!, raws[n + 1]!, { dxMax: DX_MAX, background: bgGray }));
+    const details = pairs.map((n) => estimateShiftDetailed(raws[n]!, raws[n + 1]!, { dxMax: DX_MAX, background: bgGray }));
+    const estimated = details.map((d) => d.dx);
+    details.forEach((d, j) => {
+      const sampled = Math.ceil(raws[pairs[j]!]!.height / ROW_STEP) * raws[pairs[j]!]!.width;
+      alignment.push({
+        pass: passes[0] === pairs ? 0 : 1,
+        index: j,
+        dx: d.dx,
+        sad0: d.sad0,
+        sadBest: d.sadBest,
+        gainPercent: d.sad0 === 0 ? 0 : ((d.sad0 - d.sadBest) * 100) / d.sad0,
+        residual: d.sadBest / sampled,
+      });
+    });
     const final = substituteShifts(estimated);
     pairs.forEach((n, j) => {
       estimatedAt.set(n, estimated[j]!);
@@ -119,6 +157,7 @@ export async function buildLoopDetailed(frames: readonly Buffer[], clean?: Buffe
   }
   const estimationMs = Date.now() - estimationStart;
   const loop: Buffer[] = [];
+  const translations: number[][] = [];
   const shifts: number[] = [];
   const finalShifts: number[] = [];
   const counts: number[] = [];
@@ -127,6 +166,7 @@ export async function buildLoopDetailed(frames: readonly Buffer[], clean?: Buffe
     const nn = (n + 1) % base.length;
     const channels = (await sharp(base[n]!).metadata()).channels === 3 ? 3 : 4;
     loop.push(base[n]!);
+    translations.push(n === 0 || n === s + 1 ? [] : [0]);
     const direction = entryAt(n);
     if (direction !== undefined) {
       const target = raws[nn]!;
@@ -137,6 +177,8 @@ export async function buildLoopDetailed(frames: readonly Buffer[], clean?: Buffe
       counts.push(m);
       entries.push({ direction, distance, count: m });
       for (const f of slideIn(target, direction, bg, m)) loop.push(await fromFrame(f, channels));
+      // Same shift as slideIn: the entering picture is translated away from the deck edge it enters from.
+      for (let i = 1; i <= m; i++) translations.push([(direction === "fromRight" ? 1 : -1) * roundDiv(distance * (m + 1 - i), m + 1)]);
       continue;
     }
     const dx = fadeAt(n) ? 0 : finalAt.get(n)!;
@@ -145,6 +187,7 @@ export async function buildLoopDetailed(frames: readonly Buffer[], clean?: Buffe
     finalShifts.push(dx);
     counts.push(k);
     for (let i = 1; i <= k; i++) {
+      translations.push(dx === 0 ? [0, 0] : [roundDiv(dx * i, k + 1), -roundDiv(dx * (k + 1 - i), k + 1)]);
       loop.push(
         dx === 0
           ? await dissolveFrames(base[n]!, base[nn]!, i, k)
@@ -152,7 +195,7 @@ export async function buildLoopDetailed(frames: readonly Buffer[], clean?: Buffe
       );
     }
   }
-  return { frames: loop, shifts, finalShifts, passShifts, estimationMs, counts, entries };
+  return { frames: loop, translations, alignment, shifts, finalShifts, passShifts, estimationMs, counts, entries };
 }
 
 /** A uniform frame with the size and channel count of `like` and the given color (opaque when it has alpha). */

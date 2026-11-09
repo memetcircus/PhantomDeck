@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it } from "vitest";
 import sharp from "sharp";
 import { FOREGROUND_THRESHOLD, PX_PER_FRAME, SCENE_FRAME_INTERVAL_MS, SCENE_INBETWEEN_FRAMES_FALLBACK as K0, storedFrame } from "@phantomdeck/core";
 import { buildScenes } from "../scripts/build-assets";
@@ -14,6 +14,9 @@ import { dissolveFrames, mirrorFrame } from "../scripts/scenes/loop";
 import { tileFileName } from "../scripts/scenes/slice";
 import { DEFAULT_SCENE_MODE } from "../scripts/scenes/normalize";
 import { foregroundBox } from "../scripts/scenes/motion";
+import type { Rgb } from "../scripts/scenes/motion";
+import { EDGE_CUT_RUN_MIN, EDGE_CUT_TOLERANCE, GROUP_HEIGHT_TOLERANCE_PERCENT, TOP_CLEARANCE_PX } from "../scripts/scenes/limits";
+import { EDGE_BAND_PX } from "@phantomdeck/core";
 
 /** Re-stitches the 15 tiles of one stored frame into a 720x432 RGBA buffer. */
 async function stitched(moodDir: string, frame: number): Promise<Uint8Array> {
@@ -89,7 +92,8 @@ describe("scene build step", () => {
   it("writes the right counts for 1, 3 and 7 frames", async () => {
     const src = await makeFixture({ normal: 1, worried: 3, onfire: 7 });
     const out = await tmp();
-    const { counts } = await buildScenes({ scenesSrcDir: src, outDir: out });
+    // Task 8.21: the counts below are those of an unscaled onfire, so the synthetic onfire opts out of the scale.
+    const { counts } = await buildScenes({ scenesSrcDir: src, outDir: out, scale: { onfire: 1 } });
     // Flat fixtures have no foreground and no usable shift: the two entries are full-width slide-ins
     // (D = 720, m = 15 in-betweens), every other pair is a K0 cross-dissolve: F = 2 x 16 + (2S) x (1 + K0).
     expect(K0).toBe(2);
@@ -146,7 +150,9 @@ describe("scene build step", () => {
     const assets = path.join(repoRoot, "assets");
     const before = await hashTree(assets);
     const out = await tmp();
-    const { counts, stats } = await buildScenes({ scenesSrcDir: assets, outDir: out });
+    // Task 8.21: this test asserts what it asserted before the scale existed, so onfire is built unscaled here
+    // (the scaled onfire is checked by RA-2 to RA-4 below). Task 8.24 replaces the onfire expectation with RA-6.
+    const { counts, stats } = await buildScenes({ scenesSrcDir: assets, outDir: out, scale: { onfire: 1 } });
     const scenes = JSON.parse(await readFile(path.join(out, "scenes.json"), "utf8")) as Record<
       string,
       { F: number; H: number; N: number; holdAfter: [number, number] }
@@ -163,7 +169,9 @@ describe("scene build step", () => {
     const [normalMirrored, normalForward] = stats.normal!.passShifts;
     near(normalMirrored!.estimated, [-104, -162, -206, -128, -185]);
     near(stats.worried!.passShifts[0]!.estimated, [-139, -251, -106, -258]);
-    near(stats.onfire!.passShifts[0]!.estimated, [-118, -80, -146, -168, -260]);
+    // Re-measured after the onfire border trim fix (light artifact rims are now
+    // trimmed). Task 8.24 replaces this expectation with RA-6.
+    near(stats.onfire!.passShifts[0]!.estimated, [-120, -80, -146, -168, -256]);
     // The forward pass is the mirror image of the mirrored pass.
     expect(normalForward!.estimated).toEqual(normalMirrored!.estimated.map((v) => -v));
     // R13.17: no in-pass pair of the real assets is rejected any more, so nothing is substituted.
@@ -361,6 +369,214 @@ describe.skipIf(!assetFramesPresent)("RA-1: accepted moods unchanged", () => {
     expect(text).not.toMatch(/\/Users\/|\/home\/|\/tmp\/|[A-Za-z]:\\/);
     expect(text).toBe(serializeBaseline(fixture));
   });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// Task 8.21: scale and edge fade wired into the build (R13.21 to R13.25)
+// ---------------------------------------------------------------------------------------------------------
+
+/** One mood of wide purple frames with a white block; `blockTop`/`blockHeight` are in source rows of the 200 row inner image. */
+async function makeBlockFixture(mood: string, n: number, blockTop: number, blockHeight: number): Promise<string> {
+  const root = await tmp();
+  const dir = path.join(root, mood);
+  await mkdir(dir, { recursive: true });
+  for (let i = 1; i <= n; i++) {
+    const inner = await sharp({ create: { width: 400, height: 200, channels: 3, background: { r: 90 + i, g: 40, b: 120 } } })
+      .composite([
+        {
+          input: await sharp({ create: { width: 60, height: blockHeight, channels: 3, background: { r: 250, g: 250, b: 250 } } }).png().toBuffer(),
+          left: 100 + 20 * i,
+          top: blockTop,
+        },
+      ])
+      .png()
+      .toBuffer();
+    const frame = await sharp(inner)
+      .extend({ top: 2, bottom: 2, left: 2, right: 2, background: { r: 5, g: 5, b: 5 } })
+      .png()
+      .toBuffer();
+    await writeFile(path.join(dir, `${mood}_${i}.png`), frame);
+  }
+  return root;
+}
+
+describe("scene scale in the build (task 8.21)", () => {
+  it("LP-4: a synthetic scene at scale 0.90 builds to byte-identical output twice, with the 648 x 389 geometry", async () => {
+    const src = await makeBlockFixture("onfire", 3, 90, 100);
+    const a = await tmp();
+    const b = await tmp();
+    const first = await buildScenes({ scenesSrcDir: src, outDir: a, moods: ["onfire"], scale: { onfire: 0.9 } });
+    await buildScenes({ scenesSrcDir: src, outDir: b, moods: ["onfire"], scale: { onfire: 0.9 } });
+    expect(await hashTree(a)).toBe(await hashTree(b));
+    const g = first.stats.onfire!.look.geometry;
+    expect([g.width, g.height, g.left, g.rightMargin, g.top]).toEqual([648, 389, 36, 36, 43]);
+    // the translation lists have one entry per stored frame
+    expect(first.stats.onfire!.translations).toHaveLength(first.counts.onfire!);
+  }, 120_000);
+
+  it("scale 1.0 leaves the corrected frames themselves in place: the same output as without any scale entry", async () => {
+    const src = await makeBlockFixture("normal", 2, 90, 100);
+    const a = await tmp();
+    const b = await tmp();
+    const withScale = await buildScenes({ scenesSrcDir: src, outDir: a, moods: ["normal"], scale: { normal: 1 } });
+    await buildScenes({ scenesSrcDir: src, outDir: b, moods: ["normal"] });
+    expect(await hashTree(a)).toBe(await hashTree(b));
+    const g = withScale.stats.normal!.look.geometry;
+    expect([g.width, g.height, g.left, g.rightMargin, g.top]).toEqual([720, 432, 0, 0, 0]);
+    // every stored frame of an unscaled mood reports translations; the clean frame has none
+    expect(withScale.stats.normal!.translations[0]).toEqual([]);
+  }, 120_000);
+
+  it("fails with a clear message when the picture is narrower than 2 x EDGE_BAND_PX", async () => {
+    const src = await makeBlockFixture("onfire", 1, 90, 100);
+    // 720 x 0.05 = 36 columns, narrower than 2 x 40
+    await expect(
+      buildScenes({ scenesSrcDir: src, outDir: await tmp(), moods: ["onfire"], scale: { onfire: 0.05 } }),
+    ).rejects.toThrow(/Scene "onfire" at scale 0\.05: fadeEdges: picture is 36 columns wide, narrower than 2 x band \(80\)/);
+    expect(2 * EDGE_BAND_PX).toBe(80);
+  }, 60_000);
+
+  it("the top clearance assertion fails on a synthetic frame with content in the first picture rows, and names mood, frame, row and picture top", async () => {
+    // Block from source row 0: after the cover fit (x 2.16) and the scale 0.9 it starts at picture row 0, frame row 43.
+    const src = await makeBlockFixture("onfire", 2, 0, 60);
+    await expect(
+      buildScenes({ scenesSrcDir: src, outDir: await tmp(), moods: ["onfire"], scale: { onfire: 0.9 } }),
+    ).rejects.toThrow(/Scene "onfire" frame 0: foreground at row 4\d, but the picture top row is 43 and the top clearance is 8 rows/);
+    // The same frames pass when the block starts lower, and at scale 1.0 (no picture top row) the check is off.
+    const low = await makeBlockFixture("onfire", 2, 60, 60);
+    await expect(buildScenes({ scenesSrcDir: low, outDir: await tmp(), moods: ["onfire"], scale: { onfire: 0.9 } })).resolves.toBeDefined();
+    await expect(buildScenes({ scenesSrcDir: src, outDir: await tmp(), moods: ["onfire"], scale: { onfire: 1 } })).resolves.toBeDefined();
+    expect(TOP_CLEARANCE_PX).toBe(8);
+  }, 120_000);
+
+  it("rejects an invalid scale before writing anything", async () => {
+    const src = await makeBlockFixture("onfire", 1, 90, 100);
+    const out = await tmp();
+    await writeFile(path.join(out, "keep.txt"), "x");
+    await expect(buildScenes({ scenesSrcDir: src, outDir: out, moods: ["onfire"], scale: { onfire: 0.8001 } })).rejects.toThrow(/three decimals/);
+  }, 60_000);
+});
+
+// RA-2, RA-3, RA-4, RA-7 on the real frames, default settings (SCENE_SCALE: onfire 0.90).
+const allAssetFramesPresent = ["normal", "worried", "onfire"].every((m) => existsSync(path.join(repoRoot, "assets", m, `${m}_1.png`)));
+if (!allAssetFramesPresent) {
+  console.warn("RA-2, RA-3, RA-4 and RA-7 skipped: the assets/ scene frames are absent.");
+}
+
+describe.skipIf(!allAssetFramesPresent)("RA-2, RA-3, RA-4, RA-7: scaled onfire on the real frames", () => {
+  let built: Promise<{ out: string; result: Awaited<ReturnType<typeof buildScenes>> }> | undefined;
+  let outDir: string | undefined;
+  const real = (): Promise<{ out: string; result: Awaited<ReturnType<typeof buildScenes>> }> =>
+    (built ??= (async () => {
+      outDir = await mkdtemp(path.join(tmpdir(), "phantomdeck-ra-"));
+      const result = await buildScenes({ scenesSrcDir: path.join(repoRoot, "assets"), outDir });
+      return { out: outDir, result };
+    })());
+  afterAll(async () => {
+    if (outDir !== undefined) await rm(outDir, { recursive: true, force: true });
+  });
+
+  const dist = (f: Uint8Array, p: number, c: Rgb): number => Math.abs(f[p]! - c.r) + Math.abs(f[p + 1]! - c.g) + Math.abs(f[p + 2]! - c.b);
+
+  it("RA-2: the median group height of onfire is within 10 percent of normal", async () => {
+    const { result } = await real();
+    const normal = result.stats.normal!.look.medianGroupHeight;
+    const worried = result.stats.worried!.look.medianGroupHeight;
+    const onfire = result.stats.onfire!.look.medianGroupHeight;
+    console.log(`RA-2 median group heights: normal ${normal}, worried ${worried}, onfire ${onfire} (limit ${GROUP_HEIGHT_TOLERANCE_PERCENT} percent)`);
+    expect(onfire * 100).toBeLessThanOrEqual(normal * (100 + GROUP_HEIGHT_TOLERANCE_PERCENT));
+    expect(onfire * 100).toBeGreaterThanOrEqual(normal * (100 - GROUP_HEIGHT_TOLERANCE_PERCENT));
+  }, 300_000);
+
+  it("RA-3: onfire is 648 x 389 at left 36, right margin 36, top 43 with foreground from row 51 on; normal and worried are the identity", async () => {
+    const { out, result } = await real();
+    const geo = (m: string) => {
+      const g = result.stats[m]!.look.geometry;
+      return [g.width, g.height, g.left, g.rightMargin, g.top];
+    };
+    expect(geo("onfire")).toEqual([648, 389, 36, 36, 43]);
+    expect(geo("normal")).toEqual([720, 432, 0, 0, 0]);
+    expect(geo("worried")).toEqual([720, 432, 0, 0, 0]);
+    const look = result.stats.onfire!.look;
+    console.log(`RA-3 onfire foreground rows over the scaled source frames: min ${look.minForegroundRow}, max ${look.maxForegroundRow}`);
+    expect(look.minForegroundRow).toBeGreaterThanOrEqual(43 + TOP_CLEARANCE_PX);
+    // Every stored frame, not only the sources.
+    const t = result.stats.onfire!.target;
+    let storedMin = Number.POSITIVE_INFINITY;
+    for (let f = 0; f < result.counts.onfire!; f++) {
+      const raw = await stitched(path.join(out, "onfire"), f);
+      for (let y = 0; y < 432 && y < storedMin; y++) {
+        let hit = false;
+        for (let x = 0; x < 720 && !hit; x++) hit = dist(raw, (y * 720 + x) * 4, t) > FOREGROUND_THRESHOLD;
+        if (hit) storedMin = y;
+      }
+    }
+    console.log(`RA-3 onfire minimum foreground row over all ${result.counts.onfire} stored frames: ${storedMin}`);
+    expect(storedMin).toBeGreaterThanOrEqual(43 + TOP_CLEARANCE_PX);
+  }, 300_000);
+
+  it("RA-4: outermost picture columns are within EDGE_CUT_TOLERANCE of the fill, and no inside-deck picture edge of a stored onfire frame is a vertical cut", async () => {
+    const { out, result } = await real();
+    const st = result.stats.onfire!;
+    const g = st.look.geometry;
+    const lastCol = g.left + g.width - 1;
+    // (1) the corrected, scaled and faded source frames
+    let worst = 0;
+    for (let i = 0; i < st.look.scaledFrames.length; i++) {
+      const { data } = await sharp(st.look.scaledFrames[i]!).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+      for (let y = 0; y < 432; y++) {
+        for (const x of [g.left, lastCol]) {
+          const d = dist(data, (y * 720 + x) * 4, st.look.fills[i]!);
+          worst = Math.max(worst, d);
+          expect(d, `onfire source frame ${i}, column ${x}, row ${y}`).toBeLessThanOrEqual(EDGE_CUT_TOLERANCE);
+        }
+      }
+    }
+    // (2) the stored frames, with the translations of the contributing pictures
+    const t = st.target;
+    let checked = 0;
+    let longest = 0;
+    let longestWhere = "none";
+    for (let f = 0; f < result.counts.onfire!; f++) {
+      const translations = st.translations[f]!;
+      if (translations.length === 0) continue;
+      const raw = await stitched(path.join(out, "onfire"), f);
+      const mask = (x: number, y: number): boolean => dist(raw, (y * 720 + x) * 4, t) > FOREGROUND_THRESHOLD;
+      for (const s of translations) {
+        for (const [c, outside] of [
+          [g.left + s, g.left + s - 1],
+          [lastCol + s, lastCol + s + 1],
+        ] as const) {
+          if (c < 1 || c > 718) continue;
+          checked++;
+          let run = 0;
+          for (let y = 0; y < 432; y++) {
+            run = mask(c, y) !== mask(outside, y) ? run + 1 : 0;
+            if (run > longest) {
+              longest = run;
+              longestWhere = `stored frame ${f}, column ${c}, first row ${y - run + 1}`;
+            }
+            expect(run, `onfire stored frame ${f}, edge column ${c}, run of mismatching rows starting at row ${y - run + 1}`).toBeLessThan(EDGE_CUT_RUN_MIN);
+          }
+        }
+      }
+    }
+    console.log(`RA-4 worst outermost-column distance ${worst} (limit ${EDGE_CUT_TOLERANCE}); ${checked} inside-deck edge columns checked, longest mismatch run ${longest} rows (limit ${EDGE_CUT_RUN_MIN - 1}) at ${longestWhere}`);
+    expect(checked).toBeGreaterThan(0);
+  }, 300_000);
+
+  it("RA-7: tile file count is F x 15 per mood, F + 2H == N and the first hold sits at stored frame 0", async () => {
+    const { out, result } = await real();
+    const scenes = JSON.parse(await readFile(path.join(out, "scenes.json"), "utf8")) as Record<string, { F: number; H: number; N: number; holdAfter: [number, number] }>;
+    for (const mood of ["normal", "worried", "onfire"]) {
+      const e = scenes[mood]!;
+      expect((await readdir(path.join(out, mood))).length, mood).toBe(e.F * 15);
+      expect(e.F + 2 * e.H, mood).toBe(e.N);
+      expect(e.holdAfter[0], mood).toBe(0);
+      expect(result.stats[mood]!.translations, mood).toHaveLength(e.F);
+      console.log(`RA-7 ${mood}: F=${e.F} H=${e.H} N=${e.N} holdAfter=[${e.holdAfter.join(",")}] tileFiles=${e.F * 15}`);
+    }
+  }, 300_000);
 });
 
 async function pixels(png: Buffer): Promise<Buffer> {

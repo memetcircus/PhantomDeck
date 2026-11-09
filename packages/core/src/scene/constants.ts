@@ -20,7 +20,7 @@ export const FOREGROUND_THRESHOLD = 48;
  * Per-mood scene scale: the build shrinks every corrected frame by this factor before slicing (R13.21).
  * 1.0 is a no-op. The build only; the player never imports it and `scenes.json` does not carry it.
  */
-export const SCENE_SCALE: Record<Mood, number> = { normal: 1.0, worried: 1.0, onfire: 0.8 };
+export const SCENE_SCALE: Record<Mood, number> = { normal: 1.0, worried: 1.0, onfire: 0.9 };
 /** Per-mood switch for the soft seam weight of in-between frames (R13.26). Build only. */
 export const SOFT_SEAM_ENABLED: Record<Mood, boolean> = { normal: false, worried: false, onfire: true };
 /** Columns of the edge fade just inside each picture edge that lies inside the deck (R13.25). Build only. */

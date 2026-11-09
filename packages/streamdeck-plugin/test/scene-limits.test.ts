@@ -40,7 +40,7 @@ function sourceFiles(dir: string, out: string[] = []): string[] {
 
 describe("scene look constants (task 8.18)", () => {
   it("core constants have the specified values", () => {
-    expect(SCENE_SCALE).toEqual({ normal: 1.0, worried: 1.0, onfire: 0.8 });
+    expect(SCENE_SCALE).toEqual({ normal: 1.0, worried: 1.0, onfire: 0.9 });
     expect(SOFT_SEAM_ENABLED).toEqual({ normal: false, worried: false, onfire: true });
     expect(EDGE_BAND_PX).toBe(40);
     expect(FAINT_FLOOR).toBe(12);

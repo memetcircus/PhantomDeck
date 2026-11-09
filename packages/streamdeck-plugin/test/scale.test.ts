@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import sharp from "sharp";
 import { measureBackground } from "../scripts/scenes/background";
-import { roundDiv } from "../scripts/scenes/motion";
+import { interpolate, roundDiv } from "../scripts/scenes/motion";
 import type { Frame, Rgb } from "../scripts/scenes/motion";
 import { EDGE_CUT_RUN_MIN, EDGE_CUT_TOLERANCE, GROUP_FOREGROUND_THRESHOLD } from "../scripts/scenes/limits";
 import { FOREGROUND_THRESHOLD } from "@phantomdeck/core";
@@ -69,9 +69,9 @@ describe("LP-19(a) sceneGeometry", () => {
     });
   });
 
-  it("scale 0.80 is 576 x 346, left 72, right margin 72, top 86", () => {
-    const g = sceneGeometry(0.8);
-    expect(g).toMatchObject({ permille: 800, width: 576, height: 346, left: 72, rightMargin: 72, top: 86 });
+  it("scale 0.90 is 648 x 389, left 36, right margin 36, top 43", () => {
+    const g = sceneGeometry(0.9);
+    expect(g).toMatchObject({ permille: 900, width: 648, height: 389, left: 36, rightMargin: 36, top: 43 });
   });
 
   it("an odd leftover column goes to the right margin", () => {
@@ -254,9 +254,9 @@ describe("LP-19(e) weights", () => {
   });
 
   it("the full-size frame sums to 255 x 720 x 432 without leaving the safe integer range", () => {
-    const out = resampleArea(solid(720, 432, { r: 255, g: 255, b: 255 }), 576, 346);
+    const out = resampleArea(solid(720, 432, { r: 255, g: 255, b: 255 }), 648, 389);
     expect(px(out, 0, 0)).toEqual([255, 255, 255, 255]);
-    expect(px(out, 575, 345)).toEqual([255, 255, 255, 255]);
+    expect(px(out, 647, 388)).toEqual([255, 255, 255, 255]);
   });
 });
 
@@ -294,15 +294,15 @@ describe("LP-19(f) anchor and centering", () => {
     );
   });
 
-  it("at 0.80 on 720 x 432 the picture box is columns 72..647 and rows 86..431", () => {
+  it("at 0.90 on 720 x 432 the picture box is columns 36..683 and rows 43..431", () => {
     const fill: Rgb = { r: 10, g: 20, b: 30 };
-    const out = scaleFrame(solid(720, 432, { r: 200, g: 100, b: 50 }), sceneGeometry(0.8), fill);
-    expect(px(out, 71, 300)).toEqual([10, 20, 30, 255]);
-    expect(px(out, 72, 300)).toEqual([200, 100, 50, 255]);
-    expect(px(out, 647, 300)).toEqual([200, 100, 50, 255]);
-    expect(px(out, 648, 300)).toEqual([10, 20, 30, 255]);
-    expect(px(out, 300, 85)).toEqual([10, 20, 30, 255]);
-    expect(px(out, 300, 86)).toEqual([200, 100, 50, 255]);
+    const out = scaleFrame(solid(720, 432, { r: 200, g: 100, b: 50 }), sceneGeometry(0.9), fill);
+    expect(px(out, 35, 300)).toEqual([10, 20, 30, 255]);
+    expect(px(out, 36, 300)).toEqual([200, 100, 50, 255]);
+    expect(px(out, 683, 300)).toEqual([200, 100, 50, 255]);
+    expect(px(out, 684, 300)).toEqual([10, 20, 30, 255]);
+    expect(px(out, 300, 42)).toEqual([10, 20, 30, 255]);
+    expect(px(out, 300, 43)).toEqual([200, 100, 50, 255]);
     expect(px(out, 300, 431)).toEqual([200, 100, 50, 255]);
   });
 });
@@ -346,7 +346,7 @@ describe("LP-19(h) determinism", () => {
   });
 });
 
-describe("scaleSceneFrame at 0.80", () => {
+describe("scaleSceneFrame at 0.90", () => {
   const BG: Rgb = { r: 80, g: 40, b: 120 };
 
   async function pngOf(channels: 3 | 4): Promise<Buffer> {
@@ -360,7 +360,7 @@ describe("scaleSceneFrame at 0.80", () => {
   for (const channels of [3, 4] as const) {
     it(`returns a 720 x 432 PNG with ${channels} channels and margins equal to the measured background`, async () => {
       const input = await pngOf(channels);
-      const out = await scaleSceneFrame(input, 0.8);
+      const out = await scaleSceneFrame(input, 0.9);
       expect(out === input).toBe(false);
       const meta = await sharp(out).metadata();
       expect(meta.width).toBe(720);
@@ -371,9 +371,9 @@ describe("scaleSceneFrame at 0.80", () => {
       const raw = await sharp(out).ensureAlpha().raw().toBuffer();
       const f: Frame = { width: 720, height: 432, data: new Uint8Array(raw) };
       expect(px(f, 10, 10)).toEqual([BG.r, BG.g, BG.b, 255]); // top margin
-      expect(px(f, 71, 300)).toEqual([BG.r, BG.g, BG.b, 255]); // left margin
-      expect(px(f, 648, 300)).toEqual([BG.r, BG.g, BG.b, 255]); // right margin
-      // the block moved with the picture: 72 + 300 x 0.8 = 312, 86 + 150 x 0.8 = 206
+      expect(px(f, 35, 300)).toEqual([BG.r, BG.g, BG.b, 255]); // left margin
+      expect(px(f, 684, 300)).toEqual([BG.r, BG.g, BG.b, 255]); // right margin
+      // the block moved with the picture: 36 + 300 x 0.9 = 306, 43 + 150 x 0.9 = 178
       expect(px(f, 360, 300)).toEqual([250, 200, 20, 255]);
       // the later corner-patch measurement returns exactly the fill
       expect(await measureBackground(out)).toEqual(BG);
@@ -382,7 +382,7 @@ describe("scaleSceneFrame at 0.80", () => {
 
   it("is deterministic", async () => {
     const input = await pngOf(3);
-    expect((await scaleSceneFrame(input, 0.8)).equals(await scaleSceneFrame(input, 0.8))).toBe(true);
+    expect((await scaleSceneFrame(input, 0.9)).equals(await scaleSceneFrame(input, 0.9))).toBe(true);
   });
 });
 
@@ -517,7 +517,7 @@ describe("LP-20(b) never farther from the fill", () => {
 
   it("applies (wq x src + (256 - wq) x fill + 128) >> 8 per channel: worked values", () => {
     const fill: Rgb = { r: 100, g: 100, b: 100 };
-    const geo = sceneGeometry(0.8, 720, 432);
+    const geo = sceneGeometry(0.9, 720, 432);
     const out = fadeEdges(scaleFrame(solid(720, 432, { r: 200, g: 200, b: 200 }), geo, fill), geo, fill, 40);
     const at = (e: number): number => px(out, geo.left + e, 300)[0]!;
     expect([0, 1, 5, 20, 39, 40].map(at)).toEqual([100, 102, 113, 150, 198, 200]);
@@ -614,6 +614,83 @@ describe("LP-20(d) no vertical cut at a picture edge", () => {
       ),
       { numRuns: 25 },
     );
+  });
+});
+
+// Validates: Requirements 13.25, 13.16
+describe("LP-20(f) no vertical cut at a picture edge after interpolate", () => {
+  const W = 400;
+  const H = 60;
+  const BAND = 40;
+  const fill: Rgb = { r: 40, g: 20, b: 70 };
+  const fg: Rgb = { r: 240, g: 230, b: 200 };
+
+  /**
+   * A scaled, faded picture whose source has a ragged block touching its left and its right edge. The block tapers
+   * (width 50 at the middle row, 25 at its first and last row) and its brightness varies by row, so its own inner boundary
+   * and the threshold crossing of the fade are not one straight vertical line. A uniform rectangle has such a line, and
+   * a picture edge of the other frame that lands on it by chance would read as a cut (dx -279 did exactly that).
+   */
+  function picture(leftRows: [number, number], rightRows: [number, number]): { frame: Frame; geo: SceneGeometry } {
+    const geo = sceneGeometry(0.8, W, H);
+    const src = solid(W, H, fill);
+    const paint = (rows: [number, number], fromLeft: boolean): void => {
+      const mid = (rows[0] + rows[1]) / 2;
+      const half = (rows[1] - rows[0]) / 2;
+      for (let y = rows[0]; y < rows[1]; y++) {
+        const width = 25 + Math.floor((25 * (half - Math.abs(y + 0.5 - mid))) / half);
+        const k = 200 + ((y * 7) % 56);
+        const c = [Math.floor((fg.r * k) / 255), Math.floor((fg.g * k) / 255), Math.floor((fg.b * k) / 255), 255];
+        for (let x = 0; x < width; x++) src.data.set(c, (y * W + (fromLeft ? x : W - 1 - x)) * 4);
+      }
+    };
+    paint(leftRows, true);
+    paint(rightRows, false);
+    return { frame: fadeEdges(scaleFrame(src, geo, fill), geo, fill, BAND), geo };
+  }
+
+  it("for dx from -300 to 300, k = 1 to 3 and every i, no edge column of a contributing picture has a mismatch run of EDGE_CUT_RUN_MIN rows", () => {
+    const a = picture([8, 58], [4, 56]);
+    const b = picture([6, 56], [10, 58]);
+    const { geo } = a;
+    const lastCol = geo.left + geo.width - 1;
+    let longest = 0;
+    let checked = 0;
+    for (let dx = -300; dx <= 300; dx += 7) {
+      if (dx === 0) continue;
+      for (let k = 1; k <= 3; k++) {
+        const m = k + 1;
+        for (let i = 1; i <= k; i++) {
+          const out = interpolate(a.frame, b.frame, i, k, dx, fill, fill);
+          const sA = roundDiv(dx * i, m);
+          const sB = -roundDiv(dx * (m - i), m);
+          for (const s of [sA, sB]) {
+            for (const [c, outside] of [
+              [geo.left + s, geo.left + s - 1],
+              [lastCol + s, lastCol + s + 1],
+            ] as const) {
+              if (c < 1 || c > W - 2) continue;
+              checked++;
+              const run = maxMismatchRun(out, c, outside, fill);
+              longest = Math.max(longest, run);
+              expect(run, `dx ${dx}, k ${k}, i ${i}, picture shift ${s}, edge column ${c}`).toBeLessThan(EDGE_CUT_RUN_MIN);
+            }
+          }
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(100);
+    expect(longest).toBeGreaterThanOrEqual(0);
+  });
+
+  it("the control without the fade does show the cut through interpolate", () => {
+    const geo = sceneGeometry(0.8, W, H);
+    const src = solid(W, H, fill);
+    for (let y = 8; y < 58; y++) for (let x = 0; x < 50; x++) src.data.set([fg.r, fg.g, fg.b, 255], (y * W + x) * 4);
+    const raw = scaleFrame(src, geo, fill); // no fade
+    const out = interpolate(raw, raw, 1, 1, 100, fill, fill);
+    const sA = roundDiv(100 * 1, 2);
+    expect(maxMismatchRun(out, geo.left + sA, geo.left + sA - 1, fill)).toBeGreaterThanOrEqual(EDGE_CUT_RUN_MIN);
   });
 });
 

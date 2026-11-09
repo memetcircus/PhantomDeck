@@ -18,21 +18,37 @@ import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import {
   buildLoopLayout,
+  EDGE_BAND_PX,
+  FOREGROUND_THRESHOLD,
   holdFrames,
   keyTileFileName,
   LAYOUT,
   SCENE_FRAME_INTERVAL_MS,
   SCENE_PAUSE_MS,
+  SCENE_SCALE,
   tileSvg,
 } from "@phantomdeck/core";
 import type { SceneEntry, TileKind } from "@phantomdeck/core";
 import type { Layout } from "@phantomdeck/core";
 import { generatedKeysDir, generatedScenesDir, PLUGIN_FOLDER_NAME } from "../src/generated-dir";
-import { trimBorders } from "./scenes/trim";
+import { LIGHT_ARTIFACT_MAX_BY_MOOD, trimBorders } from "./scenes/trim";
 import { DEFAULT_SCENE_MODE, normalizeFrame, SCENE_HEIGHT, SCENE_WIDTH } from "./scenes/normalize";
 import type { NormalizeMode } from "./scenes/normalize";
-import { correctSceneBackgroundWithTarget } from "./scenes/background";
-import { buildLoopDetailed, solidFrame } from "./scenes/loop";
+import { correctSceneBackgroundWithTarget, measureBackground } from "./scenes/background";
+import { buildLoopDetailed, frameChannels, fromFrame, solidFrame, toFrame } from "./scenes/loop";
+import type { PairAlignment } from "./scenes/loop";
+import { TOP_CLEARANCE_PX } from "./scenes/limits";
+import {
+  fadeEdges,
+  foregroundRows,
+  groupHeight,
+  marginFill,
+  medianGroupHeight,
+  scaleSceneFrame,
+  sceneGeometry,
+} from "./scenes/scale";
+import type { SceneGeometry } from "./scenes/scale";
+import type { Rgb } from "./scenes/normalize";
 import { sliceFrame, tileFileName } from "./scenes/slice";
 
 export const KEY_SIZE = 144;
@@ -180,6 +196,28 @@ export interface BuildScenesOptions {
   moods?: readonly string[];
   /** Normalize mode for the tiles. Defaults to DEFAULT_SCENE_MODE. */
   mode?: NormalizeMode;
+  /** Per-mood scene scale override (tests). Defaults to `SCENE_SCALE[mood]`, and to 1.0 for a mood name not in it. */
+  scale?: Record<string, number>;
+  /** Per-mood light artifact rim bound override (tests). Defaults to `LIGHT_ARTIFACT_MAX_BY_MOOD[mood]`; absent means the default trim only. */
+  lightArtifactMax?: Record<string, number>;
+}
+
+/** What the scale step measured for one mood; the build prints it and the real-asset tests assert on it. */
+export interface SceneLook {
+  scale: number;
+  geometry: SceneGeometry;
+  /** Margin fill per source frame: the measured background of the corrected frame, rounded half up. */
+  fills: Rgb[];
+  /** The scaled, faded source frames (the input of the loop). At scale 1.0 these are the corrected frames themselves. */
+  scaledFrames: Buffer[];
+  /** Group height per scaled source frame (threshold GROUP_FOREGROUND_THRESHOLD) and its median. */
+  groupHeights: number[];
+  medianGroupHeight: number;
+  /** Smallest and largest foreground row (threshold FOREGROUND_THRESHOLD) over all scaled source frames, undefined without foreground. */
+  minForegroundRow: number | undefined;
+  maxForegroundRow: number | undefined;
+  /** The soft seam weight arrives with task 8.22; it is off for every mood until then. */
+  softSeam: boolean;
 }
 
 export interface BuildScenesResult {
@@ -188,8 +226,69 @@ export interface BuildScenesResult {
   /** The `scenes.json` entry per mood: `{ F, H, N, holdAfter }`. */
   scenes: Record<string, SceneEntry>;
   /** Per mood: source frame count S, per-pair in-between counts and tile file count. */
-  stats: Record<string, { s: number; pairCounts: number[]; entries: { direction: string; distance: number; count: number }[]; passShifts: { estimated: number[]; final: number[] }[]; estimationMs: number; tileFiles: number; target: { r: number; g: number; b: number } }>;
+  stats: Record<string, { look: SceneLook; alignment: PairAlignment[]; translations: number[][]; s: number; pairCounts: number[]; entries: { direction: string; distance: number; count: number }[]; passShifts: { estimated: number[]; final: number[] }[]; estimationMs: number; tileFiles: number; target: { r: number; g: number; b: number } }>;
   contactSheets: string[];
+}
+
+/**
+ * Scene build step 3b (R13.21 to R13.25): scale every corrected frame of a mood, anchor it at the bottom and fade the
+ * picture edges that lie inside the deck. At scale 1.0 the corrected buffers are returned as they are (R13.23); the frames
+ * are then only measured for the report. Fails when the picture is narrower than 2 x EDGE_BAND_PX, or when a scaled, faded
+ * frame has foreground closer than TOP_CLEARANCE_PX to the picture top row.
+ */
+export async function scaleMoodFrames(mood: string, corrected: readonly Buffer[], scale: number): Promise<{ frames: Buffer[]; look: SceneLook }> {
+  const frames: Buffer[] = [];
+  const fills: Rgb[] = [];
+  const groupHeights: number[] = [];
+  let minRow: number | undefined;
+  let maxRow: number | undefined;
+  let geometry: SceneGeometry | undefined;
+  for (let index = 0; index < corrected.length; index++) {
+    const source = corrected[index]!;
+    const fill = marginFill(await measureBackground(source));
+    const scaled = await scaleSceneFrame(source, scale); // validates the scale; the same Buffer at 1.0
+    let out = scaled;
+    const raw = await toFrame(scaled);
+    const geo = sceneGeometry(scale, raw.width, raw.height);
+    geometry ??= geo;
+    let frame = raw;
+    if (scaled !== source) {
+      try {
+        frame = fadeEdges(raw, geo, fill, EDGE_BAND_PX);
+      } catch (err) {
+        throw new Error(`Scene "${mood}" at scale ${scale}: ${err instanceof Error ? err.message : String(err)}`);
+      }
+      out = await fromFrame(frame, await frameChannels(source));
+    }
+    const rows = foregroundRows(frame, fill, FOREGROUND_THRESHOLD);
+    if (geo.top >= 1 && rows !== undefined && rows.minY < geo.top + TOP_CLEARANCE_PX) {
+      throw new Error(
+        `Scene "${mood}" frame ${index}: foreground at row ${rows.minY}, but the picture top row is ${geo.top} ` +
+          `and the top clearance is ${TOP_CLEARANCE_PX} rows (first allowed row ${geo.top + TOP_CLEARANCE_PX})`,
+      );
+    }
+    if (rows !== undefined) {
+      minRow = minRow === undefined ? rows.minY : Math.min(minRow, rows.minY);
+      maxRow = maxRow === undefined ? rows.maxY : Math.max(maxRow, rows.maxY);
+    }
+    frames.push(out);
+    fills.push(fill);
+    groupHeights.push(groupHeight(frame, fill));
+  }
+  return {
+    frames,
+    look: {
+      scale,
+      geometry: geometry!,
+      fills,
+      scaledFrames: frames,
+      groupHeights,
+      medianGroupHeight: medianGroupHeight(groupHeights),
+      minForegroundRow: minRow,
+      maxForegroundRow: maxRow,
+      softSeam: false,
+    },
+  };
 }
 
 const SHEET_PNG = { compressionLevel: 9, adaptiveFiltering: false, palette: false, progressive: false };
@@ -263,14 +362,16 @@ export async function buildScenes(opts: BuildScenesOptions): Promise<BuildScenes
   const sheetFrames: Record<NormalizeMode, Buffer[]> = { cover: [], letterbox: [] };
 
   for (const mood of moods) {
-    const trimmed = await Promise.all(sources.get(mood)!.map((f) => trimBorders(f)));
+    const trimmed = await Promise.all(sources.get(mood)!.map((f) => trimBorders(f, opts.lightArtifactMax?.[mood] ?? LIGHT_ARTIFACT_MAX_BY_MOOD[mood])));
     for (const m of ["cover", "letterbox"] as const) {
       sheetFrames[m].push(...(await Promise.all(trimmed.map((f) => normalizeFrame(f, m)))));
     }
     const normalized = await Promise.all(trimmed.map((f) => normalizeFrame(f, mode)));
     const { frames: corrected, target } = await correctSceneBackgroundWithTarget(normalized);
-    const clean = await solidFrame(corrected[0]!, target);
-    const { frames: loop, counts: pairCounts, entries, passShifts, estimationMs } = await buildLoopDetailed(corrected, clean);
+    const scale = opts.scale?.[mood] ?? (SCENE_SCALE as Record<string, number>)[mood] ?? 1;
+    const { frames: scaled, look } = await scaleMoodFrames(mood, corrected, scale);
+    const clean = await solidFrame(scaled[0]!, target);
+    const { frames: loop, counts: pairCounts, entries, passShifts, estimationMs, translations, alignment } = await buildLoopDetailed(scaled, clean);
     const layout = buildLoopLayout(pairCounts, holds);
     if (layout.F !== loop.length) throw new Error(`Scene "${mood}": layout F ${layout.F} != ${loop.length} built frames`);
 
@@ -288,7 +389,7 @@ export async function buildScenes(opts: BuildScenesOptions): Promise<BuildScenes
     }
     counts[mood] = layout.F;
     scenes[mood] = { F: layout.F, H: layout.H, N: layout.N, holdAfter: layout.holdAfter };
-    stats[mood] = { s: corrected.length, pairCounts, entries, passShifts, estimationMs, tileFiles, target };
+    stats[mood] = { look, alignment, translations, s: corrected.length, pairCounts, entries, passShifts, estimationMs, tileFiles, target };
   }
 
   await writeFile(path.join(outDir, "scenes.json"), JSON.stringify(scenes) + "\n");
@@ -347,6 +448,18 @@ export async function main(): Promise<void> {
     });
     for (const en of st.entries) {
       process.stdout.write(`  entry ${en.direction}: D=${en.distance} m=${en.count}\n`);
+    }
+    const lk = st.look;
+    const g = lk.geometry;
+    process.stdout.write(
+      `  look: scale=${lk.scale} picture=${g.width}x${g.height} left=${g.left} rightMargin=${g.rightMargin} top=${g.top} ` +
+        `medianGroupHeight=${lk.medianGroupHeight} (per frame [${lk.groupHeights.join(",")}]) ` +
+        `foregroundRows min=${lk.minForegroundRow ?? "none"} max=${lk.maxForegroundRow ?? "none"} softSeam=${lk.softSeam ? "on" : "off"}\n`,
+    );
+    for (const al of st.alignment) {
+      process.stdout.write(
+        `  align ${al.pass === 0 ? "mirrored" : "forward"} pair ${al.index}: dx=${al.dx} sadGain=${al.gainPercent.toFixed(1)}% residual=${al.residual.toFixed(2)}\n`,
+      );
     }
   }
   process.stdout.write(`Scenes folder: ${await folderBytes(out.scenes)} bytes\n`);
