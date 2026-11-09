@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import sharp from "sharp";
 import { PX_PER_FRAME, SCENE_FRAME_INTERVAL_MS, SCENE_INBETWEEN_FRAMES_FALLBACK as K0, storedFrame } from "@phantomdeck/core";
 import { buildScenes } from "../scripts/build-assets";
+import { stitchFrame } from "../scripts/review-strip";
 import { dissolveFrames, mirrorFrame } from "../scripts/scenes/loop";
 import { tileFileName } from "../scripts/scenes/slice";
 import { DEFAULT_SCENE_MODE } from "../scripts/scenes/normalize";
@@ -234,6 +235,25 @@ describe("scene build step", () => {
         const perImage = en.distance / (en.count + 1);
         expect(perImage).toBeLessThanOrEqual(PX_PER_FRAME * 1.5);
         if (en.distance >= PX_PER_FRAME) expect(perImage).toBeGreaterThanOrEqual(PX_PER_FRAME * 0.5);
+      }
+      // LP-17 on the real assets (task 8.15): in every in-between frame of an exit pair, the foreground column nearest
+      // the leaving edge is the deck edge column, or the frame has no foreground. A creature that leaves the deck is cut
+      // by the deck edge, never by a cut of a source frame that moved into the deck. The exit pair is the last in-pass
+      // pair of a pass: the mirrored pass leaves LEFT (pair S - 1), the forward pass leaves RIGHT (pair 2S). Frame
+      // indices come from the pair counts; the frames are the generated tiles stitched with the review-strip function.
+      for (const [pair, leavesRight] of [
+        [sIn - 1, false],
+        [2 * sIn, true],
+      ] as const) {
+        expect(stats[mood]!.pairCounts[pair]).toBeGreaterThan(0);
+        for (let i = 1; i <= stats[mood]!.pairCounts[pair]!; i++) {
+          const raw = await sharp(await stitchFrame(path.join(out, mood), starts[pair]! + i)).ensureAlpha().raw().toBuffer();
+          const box = foregroundBox({ width: 720, height: 432, data: new Uint8Array(raw) }, t, FOREGROUND_THRESHOLD);
+          if (box === undefined) continue;
+          const label = `${mood} pair ${pair} in-between ${i} (stored frame ${starts[pair]! + i}, leaves ${leavesRight ? "right" : "left"})`;
+          if (leavesRight) expect(box.maxX, label).toBe(719);
+          else expect(box.minX, label).toBe(0);
+        }
       }
       // LP-12: the clean frame has no foreground pixel at all.
       expect(foregroundBox({ width: 720, height: 432, data: await stitched(path.join(out, mood), 0) }, t, FOREGROUND_THRESHOLD)).toBeUndefined();

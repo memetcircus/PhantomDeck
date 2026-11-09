@@ -4,6 +4,8 @@ import sharp from "sharp";
 import { buildLoopDetailed, dissolveFrames, mirrorFrame } from "../scripts/scenes/loop";
 import { PX_PER_FRAME, SCENE_INBETWEEN_FRAMES_FALLBACK } from "@phantomdeck/core";
 import {
+  BOUNDARY_GUARD,
+  coverage,
   DX_MAX,
   FOREGROUND_THRESHOLD,
   entryDistance,
@@ -162,19 +164,31 @@ describe("motion-compensated in-betweens", () => {
     );
   });
 
-  it("a block that leaves the deck keeps its exact colour before the middle of the pair and is gone after it", () => {
+  it("a block that leaves the deck keeps its exact colour before the middle of the pair; after it, it remains only where A alone covers and is cut at the deck edge", () => {
+    // Task 8.15 changed the rule this test checked (8.14: "gone after the middle", because the strip B leaves uncovered
+    // was filled with the background). Now the columns that only A covers (from W + sB - BOUNDARY_GUARD) show A's pixels
+    // unchanged whatever the weight is, so a block that overlaps them stays visible there and ends at the deck edge.
     const color: Rgb = { r: 250, g: 30, b: 60 };
-    const a = withBlock(flat(720, 12), 600, 2, 40, 8, color);
-    const b = flat(720, 12);
     const k = 3; // m = 4: wB = 0, 128, 256
-    const first = interpolate(a, b, 1, k, 60, BG, BG);
+    const dx = 60;
+    // Block well inside the deck: gone after the middle, as before.
+    const inside = withBlock(flat(720, 12), 600, 2, 40, 8, color);
+    const b = flat(720, 12);
+    const first = interpolate(inside, b, 1, k, dx, BG, BG);
     const cols = blockColumns(first, BG)!;
     for (let x = cols[0]; x <= cols[1]; x++) {
       const o = (5 * 720 + x) * 4;
       expect([...first.data.slice(o, o + 3)]).toEqual([color.r, color.g, color.b]);
     }
-    expect(blockColumns(interpolate(a, b, 3, k, 60, BG, BG), BG)).toBeUndefined();
-    const again = interpolate(a, b, 1, k, 60, BG, BG);
+    expect(blockColumns(interpolate(inside, b, 3, k, dx, BG, BG), BG)).toBeUndefined();
+    // Block that reaches into the A-only strip at the right: at i = 3 (wB = 256, sA = 45, sB = -15) it is at 705..744.
+    // It remains only from column 720 + sB - BOUNDARY_GUARD = 703 and is cut at the deck edge 719.
+    const edge = withBlock(flat(720, 12), 660, 2, 40, 8, color);
+    const last = interpolate(edge, b, 3, k, dx, BG, BG);
+    const lastCols = blockColumns(last, BG)!;
+    expect(lastCols[0]).toBeGreaterThanOrEqual(720 - 15 - BOUNDARY_GUARD);
+    expect(lastCols[1]).toBe(719);
+    const again = interpolate(inside, b, 1, k, dx, BG, BG);
     expect([...again.data]).toEqual([...first.data]); // determinism
   });
 
@@ -645,5 +659,221 @@ describe("LP-15: estimateShift is exhaustive", () => {
     expect(estimateShift(a, b, { dxMax: 60 })).toBe(-37);
     // The reference of the old algorithm settles on the faint object's neighbourhood instead.
     expect(coarseThenRefine(a, b, 60)).toBe(-27);
+  });
+});
+
+// ---- LP-17: coverage-aware compositing (task 8.15) ----
+/** Horizontal flip of a raw frame. */
+function mirrorRaw(f: Frame): Frame {
+  const data = new Uint8Array(f.data.length);
+  for (let y = 0; y < f.height; y++) {
+    for (let x = 0; x < f.width; x++) {
+      const s = (y * f.width + x) * 4;
+      const o = (y * f.width + (f.width - 1 - x)) * 4;
+      for (let c = 0; c < 4; c++) data[o + c] = f.data[s + c]!;
+    }
+  }
+  return { ...f, data };
+}
+
+/** Block that is cut at the frame edges instead of wrapping into the next row. */
+function clippedBlock(f: Frame, x0: number, y0: number, w: number, h: number, c: Rgb): Frame {
+  const lo = Math.max(0, x0);
+  const hi = Math.min(f.width, x0 + w);
+  return hi > lo ? withBlock(f, lo, y0, hi - lo, h, c) : f;
+}
+
+const pixelAt = (f: Frame, x: number, y = 0): number[] => [...f.data.slice((y * f.width + x) * 4, (y * f.width + x) * 4 + 4)];
+
+// Validates: Requirements 13.14, 13.16
+describe("LP-17: coverage-aware compositing", () => {
+  it("BOUNDARY_GUARD is 2 and coverage returns the half-open range of the translated frame", () => {
+    expect(BOUNDARY_GUARD).toBe(2);
+    expect(coverage(720, 0, 2)).toEqual({ from: 0, to: 720 });
+    expect(coverage(720, 0, 0)).toEqual({ from: 0, to: 720 });
+    expect(coverage(720, 100, 2)).toEqual({ from: 102, to: 720 });
+    expect(coverage(720, 100, 0)).toEqual({ from: 100, to: 720 });
+    expect(coverage(720, -100, 2)).toEqual({ from: 0, to: 618 });
+    expect(coverage(720, -100, 0)).toEqual({ from: 0, to: 620 });
+    // Empty ranges: from == to, never a negative width.
+    expect(coverage(720, 719, 2)).toEqual({ from: 720, to: 720 });
+    expect(coverage(720, 900, 2)).toEqual({ from: 720, to: 720 });
+    expect(coverage(720, -900, 2)).toEqual({ from: 0, to: 0 });
+  });
+
+  it("coverage properties: inside [0, W], guard 0 is the geometric coverage, the guard only shrinks, mirror symmetric", () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 1, max: 800 }),
+        fc.integer({ min: -900, max: 900 }),
+        fc.integer({ min: 0, max: 6 }),
+        (w, shift, guard) => {
+          const c = coverage(w, shift, guard);
+          expect(c.from).toBeGreaterThanOrEqual(0);
+          expect(c.to).toBeLessThanOrEqual(w);
+          expect(c.from).toBeLessThanOrEqual(c.to);
+          const plain = coverage(w, shift, 0);
+          const columns = Array.from({ length: w }, (_, x) => x).filter((x) => x - shift >= 0 && x - shift < w);
+          expect(plain.to - plain.from).toBe(columns.length);
+          if (columns.length > 0) expect(plain).toEqual({ from: columns[0], to: columns[columns.length - 1]! + 1 });
+          expect(c.from).toBeGreaterThanOrEqual(plain.from);
+          expect(c.to).toBeLessThanOrEqual(plain.to);
+          if (shift === 0) expect(c).toEqual({ from: 0, to: w });
+          // Mirror: flipping the deck turns the range [from, to) of shift s into [w - to, w - from) of shift -s.
+          expect(coverage(w, -shift, guard)).toEqual({ from: w - c.to, to: w - c.from });
+        },
+      ),
+      { numRuns: 300 },
+    );
+  });
+
+  // Leaving right: A holds the whole block, B holds the same block cut by its right frame edge.
+  const leaveArb = fc
+    .record({
+      bw: fc.integer({ min: 20, max: 80 }),
+      pBOffset: fc.integer({ min: 1, max: 19 }), // columns of the block that B cuts off, below
+      dx: fc.integer({ min: 40, max: 300 }),
+      k: fc.integer({ min: 1, max: 3 }),
+      left: fc.boolean(),
+    })
+    .map((r) => ({ ...r, pB: 720 - r.bw + r.pBOffset })) // B block starts at pB and is cut: pB + bw > 720
+    .filter((r) => r.pB - r.dx >= 0 && r.pB - r.dx + r.bw <= 720);
+
+  it("a block that leaves the deck on the right or on the left is cut only by the deck edge, for K = 1 to 3", () => {
+    const color: Rgb = { r: 250, g: 30, b: 60 };
+    fc.assert(
+      fc.property(leaveArb, ({ bw, pB, dx, k, left }) => {
+        const W = 720;
+        const rightA = withBlock(flat(W, 12), pB - dx, 2, bw, 8, color);
+        const rightB = clippedBlock(flat(W, 12), pB, 2, bw, 8, color);
+        const a = left ? mirrorRaw(rightA) : rightA;
+        const b = left ? mirrorRaw(rightB) : rightB;
+        const shift = left ? -dx : dx;
+        for (let i = 1; i <= k; i++) {
+          const out = interpolate(a, b, i, k, shift, BG, BG);
+          const cols = blockColumns(out, BG);
+          expect(cols).toBeDefined();
+          const [lo, hi] = cols!;
+          // Either the block touches the leaving deck edge, or it lies fully inside the deck with its whole width
+          // (the two translated copies can differ by 1 px of rounding, as in LP-7).
+          const touches = left ? lo === 0 : hi === W - 1;
+          if (!touches) {
+            expect(hi - lo + 1).toBeGreaterThanOrEqual(bw);
+            expect(hi - lo + 1).toBeLessThanOrEqual(bw + 1);
+          }
+          // No interior vertical edge: the block is one run of columns on its middle row.
+          for (let x = lo; x <= hi; x++) expect(pixelAt(out, x, 5).slice(0, 3)).not.toEqual([BG.r, BG.g, BG.b]);
+        }
+      }),
+      { numRuns: 200 },
+    );
+  });
+
+  it("a block that is inside both frames is not changed: it lands within 1 px of the interpolated position", () => {
+    const color: Rgb = { r: 250, g: 30, b: 60 };
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 20, max: 80 }),
+        fc.integer({ min: -250, max: 250 }).filter((s) => s !== 0),
+        fc.integer({ min: 1, max: 3 }),
+        (bw, s, k) => {
+          const x0 = s > 0 ? 100 : 400;
+          const a = withBlock(flat(720, 12), x0, 2, bw, 8, color);
+          const b = withBlock(flat(720, 12), x0 + s, 2, bw, 8, color);
+          for (let i = 1; i <= k; i++) {
+            const [lo, hi] = blockColumns(interpolate(a, b, i, k, s, BG, BG), BG)!;
+            expect(Math.abs(lo - (x0 + Math.round((s * i) / (k + 1))))).toBeLessThanOrEqual(1);
+            expect(hi - lo + 1).toBeGreaterThanOrEqual(bw);
+            expect(hi - lo + 1).toBeLessThanOrEqual(bw + 1);
+          }
+        },
+      ),
+      { numRuns: 60 },
+    );
+  });
+
+  it("one covering frame is copied unchanged, both cover blends, and no background shows for |dx| <= DX_MAX", () => {
+    const bytes = fc.array(fc.integer({ min: 0, max: 255 }), { minLength: 13, maxLength: 13 });
+    fc.assert(
+      fc.property(
+        bytes,
+        bytes,
+        fc.integer({ min: 1, max: DX_MAX }),
+        fc.boolean(),
+        (ba, bb, mag, negative) => {
+          const dx = negative ? -mag : mag;
+          const k = 3; // m = 4: wB = 0, 128, 256
+          const a = noise(720, 2, ba);
+          const b = noise(720, 2, bb);
+          const first = interpolate(a, b, 1, k, dx, BG, BG); // wB = 0
+          const last = interpolate(a, b, 3, k, dx, BG, BG); // wB = 256
+          const sA1 = roundDiv(dx * 1, 4);
+          const sB3 = -roundDiv(dx * 1, 4);
+          const sA3 = roundDiv(dx * 3, 4);
+          const sB1 = -roundDiv(dx * 3, 4);
+          for (let x = 0; x < 720; x++) {
+            // wB = 0: every column that A covers shows A, the rest shows B alone.
+            const inA1 = x >= coverage(720, sA1, BOUNDARY_GUARD).from && x < coverage(720, sA1, BOUNDARY_GUARD).to;
+            expect(pixelAt(first, x)).toEqual(inA1 ? pixelAt(a, x - sA1) : pixelAt(b, x - sB1));
+            // wB = 256: every column that B covers shows B, the rest shows A alone.
+            const inB3 = x >= coverage(720, sB3, BOUNDARY_GUARD).from && x < coverage(720, sB3, BOUNDARY_GUARD).to;
+            expect(pixelAt(last, x)).toEqual(inB3 ? pixelAt(b, x - sB3) : pixelAt(a, x - sA3));
+          }
+          // The background is never used here: other background colors give the same bytes.
+          const other = interpolate(a, b, 2, k, dx, { r: 1, g: 2, b: 3 }, { r: 4, g: 5, b: 6 });
+          expect([...other.data]).toEqual([...interpolate(a, b, 2, k, dx, BG, BG).data]);
+        },
+      ),
+      { numRuns: 12 },
+    );
+  });
+
+  it("uses the background only when neither frame covers a column (|dx| >= W)", () => {
+    const a = flat(40, 3, { r: 10, g: 10, b: 10 });
+    const b = flat(40, 3, { r: 20, g: 20, b: 20 });
+    const bgA: Rgb = { r: 200, g: 100, b: 50 };
+    const bgB: Rgb = { r: 50, g: 100, b: 200 };
+    // k = 1, i = 1: wB = 128, so bgB; sA = 40 and sB = -40 leave nothing covered.
+    const out = interpolate(a, b, 1, 1, 80, bgA, bgB);
+    for (let p = 0; p < out.data.length; p += 4) expect([...out.data.slice(p, p + 4)]).toEqual([50, 100, 200, 255]);
+    // k = 3, i = 1: wB = 0, so bgA.
+    const early = interpolate(a, b, 1, 3, 160, bgA, bgB);
+    for (let p = 0; p < early.data.length; p += 4) expect([...early.data.slice(p, p + 4)]).toEqual([200, 100, 50, 255]);
+  });
+
+  it("is mirror symmetric byte for byte, also where the guard exception and the background apply", () => {
+    const bytes = fc.array(fc.integer({ min: 0, max: 255 }), { minLength: 11, maxLength: 11 });
+    fc.assert(
+      fc.property(
+        bytes,
+        bytes,
+        fc.integer({ min: 4, max: 24 }),
+        fc.integer({ min: 1, max: 60 }),
+        fc.boolean(),
+        fc.integer({ min: 1, max: 6 }),
+        fc.integer({ min: 1, max: 6 }),
+        rgb,
+        rgb,
+        (ba, bb, w, mag, negative, k, iRaw, bgA, bgB) => {
+          const dx = negative ? -mag : mag; // up to 60 on a 4 .. 24 px frame: |dx| >= W happens
+          const i = 1 + ((iRaw - 1) % k);
+          const a = noise(w, 3, ba);
+          const b = noise(w, 3, bb);
+          const direct = mirrorRaw(interpolate(a, b, i, k, dx, bgA, bgB));
+          const flipped = interpolate(mirrorRaw(a), mirrorRaw(b), i, k, -dx, bgA, bgB);
+          expect([...flipped.data]).toEqual([...direct.data]);
+        },
+      ),
+      { numRuns: 300 },
+    );
+  });
+
+  it("is deterministic and leaves its inputs untouched", () => {
+    const a = withBlock(flat(720, 12), 560, 2, 80, 8, { r: 250, g: 30, b: 60 });
+    const b = clippedBlock(flat(720, 12), 680, 2, 80, 8, { r: 250, g: 30, b: 60 });
+    const aCopy = [...a.data];
+    const one = interpolate(a, b, 2, 3, 120, BG, BG);
+    expect([...interpolate(a, b, 2, 3, 120, BG, BG).data]).toEqual([...one.data]);
+    expect([...a.data]).toEqual(aCopy);
   });
 });
