@@ -793,6 +793,71 @@
         "executionId": "74ff9bf1-bd3a-443c-b4e7-18619b742436",
         "chatSessionId": "sess_b0a8fd87-9f66-48b9-b821-198ce8a638e2",
         "timestamp": 1794225400584
+      },
+      {
+        "executionId": "4d42e580-36db-4e59-8f59-40d098cd3eaf",
+        "chatSessionId": "sess_b0a8fd87-9f66-48b9-b821-198ce8a638e2",
+        "timestamp": 1794231689241
+      }
+    ],
+    "8.17 Baseline fixture for the accepted moods (record first)": [
+      {
+        "executionId": "8625cfd1-451e-4c8b-9729-5c71ca0d8047",
+        "chatSessionId": "sess_b0a8fd87-9f66-48b9-b821-198ce8a638e2",
+        "timestamp": 1794231298361
+      },
+      {
+        "executionId": "8625cfd1-451e-4c8b-9729-5c71ca0d8047",
+        "chatSessionId": "sess_b0a8fd87-9f66-48b9-b821-198ce8a638e2",
+        "timestamp": 1794231540894
+      }
+    ],
+    "8.18 Scene look constants and limits": [
+      {
+        "executionId": "4d42e580-36db-4e59-8f59-40d098cd3eaf",
+        "chatSessionId": "sess_b0a8fd87-9f66-48b9-b821-198ce8a638e2",
+        "timestamp": 1794231775456
+      },
+      {
+        "executionId": "4d42e580-36db-4e59-8f59-40d098cd3eaf",
+        "chatSessionId": "sess_b0a8fd87-9f66-48b9-b821-198ce8a638e2",
+        "timestamp": 1794231956847
+      }
+    ],
+    "8.19 Scene scale (`scripts/scenes/scale.ts`)": [
+      {
+        "executionId": "4d42e580-36db-4e59-8f59-40d098cd3eaf",
+        "chatSessionId": "sess_b0a8fd87-9f66-48b9-b821-198ce8a638e2",
+        "timestamp": 1794232038337
+      },
+      {
+        "executionId": "4d42e580-36db-4e59-8f59-40d098cd3eaf",
+        "chatSessionId": "sess_b0a8fd87-9f66-48b9-b821-198ce8a638e2",
+        "timestamp": 1794232467805
+      }
+    ],
+    "8.20 Edge fade (`scripts/scenes/scale.ts`)": [
+      {
+        "executionId": "4d42e580-36db-4e59-8f59-40d098cd3eaf",
+        "chatSessionId": "sess_b0a8fd87-9f66-48b9-b821-198ce8a638e2",
+        "timestamp": 1794232547203
+      },
+      {
+        "executionId": "4d42e580-36db-4e59-8f59-40d098cd3eaf",
+        "chatSessionId": "sess_b0a8fd87-9f66-48b9-b821-198ce8a638e2",
+        "timestamp": 1794232829616
+      }
+    ],
+    "8.21 Wire scale and edge fade into the scene build; reports and real-asset checks": [
+      {
+        "executionId": "4d42e580-36db-4e59-8f59-40d098cd3eaf",
+        "chatSessionId": "sess_b0a8fd87-9f66-48b9-b821-198ce8a638e2",
+        "timestamp": 1794232914356
+      },
+      {
+        "executionId": "6d8a2b41-5ce5-4b5a-b3de-202d9df2d061",
+        "chatSessionId": "sess_b0a8fd87-9f66-48b9-b821-198ce8a638e2",
+        "timestamp": 1794234540357
       }
     ]
   }
