@@ -2,9 +2,10 @@ import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import sharp from "sharp";
 import { buildLoopDetailed, dissolveFrames, mirrorFrame } from "../scripts/scenes/loop";
-import { FOREGROUND_THRESHOLD, PX_PER_FRAME, SCENE_INBETWEEN_FRAMES_FALLBACK } from "@phantomdeck/core";
+import { FAINT_FLOOR, FOREGROUND_THRESHOLD, PX_PER_FRAME, SCENE_INBETWEEN_FRAMES_FALLBACK } from "@phantomdeck/core";
 import {
   BOUNDARY_GUARD,
+  columnSegments,
   coverage,
   DX_MAX,
   entryDistance,
@@ -17,9 +18,14 @@ import {
   substituteShifts,
   slideIn,
   slideInCount,
+  SRC_A,
+  SRC_B,
+  SRC_BOTH,
   warpHorizontal,
 } from "../scripts/scenes/motion";
 import type { Frame, Rgb } from "../scripts/scenes/motion";
+import { interpolate as frozenInterpolate } from "./fixtures/interpolate-5d475f6";
+import { seamMeasures } from "./seam-step";
 
 const BG: Rgb = { r: 80, g: 40, b: 120 };
 
@@ -1063,5 +1069,295 @@ describe("LP-18: foreground priority", () => {
       }),
       { numRuns: 150 },
     );
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// LP-21: soft seam weight (R13.26, task 8.22)
+// ---------------------------------------------------------------------------------------------------------
+const SB_BG: Rgb = { r: 40, g: 20, b: 70 };
+const dist21 = (p: ArrayLike<number>, bg: Rgb): number => Math.abs(p[0]! - bg.r) + Math.abs(p[1]! - bg.g) + Math.abs(p[2]! - bg.b);
+/** A pixel at exactly summed distance d from bg, spread over the channels (bg channels must leave room). */
+const atDistance = (bg: Rgb, d: number): Rgb => {
+  const q = Math.floor(d / 3);
+  return { r: bg.r + q + (d - 3 * q), g: bg.g + q, b: bg.b + q };
+};
+const solid21 = (bg: Rgb, c: Rgb, width = 60): Frame => withBlock(flat(width, 2, bg), 0, 0, width, 2, c);
+const clamp8 = (v: number): number => Math.min(255, Math.max(0, v));
+/** A frame whose pixels are the background plus small or large offsets, so none, faint and clear pixels all occur. */
+function nearBg(width: number, height: number, bg: Rgb, deltas: number[]): Frame {
+  const data = new Uint8Array(width * height * 4);
+  const bgc = [bg.r, bg.g, bg.b];
+  for (let p = 0; p < width * height; p++) {
+    for (let c = 0; c < 3; c++) data[p * 4 + c] = clamp8(bgc[c]! + deltas[(p * 3 + c) % deltas.length]!);
+    data[p * 4 + 3] = 255;
+  }
+  return { width, height, data };
+}
+const deltaArb = fc.array(fc.oneof({ weight: 3, arbitrary: fc.integer({ min: -3, max: 3 }) }, { weight: 3, arbitrary: fc.integer({ min: -30, max: 30 }) }, { weight: 1, arbitrary: fc.integer({ min: -120, max: 120 }) }), {
+  minLength: 47,
+  maxLength: 47,
+});
+const bgArb21 = fc.record({ r: fc.integer({ min: 20, max: 235 }), g: fc.integer({ min: 20, max: 235 }), b: fc.integer({ min: 20, max: 235 }) });
+const sameBytes = (x: Frame, y: Frame): boolean => Buffer.from(x.data).equals(Buffer.from(y.data));
+const blend21 = (pa: ArrayLike<number>, pb: ArrayLike<number>, wB: number): number[] => [0, 1, 2].map((c) => ((256 - wB) * pa[c]! + wB * pb[c]! + 128) >> 8);
+
+// Validates: Requirements 13.26, 13.16, 13.23
+describe("LP-21: soft seam weight", () => {
+  it("(a) the none / faint / clear boundaries at FAINT_FLOOR and FOREGROUND_THRESHOLD, for wB = 0, 128 and 256", () => {
+    const F = FAINT_FLOOR;
+    const T = FOREGROUND_THRESHOLD;
+    for (const [k, i] of [[1, 1], [3, 1], [3, 2], [3, 3]] as const) {
+      const wB = blendWeight(i, k + 1);
+      const at = (aD: number, bD: number): number[] =>
+        pixelAt(interpolate(solid21(SB_BG, atDistance(SB_BG, aD)), solid21(SB_BG, atDistance(SB_BG, bD)), i, k, 10, SB_BG, SB_BG, true), 30, 1).slice(0, 3);
+      const pa = (d: number): number[] => Object.values(atDistance(SB_BG, d));
+      const blend = (aD: number, bD: number): number[] => blend21(pa(aD), pa(bD), wB);
+      // none / none at the floor: blended; one beyond the floor: that pixel, whatever the weight
+      expect(at(F, 0)).toEqual(blend(F, 0));
+      expect(at(F + 1, 0)).toEqual(pa(F + 1));
+      expect(at(0, F + 1)).toEqual(pa(F + 1));
+      expect(at(0, F)).toEqual(blend(0, F));
+      // faint / none at the threshold: still faint, so taken; one more is clear, also taken
+      expect(at(T, 0)).toEqual(pa(T));
+      expect(at(T + 1, 0)).toEqual(pa(T + 1));
+      // faint / faint is blended; clear / faint takes the clear pixel (48 is faint, 49 is clear)
+      expect(at(T, F + 1)).toEqual(blend(T, F + 1));
+      expect(at(T + 1, F + 1)).toEqual(pa(T + 1));
+      expect(at(F + 1, T + 1)).toEqual(pa(T + 1));
+      // clear / clear is blended
+      expect(at(T + 1, T + 1)).toEqual(blend(T + 1, T + 1));
+    }
+  });
+
+  it("(b) every both-covered column: clear wins, else the one pixel beyond FAINT_FLOOR, else the weight blend", () => {
+    const seen = { clear: 0, faintPick: 0, blend: 0 };
+    const wbSeen = new Set<number>();
+    fc.assert(
+      fc.property(deltaArb, deltaArb, bgArb21, bgArb21, fc.integer({ min: 1, max: DX_MAX }), fc.boolean(), fc.integer({ min: 1, max: 3 }), (da, db, bgA, bgB, mag, negative, k) => {
+        const dx = negative ? -mag : mag;
+        const W = 720;
+        const a = nearBg(W, 2, bgA, da);
+        const b = nearBg(W, 2, bgB, db.map((v) => -v));
+        const m = k + 1;
+        for (let i = 1; i <= k; i++) {
+          const out = interpolate(a, b, i, k, dx, bgA, bgB, true);
+          const sA = roundDiv(dx * i, m);
+          const sB = -roundDiv(dx * (m - i), m);
+          const cA = coverage(W, sA, BOUNDARY_GUARD);
+          const cB = coverage(W, sB, BOUNDARY_GUARD);
+          const wB = blendWeight(i, m);
+          wbSeen.add(wB);
+          for (let x = Math.max(cA.from, cB.from); x < Math.min(cA.to, cB.to); x++) {
+            const pa = pixelAt(a, x - sA, 1);
+            const pb = pixelAt(b, x - sB, 1);
+            const dA = dist21(pa, bgA);
+            const dB = dist21(pb, bgB);
+            const clearA = dA > FOREGROUND_THRESHOLD;
+            const clearB = dB > FOREGROUND_THRESHOLD;
+            let expected: number[];
+            if (clearA !== clearB) {
+              expected = (clearA ? pa : pb).slice(0, 3);
+              seen.clear++;
+            } else if (!clearA && (dA > FAINT_FLOOR) !== (dB > FAINT_FLOOR)) {
+              expected = (dA > FAINT_FLOOR ? pa : pb).slice(0, 3);
+              seen.faintPick++;
+            } else {
+              expected = blend21(pa, pb, wB);
+              seen.blend++;
+            }
+            expect(pixelAt(out, x, 1).slice(0, 3)).toEqual(expected);
+          }
+        }
+      }),
+      { numRuns: 120 },
+    );
+    // the generator reaches all three branches and the extreme weights
+    expect(seen.clear).toBeGreaterThan(0);
+    expect(seen.faintPick).toBeGreaterThan(0);
+    expect(seen.blend).toBeGreaterThan(0);
+    expect(wbSeen.has(0) && wbSeen.has(256)).toBe(true);
+  });
+
+  /** A flat background pair with a faint trail (distance 13 to 48, column steps up to 6) in one frame only, centred on the one-frame boundary. */
+  function trailPair(inB: boolean, dx: number, k: number, i: number, base: number, steps: number[], H: number) {
+    const W = 720;
+    const m = k + 1;
+    const sA = roundDiv(dx * i, m);
+    const sB = -roundDiv(dx * (m - i), m);
+    const want = inB ? SRC_B : SRC_A;
+    const seg = columnSegments(W, sA, sB).find((s) => s.source === want)!;
+    const sX = inB ? sB : sA;
+    // the covering frame's column next to the boundary, from the both-covered side
+    const edge = dx > 0 === !inB ? seg.from : seg.to - 1;
+    const mid = edge - sX;
+    const x0 = mid - Math.floor(steps.length / 2);
+    const trail = flat(W, H, SB_BG);
+    let d = base;
+    steps.forEach((st, j) => {
+      d = Math.min(FOREGROUND_THRESHOLD, Math.max(FAINT_FLOOR + 1, d + st));
+      const c = atDistance(SB_BG, d);
+      for (let y = 0; y < H; y++) {
+        const o = (y * W + x0 + j) * 4;
+        trail.data[o] = c.r;
+        trail.data[o + 1] = c.g;
+        trail.data[o + 2] = c.b;
+      }
+    });
+    return { a: inB ? flat(W, H, SB_BG) : trail, b: inB ? trail : flat(W, H, SB_BG), sA, sB, x0, W };
+  }
+
+  it("(c) seam step limit on the faint trail pair: trail in A only and in B only, both directions, |dx| 60 to DX_MAX, k 1 to 3, every i", () => {
+    const stepsArb = fc.array(fc.integer({ min: -6, max: 6 }), { minLength: 100, maxLength: 100 });
+    fc.assert(
+      fc.property(
+        fc.boolean(),
+        fc.integer({ min: 60, max: DX_MAX }),
+        fc.boolean(),
+        fc.integer({ min: 1, max: 3 }),
+        fc.integer({ min: FAINT_FLOOR + 1, max: FOREGROUND_THRESHOLD }),
+        stepsArb,
+        fc.integer({ min: 100, max: 130 }),
+        (inB, mag, negative, k, base, steps, H) => {
+          const dx = negative ? -mag : mag;
+          for (let i = 1; i <= k; i++) {
+            const { a, b, sA, sB } = trailPair(inB, dx, k, i, base, steps, H);
+            const out = interpolate(a, b, i, k, dx, SB_BG, SB_BG, true);
+            const measures = seamMeasures(out, a, b, sA, sB);
+            expect(measures.some((m) => m.source === (inB ? "B" : "A"))).toBe(true);
+            for (const m of measures) {
+              expect(m.sumSeam, `i=${i} boundary c1=${m.c1} c2=${m.c2} source ${m.source} sumRef=${m.sumRef}`).toBeLessThanOrEqual(m.limit);
+            }
+          }
+        },
+      ),
+      { numRuns: 60 },
+    );
+  });
+
+  it("(c) the worked example: trail pixel (70, 20, 70) over (40, 20, 70), k = 3: steps 0, 15, 30 with the switch off, 0, 0, 0 with it on", () => {
+    const TRAIL: Rgb = { r: 70, g: 20, b: 70 };
+    const H = 150;
+    const dx = 100;
+    const k = 3;
+    const stepsAt = (inB: boolean, soft: boolean): number[] =>
+      [1, 2, 3].map((i) => {
+        const sA = roundDiv(dx * i, k + 1);
+        const sB = -roundDiv(dx * (k + 1 - i), k + 1);
+        const seg = columnSegments(720, sA, sB).find((s) => s.source === (inB ? SRC_B : SRC_A))!;
+        const mid = (inB ? seg.to - 1 : seg.from) - (inB ? sB : sA);
+        const block = withBlock(flat(720, H, SB_BG), mid - 30, 0, 60, H, TRAIL);
+        const a = inB ? flat(720, H, SB_BG) : block;
+        const b = inB ? block : flat(720, H, SB_BG);
+        const out = interpolate(a, b, i, k, dx, SB_BG, SB_BG, soft);
+        const own = seamMeasures(out, a, b, sA, sB).filter((m) => m.source === (inB ? "B" : "A"));
+        expect(own).toHaveLength(1);
+        expect(own[0]!.sumRef).toBe(0); // flat trail: S_ref = 0, so the limit is 2 x 6
+        expect(own[0]!.limit).toBe(2 * 6 * H);
+        return own[0]!.sumSeam / H;
+      });
+    // trail in A only: the A-only strip is at the right for dx > 0, wB = 0, 128, 256
+    const offA = stepsAt(false, false);
+    expect(offA).toEqual([0, 15, 30]);
+    expect(offA.filter((v) => v > 12).length).toBeGreaterThanOrEqual(2);
+    expect(stepsAt(false, true)).toEqual([0, 0, 0]);
+    // the mirrored fixture, trail in B only: the same steps on the other seam, in the reverse order of i
+    const offB = stepsAt(true, false);
+    expect(offB).toEqual([30, 15, 0]);
+    expect(stepsAt(true, true)).toEqual([0, 0, 0]);
+  });
+
+  it("(c) control: with the switch off the trail fixture breaks the limit (the fixture is sensitive)", () => {
+    const steps = Array.from({ length: 100 }, () => 0);
+    let exceeded = 0;
+    for (const dx of [-200, 200]) {
+      for (const inB of [false, true]) {
+        for (let i = 1; i <= 3; i++) {
+          const { a, b, sA, sB } = trailPair(inB, dx, 3, i, 30, steps, 100);
+          const measures = seamMeasures(interpolate(a, b, i, 3, dx, SB_BG, SB_BG, false), a, b, sA, sB);
+          exceeded += measures.filter((m) => m.sumSeam > m.limit).length;
+        }
+      }
+    }
+    expect(exceeded).toBeGreaterThan(0);
+  });
+
+  it("(d) a clear pixel in one frame, and every dx = 0 call, are unchanged by the switch", () => {
+    fc.assert(
+      fc.property(deltaArb, deltaArb, bgArb21, bgArb21, fc.integer({ min: 8, max: 80 }), fc.integer({ min: -100, max: 100 }), fc.integer({ min: 1, max: 3 }), (da, db, bgA, bgB, w, dx, k) => {
+        const a = nearBg(w, 2, bgA, da);
+        const b = nearBg(w, 2, bgB, db);
+        const m = k + 1;
+        for (let i = 1; i <= k; i++) {
+          const on = interpolate(a, b, i, k, dx, bgA, bgB, true);
+          const off = interpolate(a, b, i, k, dx, bgA, bgB, false);
+          if (dx === 0) {
+            expect(sameBytes(on, off)).toBe(true);
+            continue;
+          }
+          const sA = roundDiv(dx * i, m);
+          const sB = -roundDiv(dx * (m - i), m);
+          // columnSegments includes the guard exception (a column left uncovered by the guard is recomputed without it)
+          const segments = columnSegments(w, sA, sB);
+          for (let x = 0; x < w; x++) {
+            const both = segments.some((seg) => seg.source === SRC_BOTH && x >= seg.from && x < seg.to);
+            if (both) {
+              const dA = dist21(pixelAt(a, x - sA, 1), bgA);
+              const dB = dist21(pixelAt(b, x - sB, 1), bgB);
+              // only a faint / none pair may differ
+              if (dA <= FOREGROUND_THRESHOLD && dB <= FOREGROUND_THRESHOLD && dA > FAINT_FLOOR !== dB > FAINT_FLOOR) continue;
+            }
+            expect(pixelAt(on, x, 1)).toEqual(pixelAt(off, x, 1));
+          }
+        }
+      }),
+      { numRuns: 150 },
+    );
+  });
+
+  it("(e) without the argument and with false, interpolate is byte-identical to the frozen copy of commit 5d475f6", () => {
+    fc.assert(
+      fc.property(deltaArb, deltaArb, bgArb21, bgArb21, fc.integer({ min: 8, max: 80 }), fc.integer({ min: -120, max: 120 }), fc.integer({ min: 1, max: 4 }), (da, db, bgA, bgB, w, dx, k) => {
+        const a = nearBg(w, 3, bgA, da);
+        const b = nearBg(w, 3, bgB, db);
+        for (let i = 1; i <= k; i++) {
+          const frozen = frozenInterpolate(a, b, i, k, dx, bgA, bgB);
+          expect(sameBytes(interpolate(a, b, i, k, dx, bgA, bgB), frozen)).toBe(true);
+          expect(sameBytes(interpolate(a, b, i, k, dx, bgA, bgB, false), frozen)).toBe(true);
+        }
+      }),
+      { numRuns: 200 },
+    );
+  });
+
+  it("(f) is mirror symmetric byte for byte and deterministic with the switch on", () => {
+    fc.assert(
+      fc.property(deltaArb, deltaArb, bgArb21, bgArb21, fc.integer({ min: 8, max: 80 }), fc.integer({ min: -100, max: 100 }), fc.integer({ min: 1, max: 3 }), (da, db, bgA, bgB, w, dx, k) => {
+        const a = nearBg(w, 2, bgA, da);
+        const b = nearBg(w, 2, bgB, db);
+        for (let i = 1; i <= k; i++) {
+          const direct = interpolate(a, b, i, k, dx, bgA, bgB, true);
+          expect(sameBytes(interpolate(a, b, i, k, dx, bgA, bgB, true), direct)).toBe(true);
+          const flipped = interpolate(mirrorRaw(a), mirrorRaw(b), i, k, -dx, bgA, bgB, true);
+          expect(sameBytes(flipped, mirrorRaw(direct))).toBe(true);
+        }
+      }),
+      { numRuns: 150 },
+    );
+  });
+
+  it("(g) two none pixels and two faint pixels are blended as before", () => {
+    const F = FAINT_FLOOR;
+    const T = FOREGROUND_THRESHOLD;
+    for (const [aD, bD] of [[5, 0], [F, F], [0, 3], [F + 8, F + 20], [T, F + 1], [T, T]] as const) {
+      const a = solid21(SB_BG, atDistance(SB_BG, aD));
+      const b = solid21(SB_BG, atDistance(SB_BG, bD));
+      for (const [k, i] of [[1, 1], [3, 2]] as const) {
+        const on = interpolate(a, b, i, k, 10, SB_BG, SB_BG, true);
+        const off = interpolate(a, b, i, k, 10, SB_BG, SB_BG, false);
+        expect(sameBytes(on, off)).toBe(true);
+        expect(pixelAt(on, 30, 1).slice(0, 3)).toEqual(blend21(Object.values(atDistance(SB_BG, aD)), Object.values(atDistance(SB_BG, bD)), blendWeight(i, k + 1)));
+      }
+    }
   });
 });

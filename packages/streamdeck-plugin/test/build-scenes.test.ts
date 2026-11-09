@@ -14,9 +14,10 @@ import { dissolveFrames, mirrorFrame } from "../scripts/scenes/loop";
 import { tileFileName } from "../scripts/scenes/slice";
 import { DEFAULT_SCENE_MODE } from "../scripts/scenes/normalize";
 import { foregroundBox } from "../scripts/scenes/motion";
-import type { Rgb } from "../scripts/scenes/motion";
-import { EDGE_CUT_RUN_MIN, EDGE_CUT_TOLERANCE, GROUP_HEIGHT_TOLERANCE_PERCENT, TOP_CLEARANCE_PX } from "../scripts/scenes/limits";
-import { EDGE_BAND_PX } from "@phantomdeck/core";
+import type { Frame, Rgb } from "../scripts/scenes/motion";
+import { seamMeasures } from "./seam-step";
+import { EDGE_CUT_RUN_MIN, EDGE_CUT_TOLERANCE, GROUP_HEIGHT_TOLERANCE_PERCENT, SEAM_STEP_FACTOR, SEAM_STEP_FLOOR, TOP_CLEARANCE_PX } from "../scripts/scenes/limits";
+import { EDGE_BAND_PX, SOFT_SEAM_ENABLED } from "@phantomdeck/core";
 
 /** Re-stitches the 15 tiles of one stored frame into a 720x432 RGBA buffer. */
 async function stitched(moodDir: string, frame: number): Promise<Uint8Array> {
@@ -449,6 +450,17 @@ describe("scene scale in the build (task 8.21)", () => {
     expect(TOP_CLEARANCE_PX).toBe(8);
   }, 120_000);
 
+  it("the soft seam switch defaults to SOFT_SEAM_ENABLED per mood and the softSeam option overrides it (task 8.22)", async () => {
+    expect(SOFT_SEAM_ENABLED).toEqual({ normal: false, worried: false, onfire: true });
+    const src = await makeBlockFixture("onfire", 2, 90, 100);
+    const byDefault = await buildScenes({ scenesSrcDir: src, outDir: await tmp(), moods: ["onfire"], scale: { onfire: 1 } });
+    expect(byDefault.stats.onfire!.look.softSeam).toBe(true);
+    const off = await buildScenes({ scenesSrcDir: src, outDir: await tmp(), moods: ["onfire"], scale: { onfire: 1 }, softSeam: { onfire: false } });
+    expect(off.stats.onfire!.look.softSeam).toBe(false);
+    const normal = await buildScenes({ scenesSrcDir: await makeBlockFixture("normal", 2, 90, 100), outDir: await tmp(), moods: ["normal"] });
+    expect(normal.stats.normal!.look.softSeam).toBe(false);
+  }, 120_000);
+
   it("rejects an invalid scale before writing anything", async () => {
     const src = await makeBlockFixture("onfire", 1, 90, 100);
     const out = await tmp();
@@ -564,6 +576,67 @@ describe.skipIf(!allAssetFramesPresent)("RA-2, RA-3, RA-4, RA-7: scaled onfire o
     console.log(`RA-4 worst outermost-column distance ${worst} (limit ${EDGE_CUT_TOLERANCE}); ${checked} inside-deck edge columns checked, longest mismatch run ${longest} rows (limit ${EDGE_CUT_RUN_MIN - 1}) at ${longestWhere}`);
     expect(checked).toBeGreaterThan(0);
   }, 300_000);
+
+  it("RA-5: onfire (soft seam on) keeps the seam step limit at every boundary of every motion-compensated in-between; normal and worried are printed only", async () => {
+    const { out, result } = await real();
+    const onfireViolations: string[] = [];
+    for (const mood of ["normal", "worried", "onfire"]) {
+      const st = result.stats[mood]!;
+      const dir = path.join(out, mood);
+      const cache = new Map<number, Frame>();
+      const frameAt = async (f: number): Promise<Frame> => {
+        let frame = cache.get(f);
+        if (frame === undefined) {
+          frame = { width: 720, height: 432, data: await stitched(dir, f) };
+          cache.set(f, frame);
+        }
+        return frame;
+      };
+      const total = result.counts[mood]!;
+      const starts = [0];
+      for (const k of st.pairCounts) starts.push(starts[starts.length - 1]! + 1 + k);
+      expect(starts[starts.length - 1], mood).toBe(total);
+      let inBetweens = 0;
+      let boundaries = 0;
+      let over = 0;
+      let worst = { ratio: -1, sumSeam: 0, limit: 0, frame: -1, column: -1, source: "" };
+      let worstMean = { mean: -1, frame: -1, column: -1 };
+      for (let n = 0; n < st.pairCounts.length; n++) {
+        for (let i = 1; i <= st.pairCounts[n]!; i++) {
+          const idx = starts[n]! + i;
+          const tr = st.translations[idx]!;
+          if (tr.length !== 2 || (tr[0] === 0 && tr[1] === 0)) continue; // not motion-compensated
+          inBetweens++;
+          const a = await frameAt(starts[n]!);
+          const b = await frameAt(starts[n + 1]! % total);
+          const o = await frameAt(idx);
+          for (const m of seamMeasures(o, a, b, tr[0]!, tr[1]!)) {
+            boundaries++;
+            const ratio = m.sumSeam / m.limit;
+            if (ratio > worst.ratio) worst = { ratio, sumSeam: m.sumSeam, limit: m.limit, frame: idx, column: m.c1, source: m.source };
+            if (m.sumSeam / m.rows > worstMean.mean) worstMean = { mean: m.sumSeam / m.rows, frame: idx, column: m.c1 };
+            if (m.sumSeam > m.limit) {
+              over++;
+              if (mood === "onfire") {
+                onfireViolations.push(
+                  `onfire stored frame ${idx} (pair ${n}, i=${i}), boundary column ${m.c1}|${m.c2}, ${m.source}-only strip: S_seam ${(m.sumSeam / m.rows).toFixed(2)} > limit ${(m.limit / m.rows).toFixed(2)} (S_ref ${(m.sumRef / m.rows).toFixed(2)})`,
+                );
+              }
+            }
+          }
+        }
+      }
+      console.log(
+        `RA-5 ${mood} (soft seam ${st.look.softSeam ? "on" : "off"}): ${inBetweens} motion-compensated in-betweens, ${boundaries} boundaries, ${over} over the limit; ` +
+          `worst S_seam ${(worst.sumSeam / 432).toFixed(2)} vs limit ${(worst.limit / 432).toFixed(2)} (ratio ${worst.ratio.toFixed(3)}) at stored frame ${worst.frame}, column ${worst.column}, ${worst.source}-only strip; ` +
+          `largest S_seam ${worstMean.mean.toFixed(2)} at stored frame ${worstMean.frame}, column ${worstMean.column}; ` +
+          `limit = ${SEAM_STEP_FACTOR} x max(S_ref, ${SEAM_STEP_FLOOR})`,
+      );
+      expect(inBetweens, mood).toBeGreaterThan(0);
+      expect(st.look.softSeam, mood).toBe(mood === "onfire");
+    }
+    expect(onfireViolations, onfireViolations.join("\n")).toEqual([]);
+  }, 600_000);
 
   it("RA-7: tile file count is F x 15 per mood, F + 2H == N and the first hold sits at stored frame 0", async () => {
     const { out, result } = await real();

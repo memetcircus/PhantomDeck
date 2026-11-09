@@ -26,6 +26,7 @@ import {
   SCENE_FRAME_INTERVAL_MS,
   SCENE_PAUSE_MS,
   SCENE_SCALE,
+  SOFT_SEAM_ENABLED,
   tileSvg,
 } from "@phantomdeck/core";
 import type { SceneEntry, TileKind } from "@phantomdeck/core";
@@ -200,6 +201,8 @@ export interface BuildScenesOptions {
   scale?: Record<string, number>;
   /** Per-mood light artifact rim bound override (tests). Defaults to `LIGHT_ARTIFACT_MAX_BY_MOOD[mood]`; absent means the default trim only. */
   lightArtifactMax?: Record<string, number>;
+  /** Per-mood soft seam switch override (tests). Defaults to `SOFT_SEAM_ENABLED[mood]`, and to false for a mood name not in it. */
+  softSeam?: Record<string, boolean>;
 }
 
 /** What the scale step measured for one mood; the build prints it and the real-asset tests assert on it. */
@@ -216,7 +219,7 @@ export interface SceneLook {
   /** Smallest and largest foreground row (threshold FOREGROUND_THRESHOLD) over all scaled source frames, undefined without foreground. */
   minForegroundRow: number | undefined;
   maxForegroundRow: number | undefined;
-  /** The soft seam weight arrives with task 8.22; it is off for every mood until then. */
+  /** Whether the soft seam weight (R13.26) was on for this mood's in-between frames. */
   softSeam: boolean;
 }
 
@@ -236,7 +239,7 @@ export interface BuildScenesResult {
  * are then only measured for the report. Fails when the picture is narrower than 2 x EDGE_BAND_PX, or when a scaled, faded
  * frame has foreground closer than TOP_CLEARANCE_PX to the picture top row.
  */
-export async function scaleMoodFrames(mood: string, corrected: readonly Buffer[], scale: number): Promise<{ frames: Buffer[]; look: SceneLook }> {
+export async function scaleMoodFrames(mood: string, corrected: readonly Buffer[], scale: number, softSeam = false): Promise<{ frames: Buffer[]; look: SceneLook }> {
   const frames: Buffer[] = [];
   const fills: Rgb[] = [];
   const groupHeights: number[] = [];
@@ -286,7 +289,7 @@ export async function scaleMoodFrames(mood: string, corrected: readonly Buffer[]
       medianGroupHeight: medianGroupHeight(groupHeights),
       minForegroundRow: minRow,
       maxForegroundRow: maxRow,
-      softSeam: false,
+      softSeam,
     },
   };
 }
@@ -369,9 +372,10 @@ export async function buildScenes(opts: BuildScenesOptions): Promise<BuildScenes
     const normalized = await Promise.all(trimmed.map((f) => normalizeFrame(f, mode)));
     const { frames: corrected, target } = await correctSceneBackgroundWithTarget(normalized);
     const scale = opts.scale?.[mood] ?? (SCENE_SCALE as Record<string, number>)[mood] ?? 1;
-    const { frames: scaled, look } = await scaleMoodFrames(mood, corrected, scale);
+    const softSeam = opts.softSeam?.[mood] ?? (SOFT_SEAM_ENABLED as Record<string, boolean>)[mood] ?? false;
+    const { frames: scaled, look } = await scaleMoodFrames(mood, corrected, scale, softSeam);
     const clean = await solidFrame(scaled[0]!, target);
-    const { frames: loop, counts: pairCounts, entries, passShifts, estimationMs, translations, alignment } = await buildLoopDetailed(scaled, clean);
+    const { frames: loop, counts: pairCounts, entries, passShifts, estimationMs, translations, alignment } = await buildLoopDetailed(scaled, clean, { softSeam });
     const layout = buildLoopLayout(pairCounts, holds);
     if (layout.F !== loop.length) throw new Error(`Scene "${mood}": layout F ${layout.F} != ${loop.length} built frames`);
 

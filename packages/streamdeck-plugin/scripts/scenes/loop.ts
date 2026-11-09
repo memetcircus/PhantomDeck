@@ -105,13 +105,24 @@ export async function fromFrame(frame: Frame, channels: 3 | 4): Promise<Buffer> 
 export async function frameChannels(buf: Buffer): Promise<3 | 4> {
   return (await sharp(buf).metadata()).channels === 3 ? 3 : 4;
 }
+/** Options of `buildLoopDetailed`. */
+export interface LoopOptions {
+  /** Soft seam weight in the motion-compensated in-betweens (R13.26). Default false: byte-identical to the build before it. */
+  softSeam?: boolean;
+}
 /**
  * Builds the loop from S normalized, background-corrected frames and the clean frame (default: a solid frame of the
  * first frame's measured background): 2S + 2 base frames and k_n in-betweens after each. In-pass pairs estimate a
  * shift and get k_n = pairInBetweens(dx); a zero shift (or a gain below the margin) gives the plain cross-dissolve
  * with K0. The four pairs with a clean frame are not searched: cross-dissolve with K0.
+ * `options.softSeam` is passed on to `interpolate` for the motion-compensated pairs only.
  */
-export async function buildLoopDetailed(frames: readonly Buffer[], clean?: Buffer): Promise<LoopResult> {
+export async function buildLoopDetailed(
+  frames: readonly Buffer[],
+  clean?: Buffer,
+  options: LoopOptions = {},
+): Promise<LoopResult> {
+  const softSeam = options.softSeam ?? false;
   const s = frames.length;
   const mirrored = await Promise.all(frames.map((f) => mirrorFrame(f)));
   const cleanFrame = clean ?? (await solidFrame(frames[0]!, await measureBackground(frames[0]!)));
@@ -191,7 +202,7 @@ export async function buildLoopDetailed(frames: readonly Buffer[], clean?: Buffe
       loop.push(
         dx === 0
           ? await dissolveFrames(base[n]!, base[nn]!, i, k)
-          : await fromFrame(interpolate(raws[n]!, raws[nn]!, i, k, dx, bgs[n]!, bgs[nn]!), channels),
+          : await fromFrame(interpolate(raws[n]!, raws[nn]!, i, k, dx, bgs[n]!, bgs[nn]!, softSeam), channels),
       );
     }
   }

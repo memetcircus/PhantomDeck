@@ -4,7 +4,7 @@
  * is deterministic on every machine.
  */
 
-import { FOREGROUND_THRESHOLD, PX_PER_FRAME, SCENE_INBETWEEN_FRAMES_FALLBACK } from "@phantomdeck/core";
+import { FAINT_FLOOR, FOREGROUND_THRESHOLD, PX_PER_FRAME, SCENE_INBETWEEN_FRAMES_FALLBACK } from "@phantomdeck/core";
 export interface Frame {
   width: number;
   height: number;
@@ -234,12 +234,12 @@ export function coverage(width: number, shift: number, guard: number): { from: n
 }
 
 /** What one output column shows: the background, frame A alone, frame B alone, or the blend of both. */
-const SRC_BG = 0;
-const SRC_A = 1;
-const SRC_B = 2;
-const SRC_BOTH = 3;
+export const SRC_BG = 0;
+export const SRC_A = 1;
+export const SRC_B = 2;
+export const SRC_BOTH = 3;
 
-interface Segment {
+export interface Segment {
   from: number;
   to: number;
   source: number;
@@ -250,7 +250,7 @@ interface Segment {
  * frames blends; covered by one shows that frame; covered by none is recomputed without the guard, and if it is still
  * covered by none it gets the background.
  */
-function columnSegments(width: number, sA: number, sB: number): Segment[] {
+export function columnSegments(width: number, sA: number, sB: number): Segment[] {
   const guarded = [coverage(width, sA, BOUNDARY_GUARD), coverage(width, sB, BOUNDARY_GUARD)] as const;
   const plain = [coverage(width, sA, 0), coverage(width, sB, 0)] as const;
   const within = (r: { from: number; to: number }, x: number): boolean => x >= r.from && x < r.to;
@@ -277,6 +277,9 @@ function columnSegments(width: number, sA: number, sB: number): Segment[] {
  * both cover -> foreground priority first (a pixel that is foreground in exactly one frame, against that frame's own
  * background, is taken unchanged), otherwise the narrow-window weight blendWeight(i, m); one covers -> that frame's pixel unchanged;
  * none covers -> the scene background (bgA if the weight of b is below 128, else bgB). Alpha is 255.
+ * With `softSeam` true (R13.26), stage 1b follows the foreground priority in the both-covered columns: when neither pixel
+ * is clear (distance above FOREGROUND_THRESHOLD) and exactly one is farther from its own background than FAINT_FLOOR,
+ * that pixel is taken unchanged for any weight. With `softSeam` false (the default) the stage is never entered.
  */
 export function interpolate(
   a: Frame,
@@ -286,6 +289,7 @@ export function interpolate(
   dx: number,
   bgA: Rgb,
   bgB: Rgb,
+  softSeam = false,
 ): Frame {
   if (a.width !== b.width || a.height !== b.height) {
     throw new Error("interpolate needs two frames of the same size");
@@ -342,14 +346,18 @@ export function interpolate(
           const o = row + x * 4;
           const sa = row + (x - sA) * 4;
           const sb = row + (x - sB) * 4;
+          const distA = Math.abs(ad[sa]! - aR) + Math.abs(ad[sa + 1]! - aG) + Math.abs(ad[sa + 2]! - aB);
+          const distB = Math.abs(bd[sb]! - bR) + Math.abs(bd[sb + 1]! - bG) + Math.abs(bd[sb + 2]! - bB);
           // Stage 1, foreground priority: a pixel that is foreground in exactly one frame is taken unchanged.
-          const fgA =
-            Math.abs(ad[sa]! - aR) + Math.abs(ad[sa + 1]! - aG) + Math.abs(ad[sa + 2]! - aB) > FOREGROUND_THRESHOLD;
-          const fgB =
-            Math.abs(bd[sb]! - bR) + Math.abs(bd[sb + 1]! - bG) + Math.abs(bd[sb + 2]! - bB) > FOREGROUND_THRESHOLD;
-          if (fgA !== fgB) {
-            const src = fgA ? ad : bd;
-            const s = fgA ? sa : sb;
+          const fgA = distA > FOREGROUND_THRESHOLD;
+          const fgB = distB > FOREGROUND_THRESHOLD;
+          // Stage 1b, soft seam (R13.26): neither is clear and exactly one is farther than FAINT_FLOOR.
+          const faintA = softSeam && !fgA && !fgB && distA > FAINT_FLOOR;
+          const faintB = softSeam && !fgA && !fgB && distB > FAINT_FLOOR;
+          if (fgA !== fgB || faintA !== faintB) {
+            const takeA = fgA || faintA;
+            const src = takeA ? ad : bd;
+            const s = takeA ? sa : sb;
             out[o] = src[s]!;
             out[o + 1] = src[s + 1]!;
             out[o + 2] = src[s + 2]!;
