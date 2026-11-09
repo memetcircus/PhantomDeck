@@ -151,15 +151,14 @@ describe("scene build step", () => {
     const assets = path.join(repoRoot, "assets");
     const before = await hashTree(assets);
     const out = await tmp();
-    // Task 8.21: this test asserts what it asserted before the scale existed, so onfire is built unscaled here
-    // (the scaled onfire is checked by RA-2 to RA-4 below). Task 8.24 replaces the onfire expectation with RA-6.
-    const { counts, stats } = await buildScenes({ scenesSrcDir: assets, outDir: out, scale: { onfire: 1 } });
+    // The onfire shifts at the default scale are asserted by RA-6 below; this test checks the structure of all moods.
+    const { counts, stats } = await buildScenes({ scenesSrcDir: assets, outDir: out });
     const scenes = JSON.parse(await readFile(path.join(out, "scenes.json"), "utf8")) as Record<
       string,
       { F: number; H: number; N: number; holdAfter: [number, number] }
     >;
     // LP-15 (c): mirrored-pass estimates of the exhaustive search. The first four normal pairs, the first and third
-    // worried pairs and all onfire pairs agree within 2 px with the independent brute-force values of the task. Three
+    // worried pairs agree within 2 px with the independent brute-force values of the task (onfire: see RA-6). Three
     // pairs do not: normal pair 5 has its SAD minimum at -185 (task: -88), worried pair 2 at -251 (task: -234) and
     // worried pair 4 at -258 (task: no usable shift). At the task's values the cost is far above the minimum, so the
     // expected values below are the measured minima.
@@ -170,9 +169,6 @@ describe("scene build step", () => {
     const [normalMirrored, normalForward] = stats.normal!.passShifts;
     near(normalMirrored!.estimated, [-104, -162, -206, -128, -185]);
     near(stats.worried!.passShifts[0]!.estimated, [-139, -251, -106, -258]);
-    // Re-measured after the onfire border trim fix (light artifact rims are now
-    // trimmed). Task 8.24 replaces this expectation with RA-6.
-    near(stats.onfire!.passShifts[0]!.estimated, [-120, -80, -146, -168, -256]);
     // The forward pass is the mirror image of the mirrored pass.
     expect(normalForward!.estimated).toEqual(normalMirrored!.estimated.map((v) => -v));
     // R13.17: no in-pass pair of the real assets is rejected any more, so nothing is substituted.
@@ -637,6 +633,18 @@ describe.skipIf(!allAssetFramesPresent)("RA-2, RA-3, RA-4, RA-7: scaled onfire o
     }
     expect(onfireViolations, onfireViolations.join("\n")).toEqual([]);
   }, 600_000);
+
+  it("RA-6: the mirrored-pass onfire shifts at the default settings (scale 0.90, soft seam on, trim fix) match the recorded first build within 2 px", async () => {
+    const { result } = await real();
+    // Recorded from the first real build at the default settings (task 8.24). The unscaled values measured at
+    // scale 1.0 ([-120, -80, -146, -168, -256]) no longer apply to onfire.
+    const want = [-108, -72, -132, -153, -219];
+    const got = result.stats.onfire!.passShifts[0]!.estimated;
+    expect(got.length).toBe(want.length);
+    want.forEach((w, i) => expect(Math.abs(got[i]! - w), `onfire mirrored pair ${i}: got ${got[i]}, recorded ${w}`).toBeLessThanOrEqual(2));
+    // The forward pass is the mirror image of the mirrored pass.
+    expect(result.stats.onfire!.passShifts[1]!.estimated).toEqual(got.map((v) => -v));
+  }, 300_000);
 
   it("RA-7: tile file count is F x 15 per mood, F + 2H == N and the first hold sits at stored frame 0", async () => {
     const { out, result } = await real();
