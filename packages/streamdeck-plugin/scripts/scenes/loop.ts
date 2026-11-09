@@ -69,13 +69,17 @@ export interface LoopResult {
   /** The two entry slide-ins: mirrored pass (from the right) first, then forward pass (from the left). */
   entries: { direction: "fromRight" | "fromLeft"; distance: number; count: number }[];
 }
-async function toFrame(buf: Buffer): Promise<Frame> {
+export async function toFrame(buf: Buffer): Promise<Frame> {
   const { data, info } = await sharp(buf).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   return { width: info.width, height: info.height, data: new Uint8Array(data) };
 }
-async function fromFrame(frame: Frame, channels: 3 | 4): Promise<Buffer> {
+export async function fromFrame(frame: Frame, channels: 3 | 4): Promise<Buffer> {
   const img = sharp(Buffer.from(frame.data), { raw: { width: frame.width, height: frame.height, channels: 4 } });
   return (channels === 3 ? img.removeAlpha() : img).png(PNG).toBuffer();
+}
+/** Channel count (3 or 4) a PNG buffer has, so a re-encoded frame keeps the layout of its source. */
+export async function frameChannels(buf: Buffer): Promise<3 | 4> {
+  return (await sharp(buf).metadata()).channels === 3 ? 3 : 4;
 }
 /**
  * Builds the loop from S normalized, background-corrected frames and the clean frame (default: a solid frame of the
