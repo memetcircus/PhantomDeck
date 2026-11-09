@@ -4,7 +4,22 @@ import sharp from "sharp";
 import { measureBackground } from "../scripts/scenes/background";
 import { roundDiv } from "../scripts/scenes/motion";
 import type { Frame, Rgb } from "../scripts/scenes/motion";
-import { marginFill, overlapWeight, resampleArea, scaleFrame, scaleSceneFrame, sceneGeometry } from "../scripts/scenes/scale";
+import { EDGE_CUT_RUN_MIN, EDGE_CUT_TOLERANCE, GROUP_FOREGROUND_THRESHOLD } from "../scripts/scenes/limits";
+import { FOREGROUND_THRESHOLD } from "@phantomdeck/core";
+import {
+  edgeFadeWeight,
+  fadeEdges,
+  foregroundRows,
+  groupHeight,
+  marginFill,
+  medianGroupHeight,
+  overlapWeight,
+  resampleArea,
+  scaleFrame,
+  scaleSceneFrame,
+  sceneGeometry,
+} from "../scripts/scenes/scale";
+import type { SceneGeometry } from "../scripts/scenes/scale";
 
 const PNG = { compressionLevel: 9, adaptiveFiltering: false, palette: false, progressive: false };
 
@@ -368,5 +383,330 @@ describe("scaleSceneFrame at 0.80", () => {
   it("is deterministic", async () => {
     const input = await pngOf(3);
     expect((await scaleSceneFrame(input, 0.8)).equals(await scaleSceneFrame(input, 0.8))).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// Task 8.20: edge fade (R13.25) and group height (R13.24)
+// ---------------------------------------------------------------------------------------------------------
+
+/** A geometry with explicit columns, for tests that need a left-only, right-only or odd layout. */
+function geoOf(frameWidth: number, frameHeight: number, width: number, left: number, top: number): SceneGeometry {
+  return {
+    permille: 0,
+    frameWidth,
+    frameHeight,
+    width,
+    height: frameHeight - top,
+    left,
+    rightMargin: frameWidth - width - left,
+    top,
+  };
+}
+
+function flipH(f: Frame): Frame {
+  const out = new Uint8Array(f.data.length);
+  for (let y = 0; y < f.height; y++) {
+    for (let x = 0; x < f.width; x++) {
+      const s = (y * f.width + x) * 4;
+      const d = (y * f.width + (f.width - 1 - x)) * 4;
+      out.set(f.data.subarray(s, s + 4), d);
+    }
+  }
+  return { width: f.width, height: f.height, data: out };
+}
+
+function sameBytes(a: Frame, b: Frame): boolean {
+  return a.width === b.width && a.height === b.height && Buffer.from(a.data).equals(Buffer.from(b.data));
+}
+
+const dist = (v: number[], c: Rgb): number => Math.abs(v[0]! - c.r) + Math.abs(v[1]! - c.g) + Math.abs(v[2]! - c.b);
+
+/** Longest run of consecutive rows where the foreground masks of columns `a` and `b` differ. */
+function maxMismatchRun(f: Frame, a: number, b: number, bg: Rgb): number {
+  let best = 0;
+  let run = 0;
+  for (let y = 0; y < f.height; y++) {
+    const ma = dist(px(f, a, y), bg) > FOREGROUND_THRESHOLD;
+    const mb = dist(px(f, b, y), bg) > FOREGROUND_THRESHOLD;
+    run = ma !== mb ? run + 1 : 0;
+    best = Math.max(best, run);
+  }
+  return best;
+}
+
+// Validates: Requirements 13.25
+describe("LP-20(a) edgeFadeWeight", () => {
+  it("the example row for band 40", () => {
+    const es = [0, 1, 5, 10, 20, 30, 39, 40];
+    expect(es.map((e) => edgeFadeWeight(e, 40))).toEqual([0, 6, 32, 64, 128, 192, 250, 256]);
+  });
+
+  it("is an integer in 0..256, 0 at e = 0, 256 from e = band on and non-decreasing", () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 2, max: 80 }), fc.integer({ min: 0, max: 300 }), (band, e) => {
+        const w = edgeFadeWeight(e, band);
+        expect(Number.isInteger(w)).toBe(true);
+        expect(w).toBeGreaterThanOrEqual(0);
+        expect(w).toBeLessThanOrEqual(256);
+        expect(edgeFadeWeight(0, band)).toBe(0);
+        if (e >= band) expect(w).toBe(256);
+        expect(edgeFadeWeight(e + 1, band)).toBeGreaterThanOrEqual(w);
+      }),
+      { numRuns: 500 },
+    );
+  });
+
+  it("rejects a band below 1 and a negative or fractional distance", () => {
+    expect(() => edgeFadeWeight(3, 0)).toThrow();
+    expect(() => edgeFadeWeight(-1, 40)).toThrow();
+    expect(() => edgeFadeWeight(1.5, 40)).toThrow();
+  });
+});
+
+// Validates: Requirements 13.25
+describe("LP-20(b) never farther from the fill", () => {
+  it("every channel lies between source and fill; fill pixels, margins and columns at e >= band are unchanged", () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 24, max: 64 }),
+        fc.integer({ min: 4, max: 12 }),
+        fc.integer({ min: 500, max: 999 }),
+        rgbArb,
+        fc.integer({ min: 0, max: 2 ** 31 - 1 }),
+        (W, H, p, fill, seed) => {
+          const geo = sceneGeometry(p / 1000, W, H);
+          fc.pre(geo.width >= 4 && geo.left >= 1);
+          const band = 2 + (seed % Math.max(1, Math.floor(geo.width / 2) - 1));
+          fc.pre(geo.width >= 2 * band);
+          // a frame in which about every fourth pixel already equals the fill
+          const data = new Uint8Array(W * H * 4);
+          let s = seed;
+          for (let i = 0; i < W * H; i++) {
+            s = (Math.imul(s, 1103515245) + 12345) >>> 0;
+            const same = (s >>> 8) % 4 === 0;
+            data[i * 4] = same ? fill.r : (s >>> 4) & 255;
+            data[i * 4 + 1] = same ? fill.g : (s >>> 12) & 255;
+            data[i * 4 + 2] = same ? fill.b : (s >>> 20) & 255;
+            data[i * 4 + 3] = 255;
+          }
+          const scaled = scaleFrame({ width: W, height: H, data }, geo, fill);
+          const out = fadeEdges(scaled, geo, fill, band);
+          for (let y = 0; y < H; y++) {
+            for (let x = 0; x < W; x++) {
+              const a = px(scaled, x, y);
+              const b = px(out, x, y);
+              const inPicture = x >= geo.left && x < geo.left + geo.width && y >= geo.top;
+              const e = Math.min(x - geo.left, geo.left + geo.width - 1 - x);
+              const fillV = [fill.r, fill.g, fill.b];
+              for (let c = 0; c < 3; c++) {
+                expect(b[c]!).toBeGreaterThanOrEqual(Math.min(a[c]!, fillV[c]!));
+                expect(b[c]!).toBeLessThanOrEqual(Math.max(a[c]!, fillV[c]!));
+              }
+              expect(b[3]).toBe(a[3]);
+              expect(dist(b, fill)).toBeLessThanOrEqual(dist(a, fill));
+              if (dist(a, fill) === 0) expect(b).toEqual(a);
+              if (!inPicture || e >= band) expect(b).toEqual(a);
+            }
+          }
+        },
+      ),
+      { numRuns: 80 },
+    );
+  });
+
+  it("applies (wq x src + (256 - wq) x fill + 128) >> 8 per channel: worked values", () => {
+    const fill: Rgb = { r: 100, g: 100, b: 100 };
+    const geo = sceneGeometry(0.8, 720, 432);
+    const out = fadeEdges(scaleFrame(solid(720, 432, { r: 200, g: 200, b: 200 }), geo, fill), geo, fill, 40);
+    const at = (e: number): number => px(out, geo.left + e, 300)[0]!;
+    expect([0, 1, 5, 20, 39, 40].map(at)).toEqual([100, 102, 113, 150, 198, 200]);
+    // the right edge mirrors the left edge
+    expect(px(out, geo.left + geo.width - 1, 300)[0]).toBe(100);
+    expect(px(out, geo.left + geo.width - 1 - 20, 300)[0]).toBe(150);
+    // margins untouched
+    expect(px(out, geo.left - 1, 300)).toEqual([100, 100, 100, 255]);
+  });
+
+  it("throws when the picture is narrower than 2 x band, and accepts exactly 2 x band", () => {
+    const fill: Rgb = { r: 1, g: 2, b: 3 };
+    const f = solid(100, 4, { r: 9, g: 9, b: 9 });
+    expect(() => fadeEdges(f, geoOf(100, 4, 79, 10, 0), fill, 40)).toThrow();
+    expect(() => fadeEdges(f, geoOf(100, 4, 80, 10, 0), fill, 40)).not.toThrow();
+  });
+});
+
+// Validates: Requirements 13.25
+describe("LP-20(c) only edges inside the deck fade", () => {
+  it("the identity geometry returns the input unchanged", () => {
+    fc.assert(
+      fc.property(frameArb(8, 64), rgbArb, fc.integer({ min: 2, max: 80 }), (frame, fill, band) => {
+        const out = fadeEdges(frame, sceneGeometry(1.0, frame.width, frame.height), fill, band);
+        expect(sameBytes(out, frame)).toBe(true);
+      }),
+      { numRuns: 30 },
+    );
+  });
+
+  it("a left margin without a right margin fades only the left edge, and the reverse", () => {
+    const fill: Rgb = { r: 10, g: 20, b: 30 };
+    const src: Rgb = { r: 200, g: 150, b: 100 };
+    const f = solid(200, 6, src);
+    const leftOnly = fadeEdges(f, geoOf(200, 6, 150, 50, 0), fill, 20);
+    expect(px(leftOnly, 50, 3)).toEqual([10, 20, 30, 255]); // outermost left picture column
+    expect(px(leftOnly, 199, 3)).toEqual([200, 150, 100, 255]); // right edge at the deck edge: untouched
+    expect(px(leftOnly, 180, 3)).toEqual([200, 150, 100, 255]);
+    const rightOnly = fadeEdges(f, geoOf(200, 6, 150, 0, 0), fill, 20);
+    expect(px(rightOnly, 149, 3)).toEqual([10, 20, 30, 255]); // outermost right picture column
+    expect(px(rightOnly, 0, 3)).toEqual([200, 150, 100, 255]); // left edge at the deck edge: untouched
+    // the two are mirror images
+    expect(sameBytes(flipH(fadeEdges(flipH(f), geoOf(200, 6, 150, 50, 0), fill, 20)), rightOnly)).toBe(true);
+  });
+
+  it("rows above the picture top are not touched", () => {
+    const fill: Rgb = { r: 10, g: 20, b: 30 };
+    const f = solid(200, 8, { r: 200, g: 150, b: 100 });
+    const out = fadeEdges(f, geoOf(200, 8, 150, 25, 3), fill, 20);
+    expect(px(out, 25, 2)).toEqual([200, 150, 100, 255]); // above the picture: left as it was
+    expect(px(out, 25, 3)).toEqual([10, 20, 30, 255]);
+  });
+});
+
+// Validates: Requirements 13.25, 13.24
+describe("LP-20(d) no vertical cut at a picture edge", () => {
+  const W = 200;
+  const H = 120;
+  const BAND = 40;
+
+  it("a block touching the left and right source edge ends within EDGE_CUT_TOLERANCE; the control shows the cut", () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 800, max: 950 }),
+        fc.record({ r: fc.integer({ min: 0, max: 120 }), g: fc.integer({ min: 0, max: 120 }), b: fc.integer({ min: 0, max: 120 }) }),
+        fc.record({ r: fc.integer({ min: 180, max: 255 }), g: fc.integer({ min: 180, max: 255 }), b: fc.integer({ min: 180, max: 255 }) }),
+        fc.integer({ min: 60, max: 100 }), // left block height
+        fc.integer({ min: 60, max: 100 }), // right block height
+        fc.integer({ min: 4, max: 60 }), // block width
+        (p, fill, fg, hL, hR, bw) => {
+          const geo = sceneGeometry(p / 1000, W, H);
+          const src = solid(W, H, fill);
+          for (let y = 10; y < 10 + hL; y++) for (let x = 0; x < bw; x++) src.data.set([fg.r, fg.g, fg.b, 255], (y * W + x) * 4);
+          for (let y = 5; y < 5 + hR; y++) for (let x = W - bw; x < W; x++) src.data.set([fg.r, fg.g, fg.b, 255], (y * W + x) * 4);
+          const scaled = scaleFrame(src, geo, fill);
+          const faded = fadeEdges(scaled, geo, fill, BAND);
+          const lastCol = geo.left + geo.width - 1;
+          // control: the unfaded picture does end in a cut at both edges
+          expect(maxMismatchRun(scaled, geo.left, geo.left - 1, fill)).toBeGreaterThanOrEqual(EDGE_CUT_RUN_MIN);
+          expect(maxMismatchRun(scaled, lastCol, lastCol + 1, fill)).toBeGreaterThanOrEqual(EDGE_CUT_RUN_MIN);
+          // with the fade
+          for (let y = 0; y < H; y++) {
+            expect(dist(px(faded, geo.left, y), fill)).toBeLessThanOrEqual(EDGE_CUT_TOLERANCE);
+            expect(dist(px(faded, lastCol, y), fill)).toBeLessThanOrEqual(EDGE_CUT_TOLERANCE);
+          }
+          expect(maxMismatchRun(faded, geo.left, geo.left - 1, fill)).toBeLessThan(EDGE_CUT_RUN_MIN);
+          expect(maxMismatchRun(faded, lastCol, lastCol + 1, fill)).toBeLessThan(EDGE_CUT_RUN_MIN);
+          // content at e = BAND is unchanged
+          for (let y = 0; y < H; y++) {
+            expect(px(faded, geo.left + BAND, y)).toEqual(px(scaled, geo.left + BAND, y));
+            expect(px(faded, lastCol - BAND, y)).toEqual(px(scaled, lastCol - BAND, y));
+          }
+        },
+      ),
+      { numRuns: 25 },
+    );
+  });
+});
+
+// Validates: Requirements 13.25
+describe("LP-20(e) mirror symmetry", () => {
+  it("flip, fade, flip equals fade for a geometry with equal margins", () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 2, max: 10 }), // band
+        fc.integer({ min: 0, max: 30 }), // extra picture width above 2 x band
+        fc.integer({ min: 1, max: 20 }), // margin
+        fc.integer({ min: 1, max: 6 }), // height
+        fc.integer({ min: 0, max: 5 }), // top
+        rgbArb,
+        fc.infiniteStream(fc.integer({ min: 0, max: 255 })),
+        (band, extra, margin, H, top, fill, stream) => {
+          fc.pre(top < H);
+          const width = 2 * band + extra;
+          const W = width + 2 * margin;
+          const geo = geoOf(W, H, width, margin, top);
+          expect(geo.rightMargin).toBe(geo.left);
+          const it = stream[Symbol.iterator]();
+          const data = new Uint8Array(W * H * 4);
+          for (let i = 0; i < data.length; i++) data[i] = it.next().value as number;
+          const f = { width: W, height: H, data };
+          expect(sameBytes(flipH(fadeEdges(flipH(f), geo, fill, band)), fadeEdges(f, geo, fill, band))).toBe(true);
+        },
+      ),
+      { numRuns: 100 },
+    );
+  });
+});
+
+// Validates: Requirements 13.25, 30.11
+describe("LP-20(g) determinism", () => {
+  it("the same input twice gives identical bytes and the input is not modified", () => {
+    fc.assert(
+      fc.property(frameArb(24, 64), fc.integer({ min: 500, max: 999 }), rgbArb, (frame, p, fill) => {
+        const geo = sceneGeometry(p / 1000, frame.width, frame.height);
+        fc.pre(geo.width >= 8);
+        const scaled = scaleFrame(frame, geo, fill);
+        const before = Buffer.from(scaled.data);
+        const a = fadeEdges(scaled, geo, fill, 4);
+        const b = fadeEdges(scaled, geo, fill, 4);
+        expect(sameBytes(a, b)).toBe(true);
+        expect(before.equals(Buffer.from(scaled.data))).toBe(true);
+      }),
+      { numRuns: 40 },
+    );
+  });
+});
+
+describe("foregroundRows, groupHeight and medianGroupHeight", () => {
+  const BG: Rgb = { r: 80, g: 40, b: 120 };
+
+  function withRows(y0: number, y1: number, c: Rgb): Frame {
+    const f = solid(20, 30, BG);
+    for (let y = y0; y <= y1; y++) f.data.set([c.r, c.g, c.b, 255], (y * 20 + 7) * 4);
+    return f;
+  }
+
+  it("foregroundRows finds the first and last foreground row, strictly above the threshold", () => {
+    expect(foregroundRows(withRows(5, 12, { r: 250, g: 200, b: 20 }), BG, FOREGROUND_THRESHOLD)).toEqual({ minY: 5, maxY: 12 });
+    expect(foregroundRows(solid(20, 30, BG), BG, FOREGROUND_THRESHOLD)).toBeUndefined();
+    const at = (d: number): Rgb => ({ r: BG.r + d, g: BG.g, b: BG.b });
+    expect(foregroundRows(withRows(3, 4, at(FOREGROUND_THRESHOLD)), BG, FOREGROUND_THRESHOLD)).toBeUndefined();
+    expect(foregroundRows(withRows(3, 4, at(FOREGROUND_THRESHOLD + 1)), BG, FOREGROUND_THRESHOLD)).toEqual({ minY: 3, maxY: 4 });
+  });
+
+  it("groupHeight uses GROUP_FOREGROUND_THRESHOLD and is 0 without foreground", () => {
+    expect(GROUP_FOREGROUND_THRESHOLD).toBe(120);
+    expect(groupHeight(withRows(5, 12, { r: 250, g: 200, b: 20 }), BG)).toBe(8);
+    expect(groupHeight(withRows(9, 9, { r: 250, g: 200, b: 20 }), BG)).toBe(1);
+    expect(groupHeight(solid(20, 30, BG), BG)).toBe(0);
+    // distance 120 is not group, 121 is; distance 100 is foreground for the priority but not for the group
+    const at = (d: number): Rgb => ({ r: BG.r + d, g: BG.g, b: BG.b });
+    expect(groupHeight(withRows(2, 20, at(GROUP_FOREGROUND_THRESHOLD)), BG)).toBe(0);
+    expect(groupHeight(withRows(2, 20, at(GROUP_FOREGROUND_THRESHOLD + 1)), BG)).toBe(19);
+    expect(groupHeight(withRows(2, 20, at(100)), BG)).toBe(0);
+  });
+
+  it("medianGroupHeight: odd count is the middle value, even count the rounded mean of the middle two", () => {
+    expect(medianGroupHeight([297])).toBe(297);
+    expect(medianGroupHeight([300, 10, 200])).toBe(200);
+    expect(medianGroupHeight([10, 20])).toBe(15);
+    expect(medianGroupHeight([10, 21])).toBe(16); // 15.5 rounds up
+    expect(medianGroupHeight([1, 100, 4, 3])).toBe(4); // sorted 1 3 4 100 -> (3 + 4) / 2 = 3.5 -> 4
+    expect(() => medianGroupHeight([])).toThrow();
+  });
+
+  it("does not modify its input", () => {
+    const hs = [5, 1, 3];
+    medianGroupHeight(hs);
+    expect(hs).toEqual([5, 1, 3]);
   });
 });

@@ -1,5 +1,6 @@
 /**
- * Scene build step 3b: scale a background-corrected frame down and anchor it at the bottom (R13.21 to R13.23).
+ * Scene build step 3b: scale a background-corrected frame down, anchor it at the bottom and fade the picture
+ * edges that lie inside the deck (R13.21 to R13.25).
  *
  * The functions on `Frame` are pure: raw RGBA in, raw RGBA out, integer arithmetic only, no `sharp`, no I/O.
  * The resampling is an exact-area average (box filter), so the result is bit-exact on every machine and can be
@@ -8,7 +9,7 @@
  */
 import { measureBackground } from "./background";
 import { frameChannels, fromFrame, toFrame } from "./loop";
-import { scenePerMille } from "./limits";
+import { GROUP_FOREGROUND_THRESHOLD, scenePerMille } from "./limits";
 import { roundDiv } from "./motion";
 import type { Frame, Rgb } from "./motion";
 
@@ -184,6 +185,92 @@ export function scaleFrame(frame: Frame, geo: SceneGeometry, fill: Rgb): Frame {
     out.set(picture.data.subarray(src, src + picture.width * 4), dst);
   }
   return { width: frameWidth, height: frameHeight, data: out };
+}
+
+/**
+ * Weight of the picture content at `e` columns from the nearest fading edge, on the 0..256 scale:
+ * `min(256, roundDiv(256 e, band))`. 0 at the outermost picture column, 256 from `e = band` on, non-decreasing.
+ * With band 40: e = 0, 1, 5, 10, 20, 30, 39, 40 give 0, 6, 32, 64, 128, 192, 250, 256.
+ */
+export function edgeFadeWeight(e: number, band: number): number {
+  if (!Number.isInteger(band) || band < 1) throw new Error(`edge band must be a positive integer, got ${String(band)}`);
+  if (!Number.isInteger(e) || e < 0) throw new Error(`edge distance must be a non-negative integer, got ${String(e)}`);
+  return Math.min(256, roundDiv(256 * e, band));
+}
+
+/**
+ * Fade the picture into `fill` over `band` columns at every picture edge that lies inside the deck (R13.25):
+ * the left edge when `geo.left >= 1`, the right edge when `geo.rightMargin >= 1`. For a picture column with
+ * distance `e` to the nearest such edge (0 = outermost picture column) and weight `wq = edgeFadeWeight(e, band)`,
+ * each channel becomes `(wq * src + (256 - wq) * fill + 128) >> 8`. Margins, columns at `e >= band` and alpha
+ * are unchanged. Without an edge inside the deck (identity geometry) the input frame itself is returned.
+ * Throws when an edge fades and the picture is narrower than `2 * band`, so the two bands never overlap.
+ */
+export function fadeEdges(frame: Frame, geo: SceneGeometry, fill: Rgb, band: number): Frame {
+  if (!Number.isInteger(band) || band < 1) throw new Error(`edge band must be a positive integer, got ${String(band)}`);
+  if (frame.width !== geo.frameWidth || frame.height !== geo.frameHeight) {
+    throw new Error(
+      `fadeEdges: frame is ${frame.width} x ${frame.height} but the geometry is for ${geo.frameWidth} x ${geo.frameHeight}`,
+    );
+  }
+  const fadeLeft = geo.left >= 1;
+  const fadeRight = geo.rightMargin >= 1;
+  if (!fadeLeft && !fadeRight) return frame;
+  if (geo.width < 2 * band) {
+    throw new Error(`fadeEdges: picture is ${geo.width} columns wide, narrower than 2 x band (${2 * band})`);
+  }
+  const out = new Uint8Array(frame.data);
+  const lastColumn = geo.left + geo.width - 1;
+  for (let x = geo.left; x <= lastColumn; x++) {
+    const eL = fadeLeft ? x - geo.left : Number.POSITIVE_INFINITY;
+    const eR = fadeRight ? lastColumn - x : Number.POSITIVE_INFINITY;
+    const e = Math.min(eL, eR);
+    if (e >= band) continue;
+    const wq = edgeFadeWeight(e, band);
+    const inv = 256 - wq;
+    for (let y = geo.top; y < geo.frameHeight; y++) {
+      const p = (y * geo.frameWidth + x) * 4;
+      out[p] = (wq * out[p]! + inv * fill.r + 128) >> 8;
+      out[p + 1] = (wq * out[p + 1]! + inv * fill.g + 128) >> 8;
+      out[p + 2] = (wq * out[p + 2]! + inv * fill.b + 128) >> 8;
+    }
+  }
+  return { width: frame.width, height: frame.height, data: out };
+}
+
+/**
+ * Smallest and largest row that holds a foreground pixel (summed RGB distance to `bg` above `threshold`),
+ * or undefined if there is none. Integer math only.
+ */
+export function foregroundRows(frame: Frame, bg: Rgb, threshold: number): { minY: number; maxY: number } | undefined {
+  const { width, height, data } = frame;
+  let minY = -1;
+  let maxY = -1;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const p = (y * width + x) * 4;
+      if (Math.abs(data[p]! - bg.r) + Math.abs(data[p + 1]! - bg.g) + Math.abs(data[p + 2]! - bg.b) > threshold) {
+        if (minY < 0) minY = y;
+        maxY = y;
+        break;
+      }
+    }
+  }
+  return minY < 0 ? undefined : { minY, maxY };
+}
+
+/** Height of the foreground bounding box (distance above `GROUP_FOREGROUND_THRESHOLD`), 0 without foreground. */
+export function groupHeight(frame: Frame, bg: Rgb): number {
+  const rows = foregroundRows(frame, bg, GROUP_FOREGROUND_THRESHOLD);
+  return rows === undefined ? 0 : rows.maxY - rows.minY + 1;
+}
+
+/** Median of the group heights of a mood. Even count: `roundDiv` mean of the two middle values. Throws if empty. */
+export function medianGroupHeight(heights: readonly number[]): number {
+  if (heights.length === 0) throw new Error("medianGroupHeight needs at least one height");
+  const sorted = [...heights].sort((a, b) => a - b);
+  const mid = sorted.length >> 1;
+  return sorted.length % 2 === 1 ? sorted[mid]! : roundDiv(sorted[mid - 1]! + sorted[mid]!, 2);
 }
 
 /**
