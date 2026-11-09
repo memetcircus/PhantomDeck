@@ -39,6 +39,10 @@ export {
   SCENE_PAUSE_MS,
   PX_PER_FRAME,
   FOREGROUND_THRESHOLD,
+  SCENE_SCALE,
+  SOFT_SEAM_ENABLED,
+  EDGE_BAND_PX,
+  FAINT_FLOOR,
   holdFrames,
 } from "./scene/constants";
 export { buildLoopLayout, isValidEntry, storedFrame } from "./scene/loop-layout";
