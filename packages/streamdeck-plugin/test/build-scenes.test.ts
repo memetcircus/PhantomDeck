@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -6,6 +7,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import sharp from "sharp";
 import { FOREGROUND_THRESHOLD, PX_PER_FRAME, SCENE_FRAME_INTERVAL_MS, SCENE_INBETWEEN_FRAMES_FALLBACK as K0, storedFrame } from "@phantomdeck/core";
 import { buildScenes } from "../scripts/build-assets";
+import { BASELINE_FIXTURE_PATH, BASELINE_MOODS, recordBaseline, serializeBaseline } from "../scripts/record-scene-baseline";
+import type { SceneBaseline } from "../scripts/record-scene-baseline";
 import { stitchFrame } from "../scripts/review-strip";
 import { dissolveFrames, mirrorFrame } from "../scripts/scenes/loop";
 import { tileFileName } from "../scripts/scenes/slice";
@@ -289,6 +292,76 @@ describe("scene build step", () => {
   }, 120_000);
 
 }, 120_000); // each test runs full scene builds; the 5 s default is too tight under parallel load
+
+// RA-1 (R13.23): the accepted moods normal and worried stay unchanged. The fixture was recorded from the build
+// of commit 5d475f6 by `npm run record:scene-baseline`.
+const assetFramesPresent = ["normal", "worried"].every((m) => existsSync(path.join(repoRoot, "assets", m, `${m}_1.png`)));
+if (!assetFramesPresent) {
+  console.warn("RA-1 skipped: the assets/normal and assets/worried frames are absent, so the baseline cannot be rebuilt.");
+}
+
+describe.skipIf(!assetFramesPresent)("RA-1: accepted moods unchanged", () => {
+  let fresh: Promise<SceneBaseline> | undefined;
+  const loadFixture = async (): Promise<SceneBaseline> =>
+    JSON.parse(await readFile(BASELINE_FIXTURE_PATH, "utf8")) as SceneBaseline;
+  const record = async (commit: string): Promise<SceneBaseline> => recordBaseline(path.join(repoRoot, "assets"), commit);
+
+  it("every stored frame digest and the scenes.json entry of normal and worried equal the fixture; assets/ untouched", async () => {
+    const fixture = await loadFixture();
+    const assets = path.join(repoRoot, "assets");
+    const before = await hashTree(assets);
+    fresh = record(fixture.commit);
+    const built = await fresh;
+    const problems: string[] = [];
+    for (const mood of BASELINE_MOODS) {
+      const want = fixture.moods[mood];
+      const got = built.moods[mood];
+      if (JSON.stringify(got.scene) !== JSON.stringify(want.scene)) {
+        problems.push(`${mood}: scenes.json entry ${JSON.stringify(got.scene)} differs from the recorded ${JSON.stringify(want.scene)}`);
+      }
+      if (got.frames.length !== want.frames.length) {
+        problems.push(`${mood}: ${got.frames.length} stored frames, recorded ${want.frames.length}`);
+      }
+      want.frames.forEach((w, i) => {
+        const g = got.frames[i];
+        if (g === undefined || g.files === w.files) return;
+        problems.push(
+          g.pixels === w.pixels
+            ? `${mood} frame ${i}: only the PNG bytes changed, the decoded pixels are equal (an encoder or sharp change; fixture sharp ${fixture.sharp}, installed ${built.sharp})`
+            : `${mood} frame ${i}: the decoded pixels changed (a real regression)`,
+        );
+      });
+    }
+    expect(problems, problems.join("\n")).toEqual([]);
+    expect(await hashTree(assets)).toBe(before);
+  }, 180_000);
+
+  it("the recorder is deterministic: a second run serializes to the same bytes", async () => {
+    const fixture = await loadFixture();
+    const first = await (fresh ?? (fresh = record(fixture.commit)));
+    const second = await record(fixture.commit);
+    expect(serializeBaseline(second)).toBe(serializeBaseline(first));
+  }, 180_000);
+
+  it("the fixture holds one digest pair per stored frame, no absolute paths, and the committed file is the serialized form", async () => {
+    const text = await readFile(BASELINE_FIXTURE_PATH, "utf8");
+    const fixture = JSON.parse(text) as SceneBaseline;
+    expect(fixture.commit).toMatch(/^[0-9a-f]{40}$/);
+    expect(fixture.sharp).toMatch(/^\d+\.\d+\.\d+/);
+    expect(Object.keys(fixture.moods)).toEqual([...BASELINE_MOODS]);
+    for (const mood of BASELINE_MOODS) {
+      const m = fixture.moods[mood];
+      expect(m.scene.F + 2 * m.scene.H).toBe(m.scene.N);
+      expect(m.frames).toHaveLength(m.scene.F);
+      for (const f of m.frames) {
+        expect(f.files).toMatch(/^[0-9a-f]{64}$/);
+        expect(f.pixels).toMatch(/^[0-9a-f]{64}$/);
+      }
+    }
+    expect(text).not.toMatch(/\/Users\/|\/home\/|\/tmp\/|[A-Za-z]:\\/);
+    expect(text).toBe(serializeBaseline(fixture));
+  });
+});
 
 async function pixels(png: Buffer): Promise<Buffer> {
   return sharp(png).raw().toBuffer();
