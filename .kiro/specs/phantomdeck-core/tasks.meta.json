@@ -775,6 +775,18 @@
         "chatSessionId": "sess_b0a8fd87-9f66-48b9-b821-198ce8a638e2",
         "timestamp": 1794157862554
       }
+    ],
+    "8.15 Coverage-aware compositing for in-between frames": [
+      {
+        "executionId": "b0d05fe7-ef63-4431-b1bc-e2644af8e67b",
+        "chatSessionId": "sess_b0a8fd87-9f66-48b9-b821-198ce8a638e2",
+        "timestamp": 1794216598877
+      },
+      {
+        "executionId": "b0d05fe7-ef63-4431-b1bc-e2644af8e67b",
+        "chatSessionId": "sess_b0a8fd87-9f66-48b9-b821-198ce8a638e2",
+        "timestamp": 1794220904532
+      }
     ]
   }
 }
