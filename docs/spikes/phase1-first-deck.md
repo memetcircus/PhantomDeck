@@ -87,3 +87,28 @@ Confirmed by the owner on the real deck on 2026-11-09, normal and worried scenes
 - The animation is smooth and the owner calls it perfect.
 Review-strip notes from the build (thumbnails, not the deck): the worker saw a ghost seam in worried (stored frame 59) and a flame-trail seam in onfire (stored frames 66 to 70 and 29 to 33). The owner did not see the worried seam on the deck. The thumbnail review overstated it.
 Not yet checked on the deck: the onfire scene.
+
+## Task 8.25: scaled onfire scene (scale 0.90), owner check on 2026-11-09 18:47
+
+Preview video from task 8.24: not found on disk, and the owner has no path. Not reviewed.
+
+Owner results on the deck:
+- Pumpkin and fire size compared with normal and worried: good.
+- Vertical seam in the flame and smoke trail: gone.
+- Cut or dark frame at the 36 px side margins and the 40 px fade: gone.
+- Motion: smooth.
+- Doubled pumpkin rim: gone.
+- Robotic feel: gone.
+- Normal and worried: unchanged. No changes to them.
+
+Open defect (not fixed): a vertical cut through the pumpkin when the pumpkin is at the right or left edge of the deck. The owner confirms it is still on the deck. Two screenshots from the owner are in the untracked `screenshots/` folder of the repository. They are not committed:
+- Screenshot 2026-11-09 at 18.32.27 (684 x 407): pumpkin near the right edge. A dark vertical discontinuity runs through the stem and the face, with the flame trail to the left.
+- Screenshot 2026-11-09 at 18.32.49 (846 x 469): pumpkin at the left edge. The same kind of discontinuity runs through the stem and the jaw.
+From the screenshots, the cut sits inside the pumpkin body, not only at the deck edge. The pass, the stored frame number and the exact position are not known. The screenshots carry no frame data, and the preview video was not found. The defect must be located in the stored frames before a fix.
+
+Decisions still open for the owner:
+- `EDGE_BAND_PX` (18a) and the onfire scale 0.90 (18b): no change requested. The owner did not follow the question, so no change is recorded.
+- Task 8.16 (foreground priority, onfire) and task 8.26 (manual check of the alternating scene) stay open.
+- Task 8.25 stays unticked until the edge defect is resolved or the owner accepts it.
+
+Test configuration: the lowered `thresholds` in `~/.config/phantomdeck/config.json` were deleted on 2026-11-09 after the owner's confirmation.
