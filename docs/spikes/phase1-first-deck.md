@@ -80,3 +80,10 @@ Not yet checked on the deck: the worried and onfire scenes. They need the mood t
 
 Known remaining single-image artifacts seen in the review strips (normal frames 17, 20, 32; worried frames 22, 30): a half-faded sprite at the middle of a pair. The owner did not report them on the deck.
 
+
+## Task 8.16: foreground priority (normal and worried accepted)
+Confirmed by the owner on the real deck on 2026-11-09, normal and worried scenes:
+- The creature cut seen inside the deck (a flat white slab with a straight vertical edge, at the left and right columns) is gone.
+- The animation is smooth and the owner calls it perfect.
+Review-strip notes from the build (thumbnails, not the deck): the worker saw a ghost seam in worried (stored frame 59) and a flame-trail seam in onfire (stored frames 66 to 70 and 29 to 33). The owner did not see the worried seam on the deck. The thumbnail review overstated it.
+Not yet checked on the deck: the onfire scene.
