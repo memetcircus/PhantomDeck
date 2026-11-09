@@ -155,7 +155,7 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - Tests: build with the chosen default succeeds and writes the tiles.
     - _Requirements: 13.3_
 
-- [~] 8. Scene player
+- [ ] 8. Scene player
   - [x] 8.1 Scene library
     - `scene/library.ts`: read `scenes.json`, lazily load tiles as data URIs, cache each once, `frameCount(mood)`, `tile(mood, row, col, frame)` with `sceneFrame` wrap, preload for all moods.
     - Tests: SC-1 wrap for any frame count of at least 1 and negative frames; each file read once (fake reader counts); missing tile returns `undefined`.
@@ -261,7 +261,7 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - Tests: with a temporary home directory containing a foreign `mxkiro-bridge.json`, install, reinstall, dry run and uninstall leave the foreign file byte-identical; the hook command contains `127.0.0.1`, `-X POST`, a timeout and `exit 0`; custom port is substituted.
     - _Requirements: 8.1, 8.2, 8.3, 8.4, 8.5, 8.6, 8.7_
 
-- [~] 11. Plugin shell and first working deck
+- [ ] 11. Plugin shell and first working deck
   - [x] 11.1 Slot action, DeckPort and plugin entry
     - `slot-action.ts`, `deck-port.ts`, `plugin.ts`, `mac-automation.ts` stub: register the slot action, map willAppear, willDisappear and keyDown to the store, implement `DeckPort` on the registry, start the hook server and the store, `streamDeck.connect()`. Rollup builds `bin/plugin.js`.
     - Tests: unit tests of `SlotAction` with a fake SDK event (coordinates mapped, events without coordinates ignored); `npm run build` succeeds.
@@ -279,7 +279,7 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - Tests: owner confirms; interval default updated and recorded in `docs/spikes/S2-render.md`.
     - _Requirements: 14.3, 14.9, 3.3_
 
-- [~] 12. Session health and mood
+- [ ] 12. Session health and mood
   - [x] 12.1 Health parser
     - `health/parser.ts`: pure chunk parser returning the last `contextUsage` percentage and the sum of `images` lengths for `user` records; skips blank, malformed and partial lines.
     - Tests: HL-1; examples from a real `messages.jsonl` shape (synthetic data in the test, not copied from the user's sessions).
@@ -305,7 +305,7 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - Tests: owner confirms normal, worried and onfire scenes each appear; record in `docs/spikes/phase1-mood.md`.
     - _Requirements: 12.2, 14.5_
 
-- [~] 13. Automation layer
+- [ ] 13. Automation layer
   - [x] 13.1 AutomationPort and shortcuts
     - `automation/port.ts` interface as in the design; `automation/shortcut.ts` with `parseShortcut` and `formatShortcut`; in-memory fake `AutomationPort` for tests.
     - Tests: SH-1 round trip; invalid shortcut strings are rejected with a message; the fake records calls in order.
