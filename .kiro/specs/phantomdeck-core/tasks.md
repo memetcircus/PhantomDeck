@@ -245,7 +245,80 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - Tests: LP-18 (per-pixel rule: exactly-one-foreground picks that pixel; both or neither foreground uses the weight; the threshold boundary 48 versus 49; a synthetic block present in only one frame and straddling the seam keeps its full width in every in-between frame for K = 1, 2 and 3, no vertical cut inside the deck; a misaligned sprite present in both frames gets the union silhouette; dx = 0 is not affected; symmetric and deterministic); LP-6, LP-7, LP-16, LP-17 still pass (update LP-7 for the new leaving-block behaviour as described in design.md); determinism (two builds are byte-identical); `assets/` is untouched.
     - Real-asset check: for every in-between frame of the real exit and entry pairs of normal, worried and onfire, in both passes, no foreground block that is present in only one of the two frames has a vertical cut edge at an interior column of the deck (the foreground column nearest the leaving edge is the deck edge column, or the block is fully inside the deck).
     - _Requirements: 13.14, 13.16_
-  - [ ] 8.17 (manual) Check the alternating scene on the deck
+  - [ ] 8.17 Baseline fixture for the accepted moods (record first)
+    - Run this task before any other task of the onfire amendment (8.17 to 8.25) changes the build. Verify first that `git diff 5d475f6 HEAD -- packages` is empty, so the fixture is recorded from the unchanged build.
+    - Add `packages/streamdeck-plugin/scripts/record-scene-baseline.ts` and the package script `record:scene-baseline` (same `vite-node` pattern as `review:scenes`). The script builds `normal` and `worried` from `assets/` with the current code into a temporary folder (never into `assets/`) and writes `packages/streamdeck-plugin/test/fixtures/scene-baseline.json`.
+    - The fixture records the commit hash it ran at, the installed `sharp` version, for every stored frame the sha256 of the concatenated bytes of its 15 tile files and the sha256 of its decoded pixels, and the `scenes.json` entries (F, H, N, holdAfter) of both moods. It contains no absolute or personal paths.
+    - Run the script once, commit the generated fixture together with the script.
+    - Add the RA-1 test to `test/build-scenes.test.ts`: for `normal` and `worried`, every stored frame digest and the `scenes.json` entry equal the fixture. On a mismatch the message says whether only the PNG bytes changed (encoder or `sharp` change) or the decoded pixels changed (a real regression). The test is skipped with a visible message when the `assets/` frames are absent, like LP-15(c).
+    - Tests: RA-1 passes against the unchanged build; the recorder is deterministic (two runs write byte-identical fixtures); the fixture holds one digest pair per stored frame, 36 for `normal` and 30 for `worried` (the current F values); `assets/` is untouched.
+    - Gate: run `npx vitest run` and `npm run typecheck`; commit only when both pass.
+    - _Requirements: 13.23, 30.11_
+  - [ ] 8.18 Scene look constants and limits
+    - In `packages/core/src/scene/constants.ts` export `SCENE_SCALE` (`Record<Mood, number>`: normal 1.0, worried 1.0, onfire 0.80), `SOFT_SEAM_ENABLED` (`Record<Mood, boolean>`: normal false, worried false, onfire true), `EDGE_BAND_PX = 40` and `FAINT_FLOOR = 12`. Mark `EDGE_BAND_PX` and `FAINT_FLOOR` with a `// proposal` comment. The player never imports them and `scenes.json` does not carry them.
+    - Create `packages/streamdeck-plugin/scripts/scenes/limits.ts` exporting `TOP_CLEARANCE_PX = 8`, `EDGE_CUT_TOLERANCE = 8`, `EDGE_CUT_RUN_MIN = 24`, `SEAM_STEP_FACTOR = 2.0`, `SEAM_STEP_FLOOR = 6`, `GROUP_FOREGROUND_THRESHOLD = 120` and `GROUP_HEIGHT_TOLERANCE_PERCENT = 10`. The proposals carry a `// proposal` comment.
+    - Add a pure `scenePerMille(scale)` (in `scripts/scenes/scale.ts` or `limits.ts`, one place) that returns `p = round(1000 s)` and throws unless `0 < s <= 1` and `s` has at most three decimals, so no float reaches the geometry.
+    - The constants are read by the later tasks; this task wires nothing into the build, so the output stays unchanged.
+    - Tests: constants have the specified values and types; the scale validator accepts 0.001, 0.8 and 1, and rejects 0, negative values, values above 1, `NaN` and values with more than three decimals; a source scan finds no other file that declares these numbers as scene settings; RA-1 still passes.
+    - Gate: run `npx vitest run` and `npm run typecheck`; commit only when both pass.
+    - _Requirements: 13.21, 13.24, 13.25, 13.26_
+  - [ ] 8.19 Scene scale (`scripts/scenes/scale.ts`)
+    - Pure module on raw RGBA `Frame`, no `sharp` import: `sceneGeometry(scale, frameWidth = 720, frameHeight = 432)` (picture size `roundDiv(720 p, 1000)` by `roundDiv(432 p, 1000)`, `left = floor((720 - w') / 2)`, `rightMargin`, `top = 432 - h'`; identity geometry for `p = 1000`), `resampleArea` (exact-area integer average, one rounding half up, alpha 255), `marginFill` (each channel rounded half up) and `scaleFrame(frame, geo, fill)` (resample, paste at `(left, top)`, margins equal `fill`).
+    - Add the thin async wrapper `scaleSceneFrame(png, scale)` using the existing `toFrame` and `fromFrame` helpers; for `p = 1000` it returns the input Buffer itself with no decode and no encode.
+    - Do not call the module from `build-assets.ts` yet; the build output stays unchanged.
+    - Tests: LP-19 (a) to (h) in `test/scale.test.ts`, including the exact example `[10, 20, 30, 40, 50]` to `[12, 24, 36, 48]`, geometry at 1.0 and 0.80 (576 x 346, left 72, right margin 72, top 86), weight sums, anchor and centering, margin color, scale 1.0 returning the same Buffer (`===`) and determinism; RA-1 still passes.
+    - Gate: run `npx vitest run` and `npm run typecheck`; commit only when both pass.
+    - _Requirements: 13.21, 13.22, 13.23, 30.11_
+  - [ ] 8.20 Edge fade (`scripts/scenes/scale.ts`)
+    - Add `edgeFadeWeight(e, band)` (integer 0..256, `min(256, roundDiv(256 e, band))`) and `fadeEdges(frame, geo, fill, band)`: per channel `(wq x src + (256 - wq) x fill + 128) >> 8` for picture columns within `band` columns of an edge that lies inside the deck (left edge when `left >= 1`, right edge when `rightMargin >= 1`), where `e` is the distance to the nearest such edge. Margins and columns at `e >= band` are unchanged, and the identity geometry returns the input unchanged. The function throws when the picture is narrower than `2 x band`.
+    - Add `foregroundRows`, `groupHeight` (threshold `GROUP_FOREGROUND_THRESHOLD`, 0 without foreground) and a `medianGroupHeight` helper (even count: `roundDiv` mean of the two middle values) for the later report.
+    - Do not call the module from `build-assets.ts` yet.
+    - Tests: LP-20 (a) to (e) and (g) in `test/scale.test.ts`: weight example row for band 40 (0, 6, 32, 64, 128, 192, 250, 256), never farther from the fill than the source, pixels equal to the fill unchanged, only edges inside the deck fade, a block touching the picture edge ends within `EDGE_CUT_TOLERANCE` of the fill with no mismatch run of `EDGE_CUT_RUN_MIN` rows (the control without the fade shows the run), mirror symmetry, determinism; examples for `groupHeight`; RA-1 still passes.
+    - Gate: run `npx vitest run` and `npm run typecheck`; commit only when both pass.
+    - _Requirements: 13.25, 13.24, 30.11_
+  - [ ] 8.21 Wire scale and edge fade into the scene build; reports and real-asset checks
+    - In `build-assets.ts` `buildScenes`, run `scaleSceneFrame` and `fadeEdges` per frame after the background correction and before the clean frame, the shift search, the in-between frames, the slide-in entries and the slicing, using `SCENE_SCALE[mood]` and `EDGE_BAND_PX`. Add optional `scale?: Record<string, number>` to `BuildScenesOptions` so tests can override it. `scenes.json` keeps its current shape.
+    - Add the top clearance assertion: for a mood with `top >= 1`, `foregroundRows(frame, fill, FOREGROUND_THRESHOLD).minY >= top + TOP_CLEARANCE_PX` for every scaled, faded frame; otherwise the build fails with the mood, the frame index, the row and the picture top row. Do not skip or weaken the check; if it fires on the real frames, stop and report.
+    - Make `buildLoopDetailed` return, for each stored frame, the list of horizontal translations of the pictures that contribute to it (`[]` clean frame, `[0]` source frame, `[0, 0]` K0 dissolve, `[sA, sB]` motion-compensated in-between, `[s]` slide-in in-between).
+    - Split `estimateShift` into `estimateShiftDetailed` (returns `{ dx, sad0, sadBest }`) and `estimateShift` (calls it, result unchanged). The build prints, per mood: scale, picture size and margins, the median group height, the lowest foreground row and whether the soft seam is on (still off in this task); and for every in-pass pair: `dx`, the SAD gain over `dx = 0` in percent and the mean absolute residual after the shift.
+    - Keep the commit green: tests that build synthetic moods named `onfire` and assert counts or bytes pass `scale: { onfire: 1 }` unless they test the scale. The existing real-asset LP-15(c) onfire expectation (`[-118, -80, -146, -168, -260]`) keeps its values and runs on an unscaled onfire build through the `scale` override, so it still asserts what it asserted. Task 8.24 replaces it with RA-6.
+    - Rebuild the assets with `npm run build:keys` (generated output stays out of git).
+    - Tests: RA-1 (normal and worried tiles and `scenes.json` entries identical to the fixture); RA-2 (onfire median group height within `GROUP_HEIGHT_TOLERANCE_PERCENT` of normal, in integers, values printed); RA-3 (onfire picture 576 x 346, left 72, right margin 72, top 86, minimum foreground row of every onfire frame at least 94, normal and worried report identity geometry); RA-4 (outermost picture columns within `EDGE_CUT_TOLERANCE` of the fill, and no inside-deck edge column of any stored onfire frame has a mismatch run of `EDGE_CUT_RUN_MIN` rows, using the translation lists; the message names the stored frame, the column and the first row); RA-7 (tile file count equals F x 15 per mood, `F + 2H == N`, `a == 0`); LP-4 determinism with a synthetic scene at scale 0.80 (two builds byte-identical); LP-20 (f) through `interpolate`; a build of a synthetic scene with a picture narrower than `2 x EDGE_BAND_PX` fails with a clear message; the top clearance assertion fails on a synthetic frame with content in the first picture rows; `assets/` is untouched. If RA-2, RA-3 or RA-4 fail on the real frames, do not change the limits; stop and report the numbers.
+    - Gate: run `npx vitest run` and `npm run typecheck`; commit only when both pass.
+    - _Requirements: 13.21, 13.22, 13.23, 13.24, 13.25, 30.11_
+  - [ ] 8.22 Soft seam weight in `interpolate`
+    - Before changing `motion.ts`, copy `interpolate` and the helpers it needs, as they are at commit 5d475f6 (`git show 5d475f6:packages/streamdeck-plugin/scripts/scenes/motion.ts`), into the frozen test fixture `packages/streamdeck-plugin/test/fixtures/interpolate-5d475f6.ts`.
+    - Add an optional `softSeam` argument to `interpolate` (default `false`) and an option on `buildLoopDetailed` that passes it on. For `dx != 0` in the both-covered columns, add stage 1b after the foreground-priority stage 1: when neither pixel is `clear` and exactly one is farther from its own background than `FAINT_FLOOR`, take the farther pixel unchanged for any blend weight; otherwise the narrow-window blend of stage 2. `clear` and `FAINT_FLOOR` use `FOREGROUND_THRESHOLD` and `FAINT_FLOOR` from `scene/constants.ts`. With `softSeam` false the stage is never entered. `dx = 0` pairs, junction pairs and slide-ins are unchanged.
+    - Add `softSeam?: Record<string, boolean>` to `BuildScenesOptions`, defaulting to `SOFT_SEAM_ENABLED`, and export `columnSegments` so tests find the same coverage boundaries as `interpolate`. Update the per-mood build report to print the switch.
+    - Tests: LP-21 (a) to (g) in `test/motion.test.ts`: the `none`/`faint`/`clear` boundaries at 12/13 and 48/49 using the imported constants, the per-pixel rule for `wB` = 0 and 256, the seam-step limit `sumSeam <= SEAM_STEP_FACTOR x max(sumRef, SEAM_STEP_FLOOR x H)` on the synthetic faint trail pair (trail in A only and in B only, both directions of motion, `abs(dx)` from 60 to `DX_MAX`, k = 1, 2, 3, every i), the worked example (trail pixel (70, 20, 70) over background (40, 20, 70), k = 3: seam steps 0, 15, 30 with the switch off, with at least two above 12, and 0, 0, 0 with it on), clear-in-one-frame and `dx = 0` unchanged, byte identity of `interpolate` without the argument and with `false` against the frozen copy for random inputs, mirror symmetry and determinism, two `none` and two `faint` pixels blended as before. RA-5 on the real onfire frames (soft seam on): the same limit at every boundary of every motion-compensated in-between; the same measure printed for normal and worried without asserting it. RA-1 still passes (normal and worried unchanged). If RA-5 fails, do not weaken the limits; report the numbers.
+    - Gate: run `npx vitest run` and `npm run typecheck`; commit only when both pass.
+    - _Requirements: 13.26, 13.16, 13.23, 30.11_
+  - [ ] 8.23 Preview video command
+    - Add `packages/streamdeck-plugin/scripts/preview-scene.ts` (pure functions plus the `execFile` wiring), `scripts/run-preview-scene.ts` and the package script `preview:scene` (`vite-node scripts/run-preview-scene.ts --`, same pattern as `review:scenes`), usable as `npm run preview:scene -w @phantomdeck/streamdeck-plugin -- <mood> [--out <path>]`.
+    - `previewFrames(entry)` returns `Array.from({ length: N }, (_, p) => storedFrame(p, entry))` using the `storedFrame` of `@phantomdeck/core` and the `scenes.json` entry (holds included). Each distinct stored frame is stitched once with the existing `stitchFrame` of `review-strip.ts` (tile `t` at `(t % 5 x 144, floor(t / 5) x 144)`) and written as `pos-00000.png` and so on. `ffmpegArgs(dir, out)` builds the vector for `-framerate 500/33`, `libx264`, `yuv420p`, `-crf 18`, passed to `execFile` as an array, never as a shell string.
+    - `assertUnderTmp(target)` resolves the path and the real path of its parent against `realpath('/tmp')` and throws `PreviewPathError` with the offending path otherwise. Order of checks: mood name, output path, `ffmpeg -version` (else `FfmpegMissingError` naming `ffmpeg`), then the private directory `mkdtemp('/tmp/phantomdeck-preview-')` with mode 0700. The frame PNGs are removed in a `finally` block; the video stays and its path is printed. A missing tool or a bad path leaves nothing on disk. It stops with a clear message when `scenes.json` is missing.
+    - The module is not imported by `plugin.ts` or any `src/` file, is not part of the normal build and is never run by tests.
+    - Tests: LP-22 (a) to (f) in `test/preview-scene.test.ts` with no video encoded: frame list equals the player mapping for every mood including holds; stitch geometry with 15 distinct flat tiles; `assertUnderTmp` accepts `/tmp` and `/private/tmp` paths and rejects `/Users/x/out.mp4`, `/tmp/../etc/x`, `/tmpx/out.mp4` and a relative path that resolves outside `/tmp`, writing nothing; `ffmpegArgs` contains `-framerate 500/33` (asserted equal to `1000 / SCENE_FRAME_INTERVAL_MS`) and `-pix_fmt yuv420p`; a fake `execFile` failing with `ENOENT` gives `FfmpegMissingError` and creates no directory; a source scan finds no import of the module from `src/`. The worker does not commit any video or frame.
+    - Gate: run `npx vitest run` and `npm run typecheck`; commit only when both pass.
+    - _Requirements: 13.27, 30.11_
+  - [ ] 8.24 Onfire re-measure and worker report
+    - RA-6: record the mirrored-pass onfire shifts from the first build at scale 0.80 in `test/build-scenes.test.ts` and assert them within 2 px. Remove the unscaled onfire expectation added in task 8.21 from LP-15(c). The normal and worried expectations of LP-15(c) stay as they are. No assertion of tasks 8.21 and 8.22 is changed.
+    - Rebuild the assets (`npm run build:keys`), write the exit-pair and entry strips of all three moods with `npm run review:scenes` to `/tmp/phantomdeck-shots` (not committed), and run `npm run preview:scene -w @phantomdeck/streamdeck-plugin -- onfire`. The video stays in `/tmp`; it is not committed.
+    - The worker reports to the owner: F, H, N and `holdAfter` per mood (onfire F and N changed), the scene folder size and file count, the per-mood report (picture size, group heights, lowest foreground row), the per-pair alignment report of the onfire scene (`dx`, SAD gain, residual) with the pairs that have a gain near the 5 percent margin or a large residual marked, the RA-1 to RA-7 results, and the printed path of the preview video.
+    - The worker views the stitched strips (exit pairs, entries, first pass) and states for normal, worried and onfire whether any creature or smoke or flame trail is still cut by a vertical edge inside the deck, and whether a doubled pumpkin rim is visible in the strips. It does not judge the video.
+    - The task is not complete if RA-2, RA-3, RA-4 or RA-5 fail. Do not weaken or skip an assertion or change a limit; report the failing numbers and stop for an owner decision.
+    - Tests: RA-6 passes; RA-1 to RA-7 and LP-19 to LP-22 pass; determinism test passes; `assets/` is untouched.
+    - Gate: run `npx vitest run` and `npm run typecheck`; commit only when both pass.
+    - _Requirements: 13.24, 13.25, 13.26, 13.27, 30.11_
+  - [ ] 8.25 (manual) Check the scaled onfire scene on the deck
+    - The owner first opens the preview video of task 8.24 (path printed by the worker) and judges the scene there. Then the owner checks the onfire scene on the real deck (lowered `thresholds` in `~/.config/phantomdeck/config.json` as in task 8.26, deleted afterwards).
+    - Confirm: the pumpkin and the fire have a similar size to the creatures in normal and worried; there is no vertical seam in the flame and smoke trail; there is no new cut at the edge of the scaled picture (the 72 px side margins and the 40 px fade look natural, not like a dark frame or a gradient edge); the motion is smooth; and whether the doubled pumpkin rim and the robotic feel remain (Open Question 18c). Report any problem with the pass, the stored frame number and the position of the defect. Say whether `EDGE_BAND_PX` (18a) or the scale 0.80 (18b) should change.
+    - Confirm that normal and worried look the same as before (they were not changed).
+    - Record the result in `docs/spikes/phase1-first-deck.md`.
+    - After the result, the owner decides whether the open task 8.16 and the manual check 8.26 can be closed or must be amended; the onfire items of 8.26 are covered by this task. Nothing is closed automatically. If the robotic feel remains, the next options are listed in the design section "Known limits and open risks of the onfire amendment" and need an owner decision before a new task.
+    - Tests: owner confirms.
+    - _Requirements: 13.21, 13.24, 13.25, 13.26, 13.27_
+  - [ ] 8.26 (manual) Check the alternating scene on the deck
     - Owner confirms on the real deck that the scene opens on the blank purple screen, that the ghost enters from the right edge and runs left with the pumpkin behind it, and then the mirrored pass runs left to right. Confirm that the entry looks good, that the speed is steady, and whether the motion looks choppy at 66 ms.
     - Confirm that the deck keeps up at the 66 ms interval and note skipped ticks in the plugin log. If it does not keep up, the fallback is 83 ms with `PX_PER_FRAME` 55 (two constants in `scene/constants.ts`).
     - Also confirm that the deck returns home when Kiro finishes (hook Stop delivery). Note any `agent-stop` request that did not arrive.
@@ -840,395 +913,455 @@ Every wave holds one task, because each task is its own commit and push. Order f
   {
    "id": 44,
    "tasks": [
-    "9.1"
+    "8.17"
    ]
   },
   {
    "id": 45,
    "tasks": [
-    "9.2"
+    "8.18"
    ]
   },
   {
    "id": 46,
    "tasks": [
-    "10.1"
+    "8.19"
    ]
   },
   {
    "id": 47,
    "tasks": [
-    "10.2"
+    "8.20"
    ]
   },
   {
    "id": 48,
    "tasks": [
-    "11.1"
+    "8.21"
    ]
   },
   {
    "id": 49,
    "tasks": [
-    "11.2"
+    "8.22"
    ]
   },
   {
    "id": 50,
    "tasks": [
-    "11.3"
+    "8.23"
    ]
   },
   {
    "id": 51,
    "tasks": [
-    "8.17"
+    "8.24"
    ]
   },
   {
    "id": 52,
    "tasks": [
-    "11.4"
+    "9.1"
    ]
   },
   {
    "id": 53,
    "tasks": [
-    "12.1"
+    "9.2"
    ]
   },
   {
    "id": 54,
    "tasks": [
-    "12.2"
+    "10.1"
    ]
   },
   {
    "id": 55,
    "tasks": [
-    "12.3"
+    "10.2"
    ]
   },
   {
    "id": 56,
    "tasks": [
-    "12.4"
+    "11.1"
    ]
   },
   {
    "id": 57,
    "tasks": [
-    "12.5"
+    "11.2"
    ]
   },
   {
    "id": 58,
    "tasks": [
-    "12.6"
+    "11.3"
    ]
   },
   {
    "id": 59,
    "tasks": [
-    "13.1"
+    "8.25"
    ]
   },
   {
    "id": 60,
    "tasks": [
-    "13.2"
+    "8.26"
    ]
   },
   {
    "id": 61,
    "tasks": [
-    "13.3"
+    "11.4"
    ]
   },
   {
    "id": 62,
    "tasks": [
-    "13.4"
+    "12.1"
    ]
   },
   {
    "id": 63,
    "tasks": [
-    "13.5"
+    "12.2"
    ]
   },
   {
    "id": 64,
    "tasks": [
-    "13.6"
+    "12.3"
    ]
   },
   {
    "id": 65,
    "tasks": [
-    "13.7"
+    "12.4"
    ]
   },
   {
    "id": 66,
    "tasks": [
-    "13.8"
+    "12.5"
    ]
   },
   {
    "id": 67,
    "tasks": [
-    "13.9"
+    "12.6"
    ]
   },
   {
    "id": 68,
    "tasks": [
-    "14.1"
+    "13.1"
    ]
   },
   {
    "id": 69,
    "tasks": [
-    "14.2"
+    "13.2"
    ]
   },
   {
    "id": 70,
    "tasks": [
-    "14.3"
+    "13.3"
    ]
   },
   {
    "id": 71,
    "tasks": [
-    "14.4"
+    "13.4"
    ]
   },
   {
    "id": 72,
    "tasks": [
-    "14.5"
+    "13.5"
    ]
   },
   {
    "id": 73,
    "tasks": [
-    "14.6"
+    "13.6"
    ]
   },
   {
    "id": 74,
    "tasks": [
-    "15.1"
+    "13.7"
    ]
   },
   {
    "id": 75,
    "tasks": [
-    "15.2"
+    "13.8"
    ]
   },
   {
    "id": 76,
    "tasks": [
-    "15.3"
+    "13.9"
    ]
   },
   {
    "id": 77,
    "tasks": [
-    "15.4"
+    "14.1"
    ]
   },
   {
    "id": 78,
    "tasks": [
-    "16.1"
+    "14.2"
    ]
   },
   {
    "id": 79,
    "tasks": [
-    "17.1"
+    "14.3"
    ]
   },
   {
    "id": 80,
    "tasks": [
-    "17.2"
+    "14.4"
    ]
   },
   {
    "id": 81,
    "tasks": [
-    "17.3"
+    "14.5"
    ]
   },
   {
    "id": 82,
    "tasks": [
-    "18.1"
+    "14.6"
    ]
   },
   {
    "id": 83,
    "tasks": [
-    "18.2"
+    "15.1"
    ]
   },
   {
    "id": 84,
    "tasks": [
-    "18.3"
+    "15.2"
    ]
   },
   {
    "id": 85,
    "tasks": [
-    "19.1"
+    "15.3"
    ]
   },
   {
    "id": 86,
    "tasks": [
-    "20.1"
+    "15.4"
    ]
   },
   {
    "id": 87,
    "tasks": [
-    "20.2"
+    "16.1"
    ]
   },
   {
    "id": 88,
    "tasks": [
-    "20.3"
+    "17.1"
    ]
   },
   {
    "id": 89,
    "tasks": [
-    "21.1"
+    "17.2"
    ]
   },
   {
    "id": 90,
    "tasks": [
-    "22.1"
+    "17.3"
    ]
   },
   {
    "id": 91,
    "tasks": [
-    "22.2"
+    "18.1"
    ]
   },
   {
    "id": 92,
    "tasks": [
-    "22.3"
+    "18.2"
    ]
   },
   {
    "id": 93,
    "tasks": [
-    "23.1"
+    "18.3"
    ]
   },
   {
    "id": 94,
    "tasks": [
-    "24.1"
+    "19.1"
    ]
   },
   {
    "id": 95,
    "tasks": [
-    "24.2"
+    "20.1"
    ]
   },
   {
    "id": 96,
    "tasks": [
-    "25.1"
+    "20.2"
    ]
   },
   {
    "id": 97,
    "tasks": [
-    "26.1"
+    "20.3"
    ]
   },
   {
    "id": 98,
    "tasks": [
-    "26.2"
+    "21.1"
    ]
   },
   {
    "id": 99,
    "tasks": [
-    "26.3"
+    "22.1"
    ]
   },
   {
    "id": 100,
    "tasks": [
-    "26.4"
+    "22.2"
    ]
   },
   {
    "id": 101,
    "tasks": [
-    "26.5"
+    "22.3"
    ]
   },
   {
    "id": 102,
    "tasks": [
-    "26.6"
+    "23.1"
    ]
   },
   {
    "id": 103,
    "tasks": [
-    "27.1"
+    "24.1"
    ]
   },
   {
    "id": 104,
    "tasks": [
-    "27.2"
+    "24.2"
    ]
   },
   {
    "id": 105,
    "tasks": [
-    "27.3"
+    "25.1"
    ]
   },
   {
    "id": 106,
    "tasks": [
-    "27.4"
+    "25.2"
    ]
   },
   {
    "id": 107,
    "tasks": [
-    "28.1"
+    "26.1"
    ]
   },
   {
    "id": 108,
    "tasks": [
-    "29.1"
+    "26.2"
    ]
   },
   {
    "id": 109,
+   "tasks": [
+    "26.3"
+   ]
+  },
+  {
+   "id": 110,
+   "tasks": [
+    "26.4"
+   ]
+  },
+  {
+   "id": 111,
+   "tasks": [
+    "26.5"
+   ]
+  },
+  {
+   "id": 112,
+   "tasks": [
+    "26.6"
+   ]
+  },
+  {
+   "id": 113,
+   "tasks": [
+    "27.1"
+   ]
+  },
+  {
+   "id": 114,
+   "tasks": [
+    "27.2"
+   ]
+  },
+  {
+   "id": 115,
+   "tasks": [
+    "27.3"
+   ]
+  },
+  {
+   "id": 116,
+   "tasks": [
+    "27.4"
+   ]
+  },
+  {
+   "id": 117,
+   "tasks": [
+    "28.1"
+   ]
+  },
+  {
+   "id": 118,
+   "tasks": [
+    "29.1"
+   ]
+  },
+  {
+   "id": 119,
    "tasks": [
     "29.2"
    ]
