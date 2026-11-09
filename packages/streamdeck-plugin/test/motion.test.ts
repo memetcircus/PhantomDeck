@@ -2,12 +2,11 @@ import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import sharp from "sharp";
 import { buildLoopDetailed, dissolveFrames, mirrorFrame } from "../scripts/scenes/loop";
-import { PX_PER_FRAME, SCENE_INBETWEEN_FRAMES_FALLBACK } from "@phantomdeck/core";
+import { FOREGROUND_THRESHOLD, PX_PER_FRAME, SCENE_INBETWEEN_FRAMES_FALLBACK } from "@phantomdeck/core";
 import {
   BOUNDARY_GUARD,
   coverage,
   DX_MAX,
-  FOREGROUND_THRESHOLD,
   entryDistance,
   estimateShift,
   foregroundBox,
@@ -164,14 +163,14 @@ describe("motion-compensated in-betweens", () => {
     );
   });
 
-  it("a block that leaves the deck keeps its exact colour before the middle of the pair; after it, it remains only where A alone covers and is cut at the deck edge", () => {
+  it("a block that leaves the deck keeps its exact colour and its full width in every in-between and is cut only at the deck edge", () => {
     // Task 8.15 changed the rule this test checked (8.14: "gone after the middle", because the strip B leaves uncovered
     // was filled with the background). Now the columns that only A covers (from W + sB - BOUNDARY_GUARD) show A's pixels
     // unchanged whatever the weight is, so a block that overlaps them stays visible there and ends at the deck edge.
     const color: Rgb = { r: 250, g: 30, b: 60 };
     const k = 3; // m = 4: wB = 0, 128, 256
     const dx = 60;
-    // Block well inside the deck: gone after the middle, as before.
+    // Block well inside the deck: whole in every in-between (8.14 let it vanish after the middle; 8.16 does not).
     const inside = withBlock(flat(720, 12), 600, 2, 40, 8, color);
     const b = flat(720, 12);
     const first = interpolate(inside, b, 1, k, dx, BG, BG);
@@ -180,13 +179,15 @@ describe("motion-compensated in-betweens", () => {
       const o = (5 * 720 + x) * 4;
       expect([...first.data.slice(o, o + 3)]).toEqual([color.r, color.g, color.b]);
     }
-    expect(blockColumns(interpolate(inside, b, 3, k, dx, BG, BG), BG)).toBeUndefined();
-    // Block that reaches into the A-only strip at the right: at i = 3 (wB = 256, sA = 45, sB = -15) it is at 705..744.
-    // It remains only from column 720 + sB - BOUNDARY_GUARD = 703 and is cut at the deck edge 719.
+    // Foreground priority (8.16): the block exists in A only, so it stays whole at full opacity after the middle too, at
+    // the position of the translated A (sA = 45), and is not cut inside the deck.
+    expect(blockColumns(interpolate(inside, b, 3, k, dx, BG, BG), BG)).toEqual([645, 684]);
+    // Block that reaches into the A-only strip at the right: at i = 3 (wB = 256, sA = 45, sB = -15) it is at 705..744,
+    // so it shows from 705 and is cut only at the deck edge 719.
     const edge = withBlock(flat(720, 12), 660, 2, 40, 8, color);
     const last = interpolate(edge, b, 3, k, dx, BG, BG);
     const lastCols = blockColumns(last, BG)!;
-    expect(lastCols[0]).toBeGreaterThanOrEqual(720 - 15 - BOUNDARY_GUARD);
+    expect(lastCols[0]).toBe(705); // the translated A, whole up to the deck edge (8.16)
     expect(lastCols[1]).toBe(719);
     const again = interpolate(inside, b, 1, k, dx, BG, BG);
     expect([...again.data]).toEqual([...first.data]); // determinism
@@ -501,9 +502,9 @@ describe("buildLoopDetailed with substituted shifts", () => {
     for (let i = 1; i <= k; i++) {
       const col = await firstBlockColumn(res.frames[start + i]!);
       // The substitute shift (150) does not match the real distance (400), so the two translated blocks do not
-      // overlap. The narrow blend shows only the earlier frame's block before the middle and only the later one after.
-      const expected = blendWeight(i, m) === 0 ? 650 + roundDiv(150 * i, m) : 1050 - roundDiv(150 * (m - i), m);
-      expect(Math.abs(col - expected)).toBeLessThanOrEqual(1);
+      // overlap, and each is foreground in one frame only. Foreground priority (8.16) shows both at full opacity, whatever
+      // the weight is, so the first block column is the earlier frame's block at its interpolated position.
+      expect(Math.abs(col - (650 + roundDiv(150 * i, m)))).toBeLessThanOrEqual(1);
     }
   });
 
@@ -793,7 +794,8 @@ describe("LP-17: coverage-aware compositing", () => {
   });
 
   it("one covering frame is copied unchanged, both cover blends, and no background shows for |dx| <= DX_MAX", () => {
-    const bytes = fc.array(fc.integer({ min: 0, max: 255 }), { minLength: 13, maxLength: 13 });
+    // Every pixel is foreground in both frames (channels >= 100 against BG), so the weight decides (stage 2).
+    const bytes = fc.array(fc.integer({ min: 100, max: 255 }), { minLength: 13, maxLength: 13 });
     fc.assert(
       fc.property(
         bytes,
@@ -875,5 +877,191 @@ describe("LP-17: coverage-aware compositing", () => {
     const one = interpolate(a, b, 2, 3, 120, BG, BG);
     expect([...interpolate(a, b, 2, 3, 120, BG, BG).data]).toEqual([...one.data]);
     expect([...a.data]).toEqual(aCopy);
+  });
+});
+
+// ---- LP-18: foreground priority in the both-covered columns (task 8.16) ----
+const FG18: Rgb = { r: 250, g: 30, b: 60 };
+const isFg = (p: number[], bg: Rgb): boolean =>
+  Math.abs(p[0]! - bg.r) + Math.abs(p[1]! - bg.g) + Math.abs(p[2]! - bg.b) > FOREGROUND_THRESHOLD;
+
+// Validates: Requirements 13.14, 13.16
+describe("LP-18: foreground priority", () => {
+  it("(a) in every both-covered column: exactly one foreground pixel wins, otherwise the weight blend", () => {
+    const bytes = fc.array(fc.integer({ min: 0, max: 255 }), { minLength: 31, maxLength: 31 });
+    fc.assert(
+      fc.property(
+        bytes,
+        bytes,
+        rgb,
+        rgb,
+        fc.integer({ min: 40, max: 120 }),
+        fc.integer({ min: 1, max: 34 }),
+        fc.boolean(),
+        fc.integer({ min: 1, max: 3 }),
+        (ba, bb, bgA, bgB, w, mag, negative, k) => {
+          const dx = negative ? -mag : mag;
+          const a = noise(w, 2, ba);
+          const b = noise(w, 2, bb);
+          const m = k + 1;
+          for (let i = 1; i <= k; i++) {
+            const out = interpolate(a, b, i, k, dx, bgA, bgB);
+            const sA = roundDiv(dx * i, m);
+            const sB = -roundDiv(dx * (m - i), m);
+            const cA = coverage(w, sA, BOUNDARY_GUARD);
+            const cB = coverage(w, sB, BOUNDARY_GUARD);
+            const wB = blendWeight(i, m);
+            for (let x = Math.max(cA.from, cB.from); x < Math.min(cA.to, cB.to); x++) {
+              const pa = pixelAt(a, x - sA, 1);
+              const pb = pixelAt(b, x - sB, 1);
+              const fa = isFg(pa, bgA);
+              const fb = isFg(pb, bgB);
+              const expected =
+                fa && !fb
+                  ? pa.slice(0, 3)
+                  : fb && !fa
+                    ? pb.slice(0, 3)
+                    : [0, 1, 2].map((c) => ((256 - wB) * pa[c]! + wB * pb[c]! + 128) >> 8);
+              expect(pixelAt(out, x, 1).slice(0, 3)).toEqual(expected);
+            }
+          }
+        },
+      ),
+      { numRuns: 150 },
+    );
+  });
+
+  it("(a) the weight does not matter when exactly one pixel is foreground (wB = 0 and wB = 256)", () => {
+    // k = 3: i = 1 gives wB = 0 and i = 3 gives wB = 256. Block in A only, straddling nothing, both-covered columns.
+    const a = withBlock(flat(720, 4), 300, 0, 40, 4, FG18);
+    const b = flat(720, 4);
+    for (const i of [1, 3]) {
+      const sA = roundDiv(60 * i, 4);
+      const cols = blockColumns(interpolate(a, b, i, 3, 60, BG, BG), BG)!;
+      expect(cols).toEqual([300 + sA, 339 + sA]);
+    }
+  });
+
+  it("(b) the threshold boundary: a summed difference of 48 is background, 49 is foreground", () => {
+    expect(FOREGROUND_THRESHOLD).toBe(48);
+    const bgA: Rgb = { r: 10, g: 20, b: 30 };
+    const bgB: Rgb = { r: 200, g: 100, b: 50 };
+    const at = (bg: Rgb, sum: number): Rgb => ({ r: bg.r + sum, g: bg.g, b: bg.b });
+    const solid = (bg: Rgb, c: Rgb) => withBlock(flat(60, 2, bg), 0, 0, 60, 2, c);
+    const T = FOREGROUND_THRESHOLD;
+    // wB = 128 (k = 1, i = 1) so a blend is easy to tell from a copy.
+    const px = (f: Frame) => pixelAt(f, 30, 1).slice(0, 3);
+    const only = (aSum: number, bSum: number) =>
+      px(interpolate(solid(bgA, at(bgA, aSum)), solid(bgB, { r: bgB.r - bSum, g: bgB.g, b: bgB.b }), 1, 1, 10, bgA, bgB));
+    const pa = (sum: number) => [bgA.r + sum, bgA.g, bgA.b];
+    const pb = (sum: number) => [bgB.r - sum, bgB.g, bgB.b];
+    expect(only(T, T + 1)).toEqual(pb(T + 1)); // a at 48 is not foreground, b at 49 is: b wins
+    expect(only(T + 1, T)).toEqual(pa(T + 1)); // a at 49 is foreground, b at 48 is not: a wins
+    const blend = (x: number[], y: number[]) => [0, 1, 2].map((c) => (128 * x[c]! + 128 * y[c]! + 128) >> 8);
+    expect(only(T, T)).toEqual(blend(pa(T), pb(T))); // neither: weight
+    expect(only(T + 1, T + 1)).toEqual(blend(pa(T + 1), pb(T + 1))); // both: weight
+  });
+
+  it("(c) a block present in one frame only and straddling the seam keeps its full width, for K = 1 to 3", () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 20, max: 80 }),
+        fc.integer({ min: 20, max: 300 }),
+        fc.integer({ min: 1, max: 3 }),
+        fc.boolean(), // false: the block is in A only (leaving), true: in B only (entering)
+        fc.boolean(), // mirror: leaves or enters on the other side
+        (bw, mag, k, inB, left) => {
+          const W = 720;
+          const m = k + 1;
+          for (let i = 1; i <= k; i++) {
+            // Work with dx > 0 and mirror the frames afterwards.
+            const sA = roundDiv(mag * i, m);
+            const sB = -roundDiv(mag * (m - i), m);
+            const seam = inB ? coverage(W, sA, BOUNDARY_GUARD).from : coverage(W, sB, BOUNDARY_GUARD).to;
+            const shift = inB ? sB : sA;
+            const x0 = seam - shift - Math.floor(bw / 2); // translated block covers [seam - bw/2, seam + bw/2)
+            if (x0 < 0 || x0 + bw > W) continue;
+            const block = withBlock(flat(W, 6), x0, 1, bw, 4, FG18);
+            let a = inB ? flat(W, 6) : block;
+            let b = inB ? block : flat(W, 6);
+            if (left) {
+              a = mirrorRaw(a);
+              b = mirrorRaw(b);
+            }
+            const lo = x0 + shift;
+            const hi = lo + bw - 1;
+            const want: [number, number] = left ? [W - 1 - Math.min(hi, W - 1), W - 1 - Math.max(lo, 0)] : [Math.max(lo, 0), Math.min(hi, W - 1)];
+            const out = interpolate(a, b, i, k, left ? -mag : mag, BG, BG);
+            expect(blockColumns(out, BG)).toEqual(want);
+            for (let x = want[0]; x <= want[1]; x++) expect(pixelAt(out, x, 2).slice(0, 3)).toEqual([FG18.r, FG18.g, FG18.b]);
+          }
+        },
+      ),
+      { numRuns: 120 },
+    );
+  });
+
+  it("(d) a misaligned sprite present in both frames shows the union silhouette; an aligned one stays one block", () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 20, max: 60 }),
+        fc.integer({ min: 20, max: 100 }),
+        fc.integer({ min: -30, max: 30 }),
+        fc.integer({ min: 1, max: 3 }),
+        (bw, dx, d, k) => {
+          const m = k + 1;
+          const xa = 250;
+          const xb = xa + dx + d;
+          const a = withBlock(flat(720, 6), xa, 1, bw, 4, FG18);
+          const b = withBlock(flat(720, 6), xb, 1, bw, 4, FG18);
+          for (let i = 1; i <= k; i++) {
+            const la = xa + roundDiv(dx * i, m);
+            const lb = xb - roundDiv(dx * (m - i), m);
+            const out = interpolate(a, b, i, k, dx, BG, BG);
+            for (let x = 0; x < 720; x++) {
+              const inUnion = (x >= la && x < la + bw) || (x >= lb && x < lb + bw);
+              expect(pixelAt(out, x, 2).slice(0, 3).join() !== [BG.r, BG.g, BG.b].join()).toBe(inUnion);
+            }
+            const offset = Math.abs(lb - la);
+            if (offset <= 1) {
+              const [lo, hi] = blockColumns(out, BG)!;
+              expect(hi - lo + 1).toBeLessThanOrEqual(bw + 1);
+            }
+          }
+        },
+      ),
+      { numRuns: 100 },
+    );
+  });
+
+  it("(e) dx = 0 is the plain cross-dissolve, also with foreground in one frame only", () => {
+    const a = withBlock(flat(40, 3), 5, 0, 10, 3, FG18);
+    const b = flat(40, 3);
+    for (const k of [1, 2, 3]) {
+      for (let i = 1; i <= k; i++) {
+        const m = k + 1;
+        const out = interpolate(a, b, i, k, 0, BG, BG);
+        const o = (1 * 40 + 7) * 4;
+        expect(out.data[o]).toBe(Math.floor((FG18.r * (m - i) + BG.r * i + Math.floor(m / 2)) / m));
+      }
+    }
+  });
+
+  it("(f) is mirror symmetric byte for byte and deterministic", () => {
+    const bytes = fc.array(fc.integer({ min: 0, max: 255 }), { minLength: 31, maxLength: 31 });
+    fc.assert(
+      fc.property(bytes, bytes, rgb, rgb, fc.integer({ min: 8, max: 60 }), fc.integer({ min: 1, max: 40 }), fc.boolean(), fc.integer({ min: 1, max: 3 }), (ba, bb, bgA, bgB, w, mag, negative, k) => {
+        const dx = negative ? -mag : mag;
+        const a = noise(w, 2, ba);
+        const b = noise(w, 2, bb);
+        for (let i = 1; i <= k; i++) {
+          const direct = interpolate(a, b, i, k, dx, bgA, bgB);
+          expect([...interpolate(a, b, i, k, dx, bgA, bgB).data]).toEqual([...direct.data]);
+          const flipped = interpolate(mirrorRaw(a), mirrorRaw(b), i, k, -dx, bgA, bgB);
+          expect([...flipped.data]).toEqual([...mirrorRaw(direct).data]);
+        }
+      }),
+      { numRuns: 150 },
+    );
   });
 });

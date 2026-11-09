@@ -4,7 +4,7 @@
  * is deterministic on every machine.
  */
 
-import { PX_PER_FRAME, SCENE_INBETWEEN_FRAMES_FALLBACK } from "@phantomdeck/core";
+import { FOREGROUND_THRESHOLD, PX_PER_FRAME, SCENE_INBETWEEN_FRAMES_FALLBACK } from "@phantomdeck/core";
 export interface Frame {
   width: number;
   height: number;
@@ -258,7 +258,8 @@ function columnSegments(width: number, sA: number, sB: number): Segment[] {
  * In-between frame i of k between `a` and `b`. With dx = 0 this is the plain linear cross-dissolve.
  * Otherwise `a` is translated by sA = round(dx * i / m) and `b` by sB = -round(dx * (m - i) / m), m = k + 1, and each
  * output pixel is composited by coverage (R13.16) without any background fill of the translated frames:
- * both cover -> blend with the narrow-window weight blendWeight(i, m); one covers -> that frame's pixel unchanged;
+ * both cover -> foreground priority first (a pixel that is foreground in exactly one frame, against that frame's own
+ * background, is taken unchanged), otherwise the narrow-window weight blendWeight(i, m); one covers -> that frame's pixel unchanged;
  * none covers -> the scene background (bgA if the weight of b is below 128, else bgB). Alpha is 255.
  */
 export function interpolate(
@@ -292,6 +293,10 @@ export function interpolate(
   const bgR = Math.round(bg.r);
   const bgG = Math.round(bg.g);
   const bgBl = Math.round(bg.b);
+  // Each frame's own background color, for the foreground test of the both-covered columns.
+  // Not rounded, so the test is the one foregroundBox applies.
+  const { r: aR, g: aG, b: aB } = bgA;
+  const { r: bR, g: bG, b: bB } = bgB;
   const segments = columnSegments(width, sA, sB);
   const ad = a.data;
   const bd = b.data;
@@ -321,9 +326,23 @@ export function interpolate(
           const o = row + x * 4;
           const sa = row + (x - sA) * 4;
           const sb = row + (x - sB) * 4;
-          out[o] = (weightA * ad[sa]! + weightB * bd[sb]! + 128) >> 8;
-          out[o + 1] = (weightA * ad[sa + 1]! + weightB * bd[sb + 1]! + 128) >> 8;
-          out[o + 2] = (weightA * ad[sa + 2]! + weightB * bd[sb + 2]! + 128) >> 8;
+          // Stage 1, foreground priority: a pixel that is foreground in exactly one frame is taken unchanged.
+          const fgA =
+            Math.abs(ad[sa]! - aR) + Math.abs(ad[sa + 1]! - aG) + Math.abs(ad[sa + 2]! - aB) > FOREGROUND_THRESHOLD;
+          const fgB =
+            Math.abs(bd[sb]! - bR) + Math.abs(bd[sb + 1]! - bG) + Math.abs(bd[sb + 2]! - bB) > FOREGROUND_THRESHOLD;
+          if (fgA !== fgB) {
+            const src = fgA ? ad : bd;
+            const s = fgA ? sa : sb;
+            out[o] = src[s]!;
+            out[o + 1] = src[s + 1]!;
+            out[o + 2] = src[s + 2]!;
+          } else {
+            // Stage 2, narrow-window weight (foreground in both frames or in neither).
+            out[o] = (weightA * ad[sa]! + weightB * bd[sb]! + 128) >> 8;
+            out[o + 1] = (weightA * ad[sa + 1]! + weightB * bd[sb + 1]! + 128) >> 8;
+            out[o + 2] = (weightA * ad[sa + 2]! + weightB * bd[sb + 2]! + 128) >> 8;
+          }
           out[o + 3] = 255;
         }
       } else {
@@ -339,9 +358,6 @@ export function interpolate(
   }
   return { width, height, data: out };
 }
-
-/** A pixel is foreground if its summed |dR|+|dG|+|dB| to the scene background is above this (of 765). One place only. */
-export const FOREGROUND_THRESHOLD = 48;
 
 export type SlideDirection = "fromRight" | "fromLeft";
 

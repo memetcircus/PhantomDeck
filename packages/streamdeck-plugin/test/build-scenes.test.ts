@@ -4,13 +4,13 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import sharp from "sharp";
-import { PX_PER_FRAME, SCENE_FRAME_INTERVAL_MS, SCENE_INBETWEEN_FRAMES_FALLBACK as K0, storedFrame } from "@phantomdeck/core";
+import { FOREGROUND_THRESHOLD, PX_PER_FRAME, SCENE_FRAME_INTERVAL_MS, SCENE_INBETWEEN_FRAMES_FALLBACK as K0, storedFrame } from "@phantomdeck/core";
 import { buildScenes } from "../scripts/build-assets";
 import { stitchFrame } from "../scripts/review-strip";
 import { dissolveFrames, mirrorFrame } from "../scripts/scenes/loop";
 import { tileFileName } from "../scripts/scenes/slice";
 import { DEFAULT_SCENE_MODE } from "../scripts/scenes/normalize";
-import { FOREGROUND_THRESHOLD, foregroundBox } from "../scripts/scenes/motion";
+import { foregroundBox } from "../scripts/scenes/motion";
 
 /** Re-stitches the 15 tiles of one stored frame into a 720x432 RGBA buffer. */
 async function stitched(moodDir: string, frame: number): Promise<Uint8Array> {
@@ -253,6 +253,30 @@ describe("scene build step", () => {
           const label = `${mood} pair ${pair} in-between ${i} (stored frame ${starts[pair]! + i}, leaves ${leavesRight ? "right" : "left"})`;
           if (leavesRight) expect(box.maxX, label).toBe(719);
           else expect(box.minX, label).toBe(0);
+        }
+      }
+      // Task 8.16, entry pairs: an in-between of a slide-in is the first frame of the pass translated toward the entering
+      // edge, so its foreground box is the box of that first frame moved by the shift and clipped by the deck edge only.
+      // Nothing is cut inside the deck. The first frame of the pass is stored right after the entry in-betweens.
+      for (const [base, en] of [
+        [0, enterM!],
+        [e.holdAfter[1], enterF!],
+      ] as const) {
+        const firstBox = foregroundBox({ width: 720, height: 432, data: await stitched(path.join(out, mood), base + en.count + 1) }, t, FOREGROUND_THRESHOLD);
+        expect(firstBox).toBeDefined();
+        for (let i = 1; i <= en.count; i++) {
+          const s = Math.round((en.distance * (en.count + 1 - i)) / (en.count + 1)) * (en.direction === "fromRight" ? 1 : -1);
+          const box = foregroundBox({ width: 720, height: 432, data: await stitched(path.join(out, mood), base + i) }, t, FOREGROUND_THRESHOLD);
+          const label = `${mood} ${en.direction} entry in-between ${i} (stored frame ${base + i})`;
+          const wantMin = Math.max(0, firstBox!.minX + s);
+          const wantMax = Math.min(719, firstBox!.maxX + s);
+          if (wantMin > wantMax) {
+            expect(box, label).toBeUndefined();
+          } else {
+            expect(box, label).toBeDefined();
+            expect(Math.abs(box!.minX - wantMin), label).toBeLessThanOrEqual(1);
+            expect(Math.abs(box!.maxX - wantMax), label).toBeLessThanOrEqual(1);
+          }
         }
       }
       // LP-12: the clean frame has no foreground pixel at all.

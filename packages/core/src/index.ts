@@ -38,6 +38,7 @@ export {
   SCENE_INBETWEEN_FRAMES_FALLBACK,
   SCENE_PAUSE_MS,
   PX_PER_FRAME,
+  FOREGROUND_THRESHOLD,
   holdFrames,
 } from "./scene/constants";
 export { buildLoopLayout, isValidEntry, storedFrame } from "./scene/loop-layout";
