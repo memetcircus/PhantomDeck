@@ -231,12 +231,21 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - The real build prints per mood F, H and N, and writes a review strip of the exit pair of each mood to `/tmp/phantomdeck-shots` (not committed), built with the corrected stitch.
     - Tests: LP-16 (`blendWeight` is monotonic, 0 at t <= 3/8, 256 at t >= 5/8, 128 at t = 1/2, symmetric); LP-6 (dx = 0 still equals the plain cross-dissolve) and LP-7 (a block moved by a known shift appears at the interpolated position within 1 px) still pass; a synthetic block that leaves the deck keeps its exact colour before the middle of the pair and is absent after it; determinism (two builds are byte-identical); `assets/` is untouched; stitching the 15 tiles of a stored frame equals a known synthetic frame.
     - _Requirements: 13.14, 13.16_
-  - [ ] 8.15 (manual) Check the alternating scene on the deck
+  - [ ] 8.15 Coverage-aware compositing for in-between frames
+    - In `scripts/scenes/motion.ts` add a pure `coverage(width, shift, guard)` that returns, for a frame of `width` columns translated by `shift`, which output columns the translated frame covers; columns within `guard` columns of an uncovered strip that lies inside the deck count as uncovered. Add `BOUNDARY_GUARD = 2` in one place in the motion module.
+    - `interpolate` uses the coverage of the translated A and the translated B per pixel: both covered, blend with `blendWeight`; only one covered, take that frame's pixel unchanged (no blend, no background fill); none covered, use the background color. If the guard would leave a pixel uncovered by both frames, ignore the guard for that pixel. Slide-in entries and K0 cross-dissolve pairs (dx = 0, junctions) are unchanged.
+    - The real build writes review strips of the exit pairs of all three moods (normal, worried, onfire), for the forward and the mirrored pass, to `/tmp/phantomdeck-shots` (not committed), using the existing review script.
+    - Tests: LP-17 (coverage ranges for both signs of the shift; a synthetic block that leaves the deck on the right and on the left, for K = 1, 2 and 3, never has its cut inside the deck in any in-between frame, so its rightmost or leftmost block column is the last or first deck column or the block lies fully inside the deck; a block inside both frames is unchanged, with positions within 1 px as in LP-7); LP-6 and LP-16 still pass; determinism (two builds are byte-identical); `assets/` is untouched.
+    - Real-asset check: for every in-between frame of the real exit pairs of normal, worried and onfire, in both passes, no foreground column box touches an interior column boundary created by a translation. Preferred assertion: the foreground rightmost column of the box is either the last deck column or at least 8 px away from any foreground-free vertical strip edge. If that generic assertion is hard to state, assert on the exit pairs only: for each in-between frame the foreground column nearest the leaving edge (the rightmost column for a pass that leaves on the right, the leftmost for a pass that leaves on the left) is the deck edge column, or the frame has no foreground.
+    - _Requirements: 13.14, 13.16_
+  - [ ] 8.16 (manual) Check the alternating scene on the deck
     - Owner confirms on the real deck that the scene opens on the blank purple screen, that the ghost enters from the right edge and runs left with the pumpkin behind it, and then the mirrored pass runs left to right. Confirm that the entry looks good, that the speed is steady, and whether the motion looks choppy at 66 ms.
     - Confirm that the deck keeps up at the 66 ms interval and note skipped ticks in the plugin log. If it does not keep up, the fallback is 83 ms with `PX_PER_FRAME` 55 (two constants in `scene/constants.ts`).
     - Also confirm that the deck returns home when Kiro finishes (hook Stop delivery). Note any `agent-stop` request that did not arrive.
     - Confirm that the jump seen in the pumpkin pair of the normal scene is gone. Report any remaining jump with the stored frame number from the plugin log if available.
     - Confirm that the two jumps seen when the pumpkin nearly vanishes at the right and at the left of the deck are gone. Say whether the motion still feels robotic, and describe what feels robotic.
+    - Confirm the worried scene (the ghost with teardrops) and the onfire scene on the deck, and that no creature is cut inside the deck: a creature that leaves the deck is cut only at the deck edge. Report any cut inside the deck with the mood, the pass and the stored frame number from the plugin log if available.
+    - Confirm the mood switch: for the test, create `~/.config/phantomdeck/config.json` with lowered `thresholds` (`ctxWorried`, `ctxOnfire`, `mediaOnfire`) so that the worried and onfire scenes appear during a short session, check that the scene changes without a blank frame, and delete the file afterwards.
     - Record the result in `docs/spikes/phase1-first-deck.md`.
     - Tests: owner confirms.
     - _Requirements: 14.12, 14.14_
@@ -811,395 +820,401 @@ Every wave holds one task, because each task is its own commit and push. Order f
   {
    "id": 42,
    "tasks": [
-    "9.1"
+    "8.15"
    ]
   },
   {
    "id": 43,
    "tasks": [
-    "9.2"
+    "9.1"
    ]
   },
   {
    "id": 44,
    "tasks": [
-    "10.1"
+    "9.2"
    ]
   },
   {
    "id": 45,
    "tasks": [
-    "10.2"
+    "10.1"
    ]
   },
   {
    "id": 46,
    "tasks": [
-    "11.1"
+    "10.2"
    ]
   },
   {
    "id": 47,
    "tasks": [
-    "11.2"
+    "11.1"
    ]
   },
   {
    "id": 48,
    "tasks": [
-    "11.3"
+    "11.2"
    ]
   },
   {
    "id": 49,
    "tasks": [
-    "8.15"
+    "11.3"
    ]
   },
   {
    "id": 50,
    "tasks": [
-    "11.4"
+    "8.16"
    ]
   },
   {
    "id": 51,
    "tasks": [
-    "12.1"
+    "11.4"
    ]
   },
   {
    "id": 52,
    "tasks": [
-    "12.2"
+    "12.1"
    ]
   },
   {
    "id": 53,
    "tasks": [
-    "12.3"
+    "12.2"
    ]
   },
   {
    "id": 54,
    "tasks": [
-    "12.4"
+    "12.3"
    ]
   },
   {
    "id": 55,
    "tasks": [
-    "12.5"
+    "12.4"
    ]
   },
   {
    "id": 56,
    "tasks": [
-    "12.6"
+    "12.5"
    ]
   },
   {
    "id": 57,
    "tasks": [
-    "13.1"
+    "12.6"
    ]
   },
   {
    "id": 58,
    "tasks": [
-    "13.2"
+    "13.1"
    ]
   },
   {
    "id": 59,
    "tasks": [
-    "13.3"
+    "13.2"
    ]
   },
   {
    "id": 60,
    "tasks": [
-    "13.4"
+    "13.3"
    ]
   },
   {
    "id": 61,
    "tasks": [
-    "13.5"
+    "13.4"
    ]
   },
   {
    "id": 62,
    "tasks": [
-    "13.6"
+    "13.5"
    ]
   },
   {
    "id": 63,
    "tasks": [
-    "13.7"
+    "13.6"
    ]
   },
   {
    "id": 64,
    "tasks": [
-    "13.8"
+    "13.7"
    ]
   },
   {
    "id": 65,
    "tasks": [
-    "13.9"
+    "13.8"
    ]
   },
   {
    "id": 66,
    "tasks": [
-    "14.1"
+    "13.9"
    ]
   },
   {
    "id": 67,
    "tasks": [
-    "14.2"
+    "14.1"
    ]
   },
   {
    "id": 68,
    "tasks": [
-    "14.3"
+    "14.2"
    ]
   },
   {
    "id": 69,
    "tasks": [
-    "14.4"
+    "14.3"
    ]
   },
   {
    "id": 70,
    "tasks": [
-    "14.5"
+    "14.4"
    ]
   },
   {
    "id": 71,
    "tasks": [
-    "14.6"
+    "14.5"
    ]
   },
   {
    "id": 72,
    "tasks": [
-    "15.1"
+    "14.6"
    ]
   },
   {
    "id": 73,
    "tasks": [
-    "15.2"
+    "15.1"
    ]
   },
   {
    "id": 74,
    "tasks": [
-    "15.3"
+    "15.2"
    ]
   },
   {
    "id": 75,
    "tasks": [
-    "15.4"
+    "15.3"
    ]
   },
   {
    "id": 76,
    "tasks": [
-    "16.1"
+    "15.4"
    ]
   },
   {
    "id": 77,
    "tasks": [
-    "17.1"
+    "16.1"
    ]
   },
   {
    "id": 78,
    "tasks": [
-    "17.2"
+    "17.1"
    ]
   },
   {
    "id": 79,
    "tasks": [
-    "17.3"
+    "17.2"
    ]
   },
   {
    "id": 80,
    "tasks": [
-    "18.1"
+    "17.3"
    ]
   },
   {
    "id": 81,
    "tasks": [
-    "18.2"
+    "18.1"
    ]
   },
   {
    "id": 82,
    "tasks": [
-    "18.3"
+    "18.2"
    ]
   },
   {
    "id": 83,
    "tasks": [
-    "19.1"
+    "18.3"
    ]
   },
   {
    "id": 84,
    "tasks": [
-    "20.1"
+    "19.1"
    ]
   },
   {
    "id": 85,
    "tasks": [
-    "20.2"
+    "20.1"
    ]
   },
   {
    "id": 86,
    "tasks": [
-    "20.3"
+    "20.2"
    ]
   },
   {
    "id": 87,
    "tasks": [
-    "21.1"
+    "20.3"
    ]
   },
   {
    "id": 88,
    "tasks": [
-    "22.1"
+    "21.1"
    ]
   },
   {
    "id": 89,
    "tasks": [
-    "22.2"
+    "22.1"
    ]
   },
   {
    "id": 90,
    "tasks": [
-    "22.3"
+    "22.2"
    ]
   },
   {
    "id": 91,
    "tasks": [
-    "23.1"
+    "22.3"
    ]
   },
   {
    "id": 92,
    "tasks": [
-    "24.1"
+    "23.1"
    ]
   },
   {
    "id": 93,
    "tasks": [
-    "24.2"
+    "24.1"
    ]
   },
   {
    "id": 94,
    "tasks": [
-    "25.1"
+    "24.2"
    ]
   },
   {
    "id": 95,
    "tasks": [
-    "26.1"
+    "25.1"
    ]
   },
   {
    "id": 96,
    "tasks": [
-    "26.2"
+    "26.1"
    ]
   },
   {
    "id": 97,
    "tasks": [
-    "26.3"
+    "26.2"
    ]
   },
   {
    "id": 98,
    "tasks": [
-    "26.4"
+    "26.3"
    ]
   },
   {
    "id": 99,
    "tasks": [
-    "26.5"
+    "26.4"
    ]
   },
   {
    "id": 100,
    "tasks": [
-    "26.6"
+    "26.5"
    ]
   },
   {
    "id": 101,
    "tasks": [
-    "27.1"
+    "26.6"
    ]
   },
   {
    "id": 102,
    "tasks": [
-    "27.2"
+    "27.1"
    ]
   },
   {
    "id": 103,
    "tasks": [
-    "27.3"
+    "27.2"
    ]
   },
   {
    "id": 104,
    "tasks": [
-    "27.4"
+    "27.3"
    ]
   },
   {
    "id": 105,
    "tasks": [
-    "28.1"
+    "27.4"
    ]
   },
   {
    "id": 106,
    "tasks": [
-    "29.1"
+    "28.1"
    ]
   },
   {
    "id": 107,
+   "tasks": [
+    "29.1"
+   ]
+  },
+  {
+   "id": 108,
    "tasks": [
     "29.2"
    ]
