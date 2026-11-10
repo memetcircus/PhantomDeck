@@ -139,3 +139,14 @@ Build: alternating loop with motion-compensated in-betweens, soft seam as config
 - Mood switch: with lowered thresholds (`ctxWorried`, `ctxOnfire`, `mediaOnfire`) the scene changes between worried and onfire without a blank frame. The owner reports the test passed. `~/.config/phantomdeck/config.json` is absent (checked on 2026-11-10).
 
 Open after this check: the skipped-tick count from the plugin log (not read).
+
+## Task 11.3 closed (owner decision, 2026-11-10 11:07)
+
+The owner closed task 11.3 now. Stop stays open and is linked to task 14.5 (Stop flow, not started).
+
+- Item 3, Stop returns home: **open**. Each Stop press logs `No flow wired yet for action stop`. Retest after task 14.5.
+- Item 4, agent stop hook returns home: confirmed on 2026-11-10 in the task 8.26 check above.
+- Item 2, other keys do nothing on the working screen, and smooth animation: not answered by the owner. **Open.**
+- Item 5, deck switches to PhantomDeck when Kiro launches (task 11.2): not answered by the owner. **Open.**
+
+Mood thresholds: `~/.config/phantomdeck/config.json` was absent on 2026-11-10 at 11:07. The build uses the default thresholds. No threshold was changed in this check.

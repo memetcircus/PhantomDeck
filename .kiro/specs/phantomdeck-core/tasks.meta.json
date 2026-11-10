@@ -858,6 +858,66 @@
         "executionId": "6d8a2b41-5ce5-4b5a-b3de-202d9df2d061",
         "chatSessionId": "sess_b0a8fd87-9f66-48b9-b821-198ce8a638e2",
         "timestamp": 1794234540357
+      },
+      {
+        "executionId": "49d42a53-81bb-4b96-9d47-1b9570b7fe36",
+        "chatSessionId": "sess_b0a8fd87-9f66-48b9-b821-198ce8a638e2",
+        "timestamp": 1794235087946
+      },
+      {
+        "executionId": "49d42a53-81bb-4b96-9d47-1b9570b7fe36",
+        "chatSessionId": "sess_b0a8fd87-9f66-48b9-b821-198ce8a638e2",
+        "timestamp": 1794236255795
+      }
+    ],
+    "8.22 Soft seam weight in `interpolate`": [
+      {
+        "executionId": "49d42a53-81bb-4b96-9d47-1b9570b7fe36",
+        "chatSessionId": "sess_b0a8fd87-9f66-48b9-b821-198ce8a638e2",
+        "timestamp": 1794236366258
+      },
+      {
+        "executionId": "49d42a53-81bb-4b96-9d47-1b9570b7fe36",
+        "chatSessionId": "sess_b0a8fd87-9f66-48b9-b821-198ce8a638e2",
+        "timestamp": 1794236916113
+      }
+    ],
+    "8.23 Preview video command": [
+      {
+        "executionId": "49d42a53-81bb-4b96-9d47-1b9570b7fe36",
+        "chatSessionId": "sess_b0a8fd87-9f66-48b9-b821-198ce8a638e2",
+        "timestamp": 1794237017479
+      },
+      {
+        "executionId": "49d42a53-81bb-4b96-9d47-1b9570b7fe36",
+        "chatSessionId": "sess_b0a8fd87-9f66-48b9-b821-198ce8a638e2",
+        "timestamp": 1794237337944
+      }
+    ],
+    "8.24 Onfire re-measure and worker report": [
+      {
+        "executionId": "49d42a53-81bb-4b96-9d47-1b9570b7fe36",
+        "chatSessionId": "sess_b0a8fd87-9f66-48b9-b821-198ce8a638e2",
+        "timestamp": 1794237437953
+      },
+      {
+        "executionId": "49d42a53-81bb-4b96-9d47-1b9570b7fe36",
+        "chatSessionId": "sess_b0a8fd87-9f66-48b9-b821-198ce8a638e2",
+        "timestamp": 1794237881953
+      }
+    ],
+    "8.25 (manual) Check the scaled onfire scene on the deck": [
+      {
+        "executionId": "4af3a4cb-e688-4c5d-a996-20a72dd4a6b0",
+        "chatSessionId": "sess_1e13f600-8f80-4bd9-9f57-3cd4b595f9d8",
+        "timestamp": 1794238169922
+      }
+    ],
+    "11.3 (manual) First deck check": [
+      {
+        "executionId": "fd3cc7b8-0a1a-45c2-b8aa-c55e31eaa9d4",
+        "chatSessionId": "sess_573ac674-5110-43f1-aeb3-e82aa820d627",
+        "timestamp": 1794298040532
       }
     ]
   }

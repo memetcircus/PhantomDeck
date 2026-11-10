@@ -362,7 +362,7 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - `profile-manager.ts`: on application launch switch every connected DeviceType 0 device to `PhantomDeck`; log and continue on failure.
     - Tests: fake SDK: launch event switches each connected classic device and skips others; a rejected switch logs a warning and does not throw.
     - _Requirements: 28.2, 28.3, 28.4_
-  - [ ] 11.3 (manual) First deck check
+  - [x] 11.3 (manual) First deck check
     - Link the plugin, install the profile, install the hooks with task 10.2, submit a prompt in Kiro. Confirm: the home page shows icons and placeholders; a prompt turns the deck into the normal scene with only Stop live; Stop and the agent stop hook return home.
     - Tests: owner confirms each item; record in `docs/spikes/phase1-first-deck.md`.
     - _Requirements: 3.2, 3.3, 9.1, 9.2, 9.6_
