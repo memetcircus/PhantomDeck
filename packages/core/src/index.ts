@@ -86,6 +86,15 @@ export type {
   PromptSendAutomation,
   PromptSendFocus,
 } from "./flows/send-prompt";
+export {
+  createSnippetPasteFlow,
+  createSnippetPasteFlows,
+} from "./flows/paste-snippet";
+export type {
+  SnippetPasteActionId,
+  SnippetPasteAutomation,
+  SnippetPasteFocus,
+} from "./flows/paste-snippet";
 export type {
   ActionFlow,
   ActionNotificationPort,
