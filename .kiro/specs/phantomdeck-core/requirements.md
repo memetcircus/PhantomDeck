@@ -64,6 +64,10 @@ In scope: macOS, Kiro IDE, classic MK.2. Out of scope on purpose: MCP, Windows, 
 - **File-oriented prompt**: a prompt about the active editor file (Kiro Ops keys only). No keystroke attaches the file: on Kiro 1.4.86 Kiro already sees the active editor file (spike S5).
 - **Chat focus strategy**: the single component that puts keyboard focus in the chat input before a flow pastes. Its value is the config field `chatFocus`: `cmdL` (default), `assumeFocused` or `cmdShiftL`.
 - **Basket**: the in-memory queue of the Ask Kiro key.
+- **Action effect**: the single action request produced by the DeckStore for an accepted key press.
+- **Native notification**: a user-visible macOS notification sent through the Automation Layer.
+- **Key feedback**: the Stream Deck confirmation or alert shown on the pressed Position through `showOk` or `showAlert`.
+- **Live plugin**: the running `packages/streamdeck-plugin` process that connects the DeckStore, ActionRunner, SlotAction and Automation Layer.
 - **Receiver**: the temporary LAN HTTP server of the Phone Rec key.
 
 ## Requirements
@@ -607,6 +611,22 @@ Candidates (declared bindings, macOS, from `kiro.kiro-agent/package.json` 1.4.86
 1. THE repository SHALL NOT contain any item listed in "Not carried over from the references".
 2. THE core SHALL NOT call `kiro-cli serve`.
 3. THE repository SHALL NOT contain seeded usage or billing values.
+
+### Requirement 33: Live Ask Kiro action integration
+
+**User Story:** As a developer, I want the Ask Kiro key connected to the live plugin action path, so that one key press performs one basket operation and reports the result once.
+
+#### Acceptance Criteria
+
+1. WHEN the Live plugin starts, THE Live plugin SHALL register exactly one Basket under the `ask-kiro` action id in the ActionRunner catalogue.
+2. WHEN one valid key-down event produces one Action effect, THE Live plugin SHALL invoke DeckStore.press exactly once and SHALL deliver the resulting Action effect to exactly one ActionRunner invocation.
+3. WHEN the ActionRunner receives the `ask-kiro` action id, THE ActionRunner SHALL invoke the registered Basket exactly once for that Action effect.
+4. WHEN the Basket produces an outcome that has a notification message under Requirement 17, THE Live plugin SHALL present exactly one Native notification through the Automation Layer with the message defined by Requirement 17.
+5. WHEN the ActionRunner returns `ok`, THE SlotAction SHALL present exactly one `showOk` Key feedback for the pressed Position.
+6. WHEN the ActionRunner returns `alert`, THE SlotAction SHALL present exactly one `showAlert` Key feedback for the pressed Position.
+7. WHEN the ActionRunner returns `ignored`, THE SlotAction SHALL present no Key feedback and the Live plugin SHALL perform no second ActionRunner invocation.
+8. IF an ActionRunner invocation handles a Basket failure, THEN THE ActionRunner SHALL return one `alert` result, the Live plugin SHALL present at most one Native notification for that failure, and the SlotAction SHALL present exactly one `showAlert` Key feedback.
+9. IF a key-down event has no valid Position or produces no Action effect, THEN THE Live plugin SHALL invoke neither ActionRunner nor the Basket.
 
 ## Open Questions
 
