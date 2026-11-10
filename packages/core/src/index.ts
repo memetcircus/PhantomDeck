@@ -80,6 +80,12 @@ export type { Shortcut, Modifier, ShortcutParseResult } from "./automation/short
 export { classifyOsaError, PermissionError, KiroNotRunning, MissingToolError, Unknown } from "./automation/osa-error";
 export type { OsaError, PermissionKind } from "./automation/osa-error";
 export { ActionRunner } from "./flows/action-runner";
+export { createPromptSendFlow, createPromptSendFlows, createPromptFlows } from "./flows/send-prompt";
+export type {
+  PromptSendActionId,
+  PromptSendAutomation,
+  PromptSendFocus,
+} from "./flows/send-prompt";
 export type {
   ActionFlow,
   ActionNotificationPort,
