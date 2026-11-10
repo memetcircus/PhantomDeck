@@ -952,6 +952,25 @@
         "chatSessionId": "sess_689a5a2e-a38e-4611-9343-68db9465aa1b",
         "timestamp": 1794308358803
       }
+    ],
+    "13.6 (spike, manual) S4: pasteboard restore on a real Mac": [
+      {
+        "executionId": "db492cd0-38f7-400b-8d6a-00f2aab5f9d4",
+        "chatSessionId": "sess_689a5a2e-a38e-4611-9343-68db9465aa1b",
+        "timestamp": 1794308977240
+      }
+    ],
+    "13.8 Chat focus strategy": [
+      {
+        "executionId": "28f6f498-244b-40b9-90b4-ac16910afba0",
+        "chatSessionId": "sess_689a5a2e-a38e-4611-9343-68db9465aa1b",
+        "timestamp": 1794309635126
+      },
+      {
+        "executionId": "28f6f498-244b-40b9-90b4-ac16910afba0",
+        "chatSessionId": "sess_689a5a2e-a38e-4611-9343-68db9465aa1b",
+        "timestamp": 1794309839483
+      }
     ]
   }
 }

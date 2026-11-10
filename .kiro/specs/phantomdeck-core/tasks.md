@@ -418,7 +418,7 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - JXA scripts and wrappers for `snapshot`, `restore`, `writeText` (stdin), `readText`, `writeFileRefs`. Snapshot stores every item and type.
     - Tests: mocked `execFile` for argument construction; snapshot serialization round-trips arbitrary binary data (property test over random byte arrays).
     - _Requirements: 16.1, 16.2, 16.5_
-  - [-] 13.6 (spike, manual) S4: pasteboard restore on a real Mac
+  - [x] 13.6 (spike, manual) S4: pasteboard restore on a real Mac
     - Copy an image, then a file, then rich text; run the development-only pasteboard harness, overwrite, restore; confirm each is intact.
     - Run `npm run pasteboard:spike -w packages/streamdeck-plugin -- --case image`, `--case file` and `--case rich-text` (or omit `--case` for interactive selection). The harness uses the existing `MacAutomation` pasteboard APIs, never logs clipboard contents, and restores in a `finally` path. It is not a Stream Deck action.
     - Tests: `pasteboard-spike.test.ts` covers argument parsing and mocked snapshot/overwrite/restore, including restore after a confirmation failure; no test touches the real clipboard. The owner records the real-Mac result in `docs/spikes/S4-pasteboard.md`. If restore fails for a type, record which and open a task.
@@ -427,7 +427,7 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - `withClipboard`: mutex, snapshot first, restore in `finally`, `BusyError` for a second concurrent flow.
     - Tests: restore runs on success, throw and cancellation; second concurrent call rejects without touching the clipboard; restore is called exactly once per call (property over random success and failure sequences).
     - _Requirements: 16.1, 16.3, 16.4_
-  - [ ] 13.8 Chat focus strategy
+  - [x] 13.8 Chat focus strategy
     - `ChatFocusStrategy` with `cmdL` (default; activate Kiro, then Cmd+L), `assumeFocused` (activate Kiro only) and `cmdShiftL` (activate Kiro, then Cmd+Shift+L, which opens a new session), selected by the config field `chatFocus` (spike 1.6). Flows call `focus.ensure()` only. This module is the only place that builds Cmd+L or Cmd+Shift+L.
     - Tests: `cmdL` sends exactly Cmd+L; `assumeFocused` sends no keystroke; `cmdShiftL` sends exactly Cmd+Shift+L; each value is selected from config; not-running Kiro returns `KiroNotRunning` with no keystroke.
     - _Requirements: 16.6, 16.7, 16.8_
