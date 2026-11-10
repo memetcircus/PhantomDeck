@@ -150,3 +150,8 @@ The owner closed task 11.3 now. Stop stays open and is linked to task 14.5 (Stop
 - Item 5, deck switches to PhantomDeck when Kiro launches (task 11.2): not answered by the owner. **Open.**
 
 Mood thresholds: `~/.config/phantomdeck/config.json` was absent on 2026-11-10 at 11:07. The build uses the default thresholds. No threshold was changed in this check.
+
+## Open items linked to tasks (owner decision, 2026-11-10)
+
+- Item 2, other keys do nothing on the working screen and smooth animation: open, linked to task 14.5 (Stop flow, the only live key on the working screen).
+- Item 5, deck switches to PhantomDeck when Kiro launches: open, linked to task 11.2 (profile auto-switch).
