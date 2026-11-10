@@ -16,6 +16,16 @@ export class KiroNotRunning extends Error {
   }
 }
 
+/** A required executable (for example ffmpeg) is not installed. */
+export class MissingToolError extends Error {
+  readonly tool: string;
+  constructor(tool: string) {
+    super(`Required tool is missing: ${tool}`);
+    this.name = "MissingToolError";
+    this.tool = tool;
+  }
+}
+
 /**
  * Fallback for unclassified failures. The message holds only the exit code:
  * stderr and arguments can contain prompt text and must never be included.

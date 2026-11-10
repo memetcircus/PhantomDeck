@@ -1,6 +1,6 @@
 import { action, SingletonAction } from "@elgato/streamdeck";
 import type { KeyDownEvent, WillAppearEvent, WillDisappearEvent } from "@elgato/streamdeck";
-import type { DeckStore, KeyRegistry, Pos } from "@phantomdeck/core";
+import type { KeyRegistry, FlowResult, Pos, RunEffect } from "@phantomdeck/core";
 import type { KeyHandle, PluginDeckPort } from "./deck-port";
 
 export const SLOT_ACTION_UUID = "com.phantomdeck.deck.slot";
@@ -21,11 +21,31 @@ function slotEvent(ev: WillAppearEvent | WillDisappearEvent | KeyDownEvent): Slo
 }
 
 export interface SlotActionOptions {
-  store: Pick<DeckStore, "keyAppeared" | "keyLost" | "press">;
+  store: {
+    keyAppeared(pos: Pos): void;
+    keyLost(pos: Pos): void;
+    press(pos: Pos): unknown;
+  };
   registry: KeyRegistry;
   deck: PluginDeckPort;
+  /** Runs the effect returned by the store and presents its feedback on the pressed key. */
+  runner?: { run(actionId: string): Promise<FlowResult> };
   /** Called after a key is registered and the store knows it, so the plugin can draw it. */
   onKeyVisible?: (pos: Pos) => void;
+}
+
+/** Applies a flow result to the pressed Stream Deck key. */
+export async function applyFlowFeedback(
+  deck: Pick<PluginDeckPort, "showOk" | "showAlert">,
+  pos: Pos,
+  result: FlowResult,
+): Promise<void> {
+  if (result.feedback === "ok") await deck.showOk(pos);
+  else if (result.feedback === "alert") await deck.showAlert(pos);
+}
+
+function isRunEffect(value: unknown): value is RunEffect {
+  return typeof value === "object" && value !== null && (value as { type?: unknown }).type === "RUN";
 }
 
 /** Stream Deck coordinates to a grid position. Undefined for anything off the 5x3 grid. */
@@ -78,6 +98,13 @@ export class SlotAction extends SingletonAction {
     const ev = slotEvent(sdkEvent);
     const pos = toPos(ev.payload.coordinates);
     if (pos === undefined) return;
-    this.opts.store.press(pos);
+    const effect = this.opts.store.press(pos);
+    if (!isRunEffect(effect) || this.opts.runner === undefined) return;
+    void this.opts.runner
+      .run(effect.action)
+      .then((result) => applyFlowFeedback(this.opts.deck, pos, result))
+      // ActionRunner contains flow failures. This final guard also protects the
+      // SDK event callback if a custom runner violates that contract.
+      .catch(() => undefined);
   }
 }

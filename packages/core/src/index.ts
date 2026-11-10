@@ -75,8 +75,17 @@ export { ChatFocusStrategy, createChatFocusStrategy } from "./automation/chat-fo
 export type { ChatFocusAutomation, ChatFocusConfig } from "./automation/chat-focus";
 export { parseShortcut, formatShortcut, MODIFIERS, NAMED_KEYS } from "./automation/shortcut";
 export type { Shortcut, Modifier, ShortcutParseResult } from "./automation/shortcut";
-export { classifyOsaError, PermissionError, KiroNotRunning, Unknown } from "./automation/osa-error";
+export { classifyOsaError, PermissionError, KiroNotRunning, MissingToolError, Unknown } from "./automation/osa-error";
 export type { OsaError, PermissionKind } from "./automation/osa-error";
+export { ActionRunner } from "./flows/action-runner";
+export type {
+  ActionFlow,
+  ActionNotificationPort,
+  ActionRunnerOptions,
+  FlowCatalogue,
+  FlowFeedback,
+  FlowResult,
+} from "./flows/action-runner";
 export { BusyError, withClipboard } from "./automation/clipboard-session";
 export { createTempDir, withTempDir, sweepTempDirs, TEMP_DIR_PREFIX, SWEEP_MAX_AGE_MS } from "./automation/temp-dir";
 export type { TempDirOptions } from "./automation/temp-dir";
