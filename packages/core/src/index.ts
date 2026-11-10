@@ -75,6 +75,7 @@ export { parseShortcut, formatShortcut, MODIFIERS, NAMED_KEYS } from "./automati
 export type { Shortcut, Modifier, ShortcutParseResult } from "./automation/shortcut";
 export { classifyOsaError, PermissionError, KiroNotRunning, Unknown } from "./automation/osa-error";
 export type { OsaError, PermissionKind } from "./automation/osa-error";
+export { BusyError, withClipboard } from "./automation/clipboard-session";
 export { createTempDir, withTempDir, sweepTempDirs, TEMP_DIR_PREFIX, SWEEP_MAX_AGE_MS } from "./automation/temp-dir";
 export type { TempDirOptions } from "./automation/temp-dir";
 export {
