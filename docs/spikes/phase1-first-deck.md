@@ -112,3 +112,10 @@ Decisions still open for the owner:
 - Task 8.25 stays unticked until the edge defect is resolved or the owner accepts it.
 
 Test configuration: the lowered `thresholds` in `~/.config/phantomdeck/config.json` were deleted on 2026-11-09 after the owner's confirmation.
+
+Search result for the open defect (read-only trace, no build output in the repository):
+- Stored frame 16 (first pass, pumpkin moves right to left): in-between of pair 4, translations [-102, 51], dx -153. Hard vertical cut through the stem and face at deck x of about 97. Matches the second owner screenshot.
+- Stored frame 41 (second pass, pumpkin moves left to right): in-between of pair 11, translations [102, -51], dx 153. Hard vertical cut through the stem and face at deck x of about 620. Matches the first owner screenshot.
+- The cut lies inside the both-covered columns in both frames. It is not at a coverage edge (frame 16 edges at 53 and 616; frame 41 edges at 104 and 667). The cause is therefore in the per-pixel choice of `interpolate` (foreground priority or blend), not in the coverage split. Not yet confirmed by a per-pixel check.
+- Stored frame 40 (second pass) shows no pumpkin cut. A small blob with a sharp edge sits in the trail at about x 270 to 300, y 280 to 320. Not checked against the owner's report.
+- The rebuilt onfire tiles of the same build match the committed generated folder for the frames checked.
