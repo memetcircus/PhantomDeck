@@ -437,7 +437,7 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - _Requirements: 29.4, 29.7, 7.7_
 
 - [ ] 14. Prompt and snippet keys
-  - [ ] 14.1 Catalogue
+  - [x] 14.1 Catalogue
     - `catalogue/prompts.ts`: all texts from the reference for Ops, snippets, Commit, Start Spec, Understand Workspace and Go!; new texts for Review Changes, PR Description, Resolve Conflicts, Next Task and Update Spec marked `verified: false`; `fileContext: true` only for the nine Ops entries. The flag records only that the text refers to the open file and changes no keystroke; Ops texts name the file in words (for example "this file"), and a reference text that does not gets those words added and the change noted in the commit.
     - Tests: every `ActionId` in the Layout that is a prompt or snippet has a catalogue entry; exactly the nine Ops entries have `fileContext`; every `fileContext` entry's text contains the word "file"; the five new entries are `verified: false`.
     - _Requirements: 15.1, 15.3, 15.5, 15.6_
