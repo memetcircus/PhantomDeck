@@ -113,13 +113,14 @@ flowchart LR
   HR -- "mood, stats" --> ST
   SA -- "keyDown, willAppear, willDisappear" --> ST
   ST --> RT
-  RT --> VW
+  RT -- "next state + optional RunEffect" --> ST
+  ST -- "one returned RunEffect" --> SA
+  SA -- "one runner invocation" --> AR
+  AR --> FL
   LY --> RT
   LY --> VW
   VW --> RN
   SC --> RN
-  RT -- "RunAction effect" --> AR
-  AR --> FL
   FL --> AP
   MA -. "implements" .-> AP
   MA --> CHAT
@@ -135,7 +136,7 @@ Dependency rule: `packages/core` never imports `@elgato/streamdeck`. The plugin 
 
 ### Runtime flow in one paragraph
 
-A hook posts to the Hook Server. The `WorkTracker` turns hook events and clock ticks into `workActive`. The `DeckStore` feeds `WORK_START` or `WORK_END` to the Router. Key presses reach the store from `SlotAction`, go to the Router, and the Router returns the next state plus at most one effect. The Renderer asks `resolveView(state)` what every position shows and draws it. If any position is assigned to the scene, the `SceneScheduler` runs, otherwise it is stopped.
+A hook posts to the Hook Server. The `WorkTracker` turns hook events and clock ticks into `workActive`. The `DeckStore` feeds `WORK_START` or `WORK_END` to the Router. A valid key press reaches the store from `SlotAction`; `DeckStore.press` returns at most one `RUN` effect, and `SlotAction` delivers that returned effect to the `ActionRunner` exactly once. The store's effect callback remains a non-dispatching observer for logging and tests. The Renderer asks `resolveView(state)` what every position shows and draws it. If any position is assigned to the scene, the `SceneScheduler` runs, otherwise it is stopped.
 
 ## Components and Interfaces
 
@@ -1176,6 +1177,43 @@ stateDiagram-v2
 
 Basket text lives in memory only. Logs carry counts and lengths (R17.8); the reference logged a 60-character preview, which is dropped.
 
+### Live Ask Kiro action integration (R33)
+
+The live path has one owner for each responsibility:
+
+- `plugin.ts` creates one `ChatFocusStrategy`, one `BasketFlow`, and one `ActionRunner`. The runner catalogue contains exactly one entry for this feature: `"ask-kiro" -> basket`. The same Basket instance is used for every invocation; no alias or second Ask Kiro registration is created.
+- `plugin.ts` passes the runner to the single `SlotAction` registration. `DeckStore` remains device-agnostic and does not know about the runner or native notifications.
+- `DeckStore.press(pos)` returns `RunEffect | undefined`. The Router can produce at most one effect for a press. The store calls its existing `onEffect` callback once as a non-dispatching observer, then returns that same effect to the caller. The observer only logs or records the effect; it never invokes `ActionRunner`.
+- `SlotAction.onKeyDown` calls `store.press(pos)` once for a valid position. It invokes `runner.run(effect.action)` once only when the returned value is a `RUN` effect. An invalid position, a missing effect, or a non-`RUN` value invokes neither the runner nor the Basket. No callback in `plugin.ts` invokes the runner a second time.
+
+The composition in `plugin.ts` is conceptually:
+
+```ts
+const focus = createChatFocusStrategy(automation, config);
+const basket = createBasketFlow({ automation, focus, logger });
+const runner = new ActionRunner({
+  flows: new Map([["ask-kiro", basket]]),
+  automation,
+  logger,
+});
+
+const store = new DeckStore({
+  // The observer is intentionally not an action dispatcher.
+  onEffect: (effect) => logger.debug(`Action effect: ${effect.action}`),
+  // ...existing registry, phase, clock and view wiring
+});
+
+streamDeck.actions.registerAction(
+  new SlotAction({ store, registry: keyRegistry, deck, runner }),
+);
+```
+
+The existing `BasketFlow` owns normal Ask Kiro outcome notifications. It maps `added`, `flushed`, `empty`, and `not-foreground` to the Requirement 17 messages and calls `automation.notify("Ask Kiro", message)` once for an outcome with a message. The `busy` outcome has no native notification. `BasketFlow` catches a notification-port failure and returns its outcome without retrying, so the ActionRunner does not issue a duplicate notification.
+
+`ActionRunner` owns notifications for exceptions thrown by the Basket or another flow. Its typed-error mapping may issue at most one notification and always returns one `alert` result for a Basket failure. It does not inspect or re-notify a normal `BasketOutcome`. `SlotAction` owns only key feedback: `ok` calls `deck.showOk(pos)` once, `alert` calls `deck.showAlert(pos)` once, and `ignored` calls neither. The promise rejection guard at the SDK boundary swallows only a runner contract violation; it never retries the runner or sends feedback a second time.
+
+The focused integration seam uses injected fakes, not the top-level Stream Deck process. A test composes a fake `AutomationPort`, fake focus strategy, `BasketFlow`, `ActionRunner`, `DeckStore`, `SlotAction`, and recording `DeckPort`, then verifies: one valid key-down calls `DeckStore.press` once and `ActionRunner.run("ask-kiro")` once; each Basket outcome emits its Requirement 17 notification once; `ok`, `alert`, and `ignored` map to exactly one, exactly one, and zero key feedback calls respectively; a thrown Basket error produces at most one native notification and one alert feedback; and invalid coordinates or no effect produce no runner or Basket call. Separate store tests assert one returned effect and one observer notification, while SlotAction tests assert that the observer is not a second runner path.
+
 ### Stop (R24)
 
 `ActionRunner` receives `RUN stop`. If idle: `showAlert` only. If working: `tracker.STOP_KEY`, which releases the deck through `WORK_END`. A `StopHandlers` map has keys `ide` and `cli`. The core registers `ide` (the tracker call above, no keystroke). `phantomdeck-cli` registers `cli`. The core selects the handler by the source of the current work, always `ide` in this spec.
@@ -1232,19 +1270,27 @@ One `Logger` interface passed into core; the plugin supplies `streamDeck.logger`
 
 ### SlotAction
 
-One `SingletonAction` registered for `com.phantomdeck.deck.slot`.
+One `SingletonAction` is registered for `com.phantomdeck.deck.slot`.
 
 ```ts
 onWillAppear(ev)    { registry.add(ev.action.id, coords(ev), ev.action); store.keyAppeared(pos); }
 onWillDisappear(ev) { registry.remove(ev.action.id); store.keyLost(pos); }
-onKeyDown(ev)       { return store.press(pos).then(r => feedback(ev.action, r)); }
+onKeyDown(ev)       {
+  const pos = toPos(ev.payload.coordinates);
+  if (pos === undefined) return;
+  const effect = store.press(pos);
+  if (effect?.type !== 'RUN' || runner === undefined) return;
+  void runner.run(effect.action)
+    .then((result) => applyFlowFeedback(deck, pos, result))
+    .catch(() => undefined);
+}
 ```
 
-Coordinates come from `ev.payload.coordinates`; events without coordinates (multi-action) are ignored, as in the reference.
+Coordinates come from `ev.payload.coordinates`; events without coordinates (multi-action) are ignored, as in the reference. The `runner` is the only ActionRunner delivery path. `onKeyDown` never calls `store.press` twice, and the store's effect observer never runs an action.
 
 ### DeckStore
 
-Owns `RouterState`, `WorkState`, the current mood and the epoch. It is in `packages/core`, so it runs in tests with fakes. Its public methods are `press(pos)`, `hookEvent(e)`, `keyAppeared(pos)`, `keyLost(pos)`, `tick(now)`, and it emits `view` changes to the Renderer. After each state change it evaluates registered auto-close predicates and the work-flag change.
+Owns `RouterState`, `WorkState`, the current mood and the epoch. It is in `packages/core`, so it runs in tests with fakes. Its public methods are `press(pos): RunEffect | undefined`, `hookEvent(e)`, `keyAppeared(pos)`, `keyLost(pos)`, `tick(now)`, and it emits view changes to the Renderer. `press` dispatches one `PRESS`, settles the state, and returns the single effect produced by that dispatch, if any. The `onEffect` option receives the same effect once as an observer for logging and test recording; it is not an action dispatcher. After each state change it evaluates registered auto-close predicates and the work-flag change.
 
 ### ProfileManager (R28)
 
@@ -1289,15 +1335,43 @@ The real layout is valid, broken layouts are rejected, the profile matches, labe
 **Validates: Requirements 1, 2, 3, 13, 14.12, 14.15, 23, 30.11**
 
 ### Property 7: Hook server isolation
+
 The server listens on 127.0.0.1 only, non-POST state requests, requests with an Origin header and bad Host headers never change state, and arbitrary bodies never crash it (HS-1 to HS-6).
 
 **Validates: Requirements 6**
+
+### Property 8: Live Ask Kiro delivery and feedback
+
+For any valid registered key-down event whose `DeckStore.press` produces a `RUN ask-kiro` effect, the live plugin calls `DeckStore.press` once, invokes the single `ask-kiro` ActionRunner entry once, and maps `ok` to one `showOk`, `alert` to one `showAlert`, and `ignored` to no key feedback; for any invalid position or absent effect, the plugin invokes neither ActionRunner nor Basket.
+
+**Validates: Requirements 33.2, 33.3, 33.5, 33.6, 33.7, 33.9**
+
+### Property 9: Live Ask Kiro notification ownership
+
+For any Basket outcome with a Requirement 17 notification message, the Basket emits exactly one native notification through the Automation Layer; for any Basket failure, the ActionRunner emits at most one failure notification and returns one `alert` result, while SlotAction emits one alert feedback and no layer retries the action or emits a duplicate notification.
+
+**Validates: Requirements 33.1, 33.4, 33.8**
 
 ## Testing Strategy
 
 ### Tooling
 
 vitest `5.1.0` and fast-check `4.10.2` (current `npm view` results), run with `vitest run`, no watch mode. No test sends a keystroke, writes the real pasteboard or opens a real network port outside `127.0.0.1` with port 0. Clocks and timers are injected. `AutomationPort`, `DeckPort`, `SceneLibrary` and the file system (for the health reader) have in-memory fakes in `packages/core/test/fakes/`. Test files match `**/*.test.ts` so the `testing.md` steering file loads when they are edited.
+
+### Live Ask Kiro integration (`packages/streamdeck-plugin/test/ask-kiro-integration.test.ts`)
+
+Use injected fakes for `AutomationPort`, chat focus, `DeckPort`, the Store effect observer, and the ActionRunner catalogue. Compose the same Basket, ActionRunner, DeckStore and SlotAction boundaries used by `plugin.ts`; do not import the top-level plugin module or invoke macOS automation.
+
+The focused cases are:
+
+- the live catalogue contains exactly one `ask-kiro` entry and the entry is the one Basket instance;
+- one valid key-down calls `DeckStore.press` once, delivers one returned effect to `ActionRunner.run`, and invokes the Basket once;
+- Basket outcome messages are emitted once through the Automation Layer, while a thrown Basket failure produces at most one failure notification;
+- `ok`, `alert`, and `ignored` produce one `showOk`, one `showAlert`, and no feedback respectively;
+- invalid coordinates and a store result without an effect call neither ActionRunner nor Basket; and
+- the store records one effect observer call without creating a second ActionRunner path.
+
+These tests complement the existing Basket model properties and ActionRunner unit tests. They verify the live composition and call cardinality at the narrowest seams, while OS automation remains mocked.
 
 ### Properties checked with fast-check
 
