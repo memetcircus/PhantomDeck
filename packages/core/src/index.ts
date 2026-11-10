@@ -71,6 +71,8 @@ export { SHIPPED_PHASE, DEFAULT_THRESHOLDS } from "./config/defaults";
 export type { Thresholds } from "./config/defaults";
 export type { LoadedConfig } from "./config/config";
 export type { AutomationPort, Pasteboard, PasteboardSnapshot, TempDir } from "./automation/port";
+export { ChatFocusStrategy, createChatFocusStrategy } from "./automation/chat-focus";
+export type { ChatFocusAutomation, ChatFocusConfig } from "./automation/chat-focus";
 export { parseShortcut, formatShortcut, MODIFIERS, NAMED_KEYS } from "./automation/shortcut";
 export type { Shortcut, Modifier, ShortcutParseResult } from "./automation/shortcut";
 export { classifyOsaError, PermissionError, KiroNotRunning, Unknown } from "./automation/osa-error";
