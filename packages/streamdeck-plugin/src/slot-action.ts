@@ -24,7 +24,7 @@ export interface SlotActionOptions {
   store: {
     keyAppeared(pos: Pos): void;
     keyLost(pos: Pos): void;
-    press(pos: Pos): unknown;
+    press(pos: Pos): RunEffect | undefined;
   };
   registry: KeyRegistry;
   deck: PluginDeckPort;

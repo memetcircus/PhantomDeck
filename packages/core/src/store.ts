@@ -70,9 +70,10 @@ export class DeckStore {
     return this.visible.has(posIndex(pos));
   }
 
-  press(pos: Pos): void {
-    this.dispatch({ type: "PRESS", pos });
+  press(pos: Pos): RunEffect | undefined {
+    const effect = this.dispatch({ type: "PRESS", pos });
     this.settle();
+    return effect;
   }
 
   hookEvent(event: HookEvent): void {
@@ -123,14 +124,18 @@ export class DeckStore {
     this.settle();
   }
 
-  private dispatch(event: RouterEvent): void {
+  private dispatch(event: RouterEvent): RunEffect | undefined {
     const [next, effect] = route(this.router, event, this.layout, this.opts.phase);
     if (next.mode !== this.router.mode || next.drawer !== this.router.drawer) {
       this.epoch += 1;
       this.dirty = true;
     }
     this.router = next;
-    if (effect !== null) this.opts.onEffect(effect);
+    if (effect !== null) {
+      this.opts.onEffect(effect);
+      return effect;
+    }
+    return undefined;
   }
 
   /** Evaluate the open drawer's auto-close predicate, then notify once (R4.9). */

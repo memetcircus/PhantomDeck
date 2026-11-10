@@ -13,7 +13,10 @@ function setup() {
   const store = {
     keyAppeared: (p: Pos) => calls.push(`appeared ${p.row},${p.col}`),
     keyLost: (p: Pos) => calls.push(`lost ${p.row},${p.col}`),
-    press: (p: Pos) => calls.push(`press ${p.row},${p.col}`),
+    press: (p: Pos): undefined => {
+      calls.push(`press ${p.row},${p.col}`);
+      return undefined;
+    },
   };
   const images: string[] = [];
   const real = new SlotAction({ store, registry, deck });

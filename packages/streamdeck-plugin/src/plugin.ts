@@ -23,6 +23,7 @@ import { createHealthWiring, createNodeHealthFs, createNodeTimer, defaultSession
 import { MacAutomation } from "./mac-automation";
 import { ProfileManager } from "./profile-manager";
 import { SlotAction } from "./slot-action";
+import { createAskKiroComposition } from "./ask-kiro-composition";
 
 /** Interval of the work-state clock tick (R7.6). */
 const TICK_INTERVAL_MS = 5000;
@@ -38,6 +39,12 @@ if (fellBack.length > 0) logger.warn(`Invalid config fields fell back to default
 
 // Owned here for the flows of later tasks; the stub is documented in mac-automation.ts.
 export const automation = new MacAutomation({ scriptsDir: join(pluginDir, "scripts", "jxa") });
+
+const { runner: actionRunner } = createAskKiroComposition({
+  automation,
+  config,
+  logger,
+});
 
 const keyRegistry = new KeyRegistry();
 const deck = new PluginDeckPort(keyRegistry);
@@ -70,7 +77,7 @@ const store: DeckStore = new DeckStore({
   phase: SHIPPED_PHASE,
   now: () => Date.now(),
   work: { inactivityTimeoutMs: config.workTimeoutMs },
-  onEffect: (effect) => logger.debug(`No flow wired yet for action ${effect.action}`),
+  onEffect: (effect) => logger.debug(`Action effect: ${effect.action}`),
   onChange: (snapshot) => {
     if (snapshot.workActive && !lastWorkActive) library.preload(snapshot.mood);
     lastWorkActive = snapshot.workActive;
@@ -123,6 +130,7 @@ streamDeck.actions.registerAction(
     store,
     registry: keyRegistry,
     deck,
+    runner: actionRunner,
     onKeyVisible: (pos) => renderer?.renderPosition(pos),
   }),
 );

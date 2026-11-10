@@ -1,0 +1,261 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  ActionRunner,
+  DeckStore,
+  DrawerRegistry,
+  LAYOUT,
+  PermissionError,
+  createSilentLogger,
+  type AutomationPort,
+  type FlowResult,
+  type PasteboardSnapshot,
+  type Pos,
+  type RunEffect,
+} from "@phantomdeck/core";
+import { KeyRegistry } from "@phantomdeck/core";
+import { PluginDeckPort } from "../src/deck-port";
+import { createAskKiroComposition } from "../src/ask-kiro-composition";
+import { SlotAction } from "../src/slot-action";
+import type { SlotEvent } from "../src/slot-action";
+
+const config = { chatFocus: "assumeFocused" as const };
+const logger = createSilentLogger();
+const askKiroPosition: Pos = { row: 1, col: 4 };
+const voicePosition: Pos = { row: 0, col: 1 };
+
+interface AutomationFixture {
+  automation: AutomationPort;
+  selectedText: string;
+  kiroFrontmost: boolean;
+  clipboardText: string;
+  notifications: Array<{ title: string; message: string }>;
+}
+
+function automationFixture(): AutomationFixture {
+  const fixture = {} as AutomationFixture;
+  fixture.selectedText = "";
+  fixture.kiroFrontmost = true;
+  fixture.clipboardText = "original clipboard";
+  fixture.notifications = [];
+  const pasteboard: AutomationPort["pasteboard"] = {
+    snapshot: async (): Promise<PasteboardSnapshot> => ({
+      kind: "pasteboard-snapshot",
+      data: fixture.clipboardText,
+    }),
+    restore: async (snapshot) => {
+      fixture.clipboardText = String(snapshot.data);
+    },
+    writeText: async (text) => {
+      fixture.clipboardText = text;
+    },
+    readText: async () => fixture.clipboardText,
+    writeFileRefs: async () => {},
+  };
+  fixture.automation = {
+    pasteboard,
+    pressShortcut: async (shortcut) => {
+      if (shortcut.key === "c") fixture.clipboardText = fixture.selectedText;
+    },
+    activateKiro: async () => "ok",
+    isKiroFrontmost: async () => fixture.kiroFrontmost,
+    notify: async (title, message) => {
+      fixture.notifications.push({ title, message });
+    },
+    captureRegion: async () => "cancelled",
+    captureFrame: async () => {},
+    toJpeg: async () => {},
+    extractFrames: async () => [],
+    tempDir: async () => ({ path: "/tmp/phantomdeck-test", dispose: async () => {} }),
+    delay: async () => {},
+  };
+  return fixture;
+}
+
+function slotEvent(
+  id: string,
+  coordinates?: { row: number; column: number },
+  feedback: { ok: number; alert: number } = { ok: 0, alert: 0 },
+): SlotEvent {
+  return {
+    action: {
+      id,
+      setImage: async () => {},
+      setTitle: async () => {},
+      showOk: async () => {
+        feedback.ok += 1;
+      },
+      showAlert: async () => {
+        feedback.alert += 1;
+      },
+    },
+    payload: coordinates === undefined ? {} : { coordinates },
+  };
+}
+
+function createStore(onEffect: (effect: RunEffect) => void = () => {}): DeckStore {
+  return new DeckStore({
+    registry: new DrawerRegistry(LAYOUT, { iconsDir: ".", flowIds: [] }),
+    phase: 1,
+    now: () => 0,
+    onEffect,
+  });
+}
+
+function createSlot(
+  store: DeckStore,
+  runner: { run(actionId: string): Promise<FlowResult> },
+): SlotAction {
+  const registry = new KeyRegistry();
+  return new SlotAction({
+    store,
+    registry,
+    deck: new PluginDeckPort(registry),
+    runner,
+  });
+}
+
+async function settleAction(): Promise<void> {
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+}
+
+describe("live Ask Kiro integration", () => {
+  it("registers one ask-kiro Basket and invokes that same Basket once", async () => {
+    const fixture = automationFixture();
+    const composition = createAskKiroComposition({
+      automation: fixture.automation,
+      config,
+      logger,
+    });
+    const basketPress = vi.spyOn(composition.basket, "press");
+
+    expect([...composition.catalogue.keys()]).toEqual(["ask-kiro"]);
+    expect(composition.catalogue.get("ask-kiro")).toBe(composition.basket);
+
+    await composition.runner.run("ask-kiro");
+    expect(basketPress).toHaveBeenCalledTimes(1);
+  });
+
+  it("presses the store once, sends one effect to one runner, and calls Basket once", async () => {
+    const fixture = automationFixture();
+    fixture.selectedText = "selected text";
+    const composition = createAskKiroComposition({
+      automation: fixture.automation,
+      config,
+      logger,
+    });
+    const basketPress = vi.spyOn(composition.basket, "press");
+    const effects: RunEffect[] = [];
+    const store = createStore((effect) => effects.push(effect));
+    const press = vi.spyOn(store, "press");
+    const feedback = { ok: 0, alert: 0 };
+    const runner = {
+      run: vi.fn((actionId: string) => composition.runner.run(actionId)),
+    };
+    const slot = createSlot(store, runner);
+    slot.onWillAppear(slotEvent("ask", { row: 1, column: 4 }, feedback) as never);
+    slot.onKeyDown(slotEvent("ask", { row: 1, column: 4 }, feedback) as never);
+
+    await settleAction();
+
+    expect(runner.run).toHaveBeenCalledTimes(1);
+    expect(runner.run).toHaveBeenCalledWith("ask-kiro");
+    expect(press).toHaveBeenCalledTimes(1);
+    expect(basketPress).toHaveBeenCalledTimes(1);
+    expect(effects).toEqual([{ type: "RUN", action: "ask-kiro" }]);
+    expect(feedback.ok).toBe(1);
+  });
+
+  it("emits each Requirement 17 notification exactly once", async () => {
+    const fixture = automationFixture();
+    const composition = createAskKiroComposition({
+      automation: fixture.automation,
+      config,
+      logger,
+    });
+
+    fixture.selectedText = "first selection";
+    await composition.runner.run("ask-kiro");
+    fixture.selectedText = "";
+    fixture.kiroFrontmost = false;
+    await composition.runner.run("ask-kiro");
+    fixture.kiroFrontmost = true;
+    await composition.runner.run("ask-kiro");
+    await composition.runner.run("ask-kiro");
+
+    expect(fixture.notifications).toEqual([
+      { title: "Ask Kiro", message: "Added to basket (1)" },
+      { title: "Ask Kiro", message: "Switch to Kiro first" },
+      { title: "Ask Kiro", message: "Flushed 1 item(s)" },
+      { title: "Ask Kiro", message: "Nothing selected" },
+    ]);
+  });
+
+  it.each([
+    ["ok", "showOk"],
+    ["alert", "showAlert"],
+    ["ignored", undefined],
+  ] as const)("maps %s to the specified key feedback", async (feedbackResult, expected) => {
+    const feedback = { ok: 0, alert: 0 };
+    const runner = { run: vi.fn(async () => ({ feedback: feedbackResult as FlowResult["feedback"] })) };
+    const store = createStore();
+    const slot = createSlot(store, runner);
+    slot.onWillAppear(slotEvent("ask", { row: 1, column: 4 }, feedback) as never);
+    slot.onKeyDown(slotEvent("ask", { row: 1, column: 4 }, feedback) as never);
+    await settleAction();
+
+    expect(feedback).toEqual(
+      expected === "showOk" ? { ok: 1, alert: 0 } : expected === "showAlert" ? { ok: 0, alert: 1 } : { ok: 0, alert: 0 },
+    );
+  });
+
+  it("returns one alert and emits at most one failure notification for a Basket error", async () => {
+    const fixture = automationFixture();
+    const basket = {
+      run: vi.fn(async () => {
+        throw new PermissionError("accessibility");
+      }),
+    };
+    const runner = new ActionRunner({
+      flows: new Map([["ask-kiro", basket]]),
+      automation: fixture.automation,
+      logger,
+    });
+    const feedback = { ok: 0, alert: 0 };
+    let observedResult: FlowResult | undefined;
+    const runnerBoundary = {
+      run: vi.fn(async (actionId: string) => {
+        observedResult = await runner.run(actionId);
+        return observedResult;
+      }),
+    };
+    const store = createStore();
+    const slot = createSlot(store, runnerBoundary);
+    slot.onWillAppear(slotEvent("ask", { row: 1, column: 4 }, feedback) as never);
+    slot.onKeyDown(slotEvent("ask", { row: 1, column: 4 }, feedback) as never);
+    await settleAction();
+
+    expect(runnerBoundary.run).toHaveBeenCalledTimes(1);
+    expect(basket.run).toHaveBeenCalledTimes(1);
+    expect(observedResult).toEqual({ feedback: "alert" });
+    expect(fixture.notifications).toHaveLength(1);
+    expect(feedback).toEqual({ ok: 0, alert: 1 });
+  });
+
+  it("does not run an action for invalid coordinates or an effect-free press", () => {
+    const runner = { run: vi.fn(async () => ({ feedback: "ok" as const })) };
+    const effects: RunEffect[] = [];
+    const store = createStore((effect) => effects.push(effect));
+    const feedback = { ok: 0, alert: 0 };
+    const slot = createSlot(store, runner);
+    const press = vi.spyOn(store, "press");
+
+    slot.onKeyDown(slotEvent("invalid", { row: 3, column: 0 }, feedback) as never);
+    store.hookEvent({ type: "SUBMIT", id: "sess_test" });
+    slot.onKeyDown(slotEvent("working-non-live", { row: 0, column: 1 }, feedback) as never);
+
+    expect(press).toHaveBeenCalledTimes(1);
+    expect(runner.run).not.toHaveBeenCalled();
+    expect(effects).toEqual([]);
+    expect(feedback).toEqual({ ok: 0, alert: 0 });
+  });
+});
