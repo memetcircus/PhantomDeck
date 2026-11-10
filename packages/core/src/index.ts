@@ -95,6 +95,8 @@ export type {
   SnippetPasteAutomation,
   SnippetPasteFocus,
 } from "./flows/paste-snippet";
+export { createStopFlow, createStopHandlers } from "./flows/stop";
+export type { StopFlowOptions, StopHandler, StopHandlers, StopSource, StopStore } from "./flows/stop";
 export type {
   ActionFlow,
   ActionNotificationPort,
