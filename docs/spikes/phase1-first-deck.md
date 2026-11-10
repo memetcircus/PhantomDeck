@@ -119,3 +119,23 @@ Search result for the open defect (read-only trace, no build output in the repos
 - The cut lies inside the both-covered columns in both frames. It is not at a coverage edge (frame 16 edges at 53 and 616; frame 41 edges at 104 and 667). The cause is in the per-pixel choice of `interpolate`, not in the coverage split. Per-pixel check (read-only, rebuilt frames match the stored frames exactly): for i = 2 of m = 3 the narrow-window weight is 256, so in both-covered pixels that are foreground in both frames the output is frame B's pixel, and where only one frame is foreground the output is that frame's pixel. The switch between the two sources runs along a column where the pumpkin is foreground in one frame only: about x 93 to 101 in frame 16 (switch from A to B) and about x 617 to 622 in frame 41 (switch from B to A). Frames A and B show the pumpkin one step apart, so the switch appears as a cut through the stem and face. The i = 1 frames use weight 0 (pure A) in both-foreground pixels, which is why only the i = 2 frames show it. Frames 13 and 38 are also i = 2 frames of k = 2 pairs and may show the same cut (not checked). No change has been made to the build; fix options need an owner decision and a spec change.
 - Stored frame 40 (second pass) shows no pumpkin cut. A small blob with a sharp edge sits in the trail at about x 270 to 300, y 280 to 320. Not checked against the owner's report.
 - The rebuilt onfire tiles of the same build match the committed generated folder for the frames checked.
+
+## Task 8.26: alternating scene on the deck (owner check, 2026-11-10)
+
+Build: alternating loop with motion-compensated in-betweens, soft seam as configured, 66 ms interval, clean pause frames. Confirmed by the owner on the real deck. Only the owner's answers are recorded.
+
+- Opening and direction: the scene opens on the blank purple screen. The ghost enters from the right edge and runs left with the pumpkin behind it. The mirrored pass then runs left to right.
+- Entry: good.
+- Speed: steady.
+- Smoothness at 66 ms: not choppy.
+- Frame rate: the deck keeps up at 66 ms. The fallback to 83 ms with `PX_PER_FRAME` 55 is not needed. Open: the skipped-tick count in the plugin log was not read, so no number is recorded.
+- Home return: the deck returns home when Kiro finishes. The owner reported no missed `agent-stop` request.
+- Pumpkin jump in the normal scene: gone. No stored frame number is recorded because no jump was reported.
+- Flat slabs: no creature shows as a flat slab with a straight vertical edge inside the deck in the normal, worried or onfire scene.
+- Jumps when the pumpkin nearly vanishes at the right and left edges: gone.
+- Robotic feel: not robotic.
+- Worried scene (ghost with teardrops) and onfire scene: both look right.
+- Cut inside the deck: none reported in the worried or onfire scene. Note: the 8.25 entry above lists a vertical cut through the onfire pumpkin at the right and left edges as open. The owner now reports no cut. That report was not re-checked against stored frames, and the screenshots from 8.25 were not re-read.
+- Mood switch: with lowered thresholds (`ctxWorried`, `ctxOnfire`, `mediaOnfire`) the scene changes between worried and onfire without a blank frame. The owner reports the test passed. `~/.config/phantomdeck/config.json` is absent (checked on 2026-11-10).
+
+Open after this check: the skipped-tick count from the plugin log (not read).
