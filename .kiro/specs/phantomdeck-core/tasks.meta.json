@@ -919,6 +919,13 @@
         "chatSessionId": "sess_573ac674-5110-43f1-aeb3-e82aa820d627",
         "timestamp": 1794298040532
       }
+    ],
+    "11.4 (spike, manual) S2: frame rate, ordering and SVG fonts": [
+      {
+        "executionId": "3d01f76e-9f3e-495a-bac7-a5ac6defd401",
+        "chatSessionId": "sess_d5f86c74-2865-4813-9765-0e33ef60829e",
+        "timestamp": 1794299895711
+      }
     ]
   }
 }

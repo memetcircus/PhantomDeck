@@ -353,7 +353,7 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - Tests: with a temporary home directory containing a foreign `mxkiro-bridge.json`, install, reinstall, dry run and uninstall leave the foreign file byte-identical; the hook command contains `127.0.0.1`, `-X POST`, a timeout and `exit 0`; custom port is substituted.
     - _Requirements: 8.1, 8.2, 8.3, 8.4, 8.5, 8.6, 8.7_
 
-- [ ] 11. Plugin shell and first working deck
+- [x] 11. Plugin shell and first working deck
   - [x] 11.1 Slot action, DeckPort and plugin entry
     - `slot-action.ts`, `deck-port.ts`, `plugin.ts`, `mac-automation.ts` stub: register the slot action, map willAppear, willDisappear and keyDown to the store, implement `DeckPort` on the registry, start the hook server and the store, `streamDeck.connect()`. Rollup builds `bin/plugin.js`.
     - Tests: unit tests of `SlotAction` with a fake SDK event (coordinates mapped, events without coordinates ignored); `npm run build` succeeds.
@@ -366,7 +366,7 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - Link the plugin, install the profile, install the hooks with task 10.2, submit a prompt in Kiro. Confirm: the home page shows icons and placeholders; a prompt turns the deck into the normal scene with only Stop live; Stop and the agent stop hook return home.
     - Tests: owner confirms each item; record in `docs/spikes/phase1-first-deck.md`.
     - _Requirements: 3.2, 3.3, 9.1, 9.2, 9.6_
-  - [ ] 11.4 (spike, manual) S2: frame rate, ordering and SVG fonts
+  - [x] 11.4 (spike, manual) S2: frame rate, ordering and SVG fonts
     - Measure the achievable `setImage` rate for 15 keys, check that a stop leaves no late frame, and check placeholder text on hardware. Set `sceneFrameIntervalMs`. If SVG text is poor, record the rasterize-at-build fallback and open a task for it.
     - Tests: owner confirms; interval default updated and recorded in `docs/spikes/S2-render.md`.
     - _Requirements: 14.3, 14.9, 3.3_
