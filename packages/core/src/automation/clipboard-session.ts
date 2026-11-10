@@ -16,7 +16,7 @@ let busy = false;
  * macOS pasteboard.
  */
 export async function withClipboard<T>(
-  ap: AutomationPort,
+  ap: Pick<AutomationPort, "pasteboard">,
   fn: () => Promise<T>,
 ): Promise<T> {
   if (busy) throw new BusyError();

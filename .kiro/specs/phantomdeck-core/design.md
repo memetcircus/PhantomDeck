@@ -1098,7 +1098,7 @@ async function withClipboard<T>(ap: AutomationPort, fn: () => Promise<T>): Promi
 }
 ```
 
-If the mutex is held, `withClipboard` rejects at once with `BusyError`, and the `ActionRunner` maps it to `showAlert`. The snapshot reads every pasteboard item and each type's data (base64 over stdout) so images and files survive (R16.2). Spike S4 confirms restore of an image and of a file reference.
+If the mutex is held, `withClipboard` rejects at once with `BusyError`, and the `ActionRunner` maps it to `showAlert`. The snapshot reads every pasteboard item and each type's data (base64 over stdout) so images and files survive (R16.2). The development-only S4 harness exercises this transaction with a temporary text overwrite; the owner must still confirm restoration of an image, a Finder file reference and rich text on a real Mac.
 
 ### Chat focus (R16.7, R16.8, Open Question 2)
 
@@ -1438,7 +1438,7 @@ Layout content (the exact tables of R1), `classifyOsaError` on recorded strings,
 | S1 | Which hook formats the IDE reads from `~/.kiro/hooks` and `.kiro/hooks`, whether stdin carries `session_id`, and whether the id equals the `sess_` directory name | R8, R11, Open Question 3 |
 | S2 | Frame rate of 15 `setImage` calls per tick, call ordering, SVG font rendering on hardware | R14, placeholder fallback |
 | S3 | `screencapture -i <path>` as capture method | R19 amendment |
-| S4 | Pasteboard snapshot and restore of an image and a file reference | R16.2 |
+| S4 | Pasteboard snapshot and restore of an image, a Finder file reference and rich text using the development-only harness | R16.2 |
 | S5 | Does Cmd+L or Cmd+Shift+L focus the chat without attaching the file. Done: Cmd+L focuses with no chip, Cmd+Shift+L opens a new session | Open Question 2, R16.7 |
 | S6 | Do file-reference attachments add to `images` in `user` records | Open Question 15 |
 | S7 | Profile file format: generate or commit | R2.3 |

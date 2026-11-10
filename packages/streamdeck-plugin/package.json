@@ -9,6 +9,7 @@
     "build:keys": "vite-node scripts/run-build-assets.ts",
     "build:plugin-icons": "vite-node scripts/make-plugin-icons.ts",
     "review:scenes": "vite-node scripts/run-review-strip.ts",
+    "pasteboard:spike": "vite-node scripts/run-pasteboard-spike.ts --",
     "preview:scene": "vite-node scripts/run-preview-scene.ts --",
     "record:scene-baseline": "vite-node scripts/run-record-scene-baseline.ts",
     "install-hooks": "vite-node scripts/run-install-hooks.ts --",
