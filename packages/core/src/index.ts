@@ -96,6 +96,8 @@ export type {
   SnippetPasteFocus,
 } from "./flows/paste-snippet";
 export { createStopFlow, createStopHandlers } from "./flows/stop";
+export { decide } from "./flows/basket";
+export type { BasketDecision } from "./flows/basket";
 export type { StopFlowOptions, StopHandler, StopHandlers, StopSource, StopStore } from "./flows/stop";
 export type {
   ActionFlow,
