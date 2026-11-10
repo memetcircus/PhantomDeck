@@ -422,7 +422,7 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - Copy an image, then a file, then rich text; run snapshot, overwrite, restore; confirm each is intact.
     - Tests: owner confirms; record in `docs/spikes/S4-pasteboard.md`. If restore fails for a type, record which and open a task.
     - _Requirements: 16.2_
-  - [ ] 13.7 ClipboardSession
+  - [x] 13.7 ClipboardSession
     - `withClipboard`: mutex, snapshot first, restore in `finally`, `BusyError` for a second concurrent flow.
     - Tests: restore runs on success, throw and cancellation; second concurrent call rejects without touching the clipboard; restore is called exactly once per call (property over random success and failure sequences).
     - _Requirements: 16.1, 16.3, 16.4_
