@@ -371,7 +371,7 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - Tests: owner confirms; interval default updated and recorded in `docs/spikes/S2-render.md`.
     - _Requirements: 14.3, 14.9, 3.3_
 
-- [ ] 12. Session health and mood
+- [x] 12. Session health and mood
   - [x] 12.1 Health parser
     - `health/parser.ts`: pure chunk parser returning the last `contextUsage` percentage and the sum of `images` lengths for `user` records; skips blank, malformed and partial lines.
     - Tests: HL-1; examples from a real `messages.jsonl` shape (synthetic data in the test, not copied from the user's sessions).
@@ -392,7 +392,7 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - Poll the working session every 3000 ms while `workActive`, read once on `WORK_START`, send `ACTIVITY` when a file grows, set the mood in the store, apply the mood only while working.
     - Tests: fake clock and file system: poll starts on work start, stops on work end; a context change moves the mood to `worried` and then `onfire`; idle never polls; mood changes mid-scene go through the scheduler without a blank (integration with 8.2).
     - _Requirements: 9.7, 11.7, 12.7_
-  - [ ] 12.6 (manual) Mood check on hardware
+  - [x] 12.6 (manual) Mood check on hardware
     - Owner runs a Kiro session and confirms the mood scene follows context usage (use a long session or a test file with lowered thresholds in config).
     - Tests: owner confirms normal, worried and onfire scenes each appear; record in `docs/spikes/phase1-mood.md`.
     - _Requirements: 12.2, 14.5_
