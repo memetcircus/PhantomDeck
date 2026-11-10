@@ -1002,6 +1002,138 @@
         "chatSessionId": "sess_689a5a2e-a38e-4611-9343-68db9465aa1b",
         "timestamp": 1794310679302
       }
+    ],
+    "14.2 Prompt send flows": [
+      {
+        "executionId": "f3785f0f-0b74-4ddc-9b00-c7f5f68938f1",
+        "chatSessionId": "sess_24e7f97f-0ef2-4250-8665-49784082feb6",
+        "timestamp": 1794310814068
+      },
+      {
+        "executionId": "f3785f0f-0b74-4ddc-9b00-c7f5f68938f1",
+        "chatSessionId": "sess_24e7f97f-0ef2-4250-8665-49784082feb6",
+        "timestamp": 1794311038005
+      }
+    ],
+    "14.3 Snippet flow": [
+      {
+        "executionId": "2b983278-a336-4ab5-83ae-6f082f424db6",
+        "chatSessionId": "sess_05a569d7-0ec7-4a0d-9a77-f9f80d865c7a",
+        "timestamp": 1794311201077
+      },
+      {
+        "executionId": "2b983278-a336-4ab5-83ae-6f082f424db6",
+        "chatSessionId": "sess_05a569d7-0ec7-4a0d-9a77-f9f80d865c7a",
+        "timestamp": 1794311411462
+      }
+    ],
+    "14.4 Focus shortcut scan test": [
+      {
+        "executionId": "453c81c8-e23a-468e-b637-e48ce80482bd",
+        "chatSessionId": "sess_12b7b958-0fd4-4b4e-8200-3ec6039581a5",
+        "timestamp": 1794311507685
+      },
+      {
+        "executionId": "453c81c8-e23a-468e-b637-e48ce80482bd",
+        "chatSessionId": "sess_12b7b958-0fd4-4b4e-8200-3ec6039581a5",
+        "timestamp": 1794311719910
+      }
+    ],
+    "14.5 Stop flow": [
+      {
+        "executionId": "3b7965bc-ee97-4ef8-9ea8-25fce0474a4f",
+        "chatSessionId": "sess_5d8ad2ce-88ed-4bc1-9920-1d9290da5d2a",
+        "timestamp": 1794311820087
+      },
+      {
+        "executionId": "3b7965bc-ee97-4ef8-9ea8-25fce0474a4f",
+        "chatSessionId": "sess_5d8ad2ce-88ed-4bc1-9920-1d9290da5d2a",
+        "timestamp": 1794312192956
+      }
+    ],
+    "14.6 (manual) Prompt keys in Kiro": [
+      {
+        "executionId": "6a12bfde-3ef8-4094-9da8-d569519ca8ac",
+        "chatSessionId": "sess_1fc87793-bd78-44fd-8dc0-1bf93cb8ac89",
+        "timestamp": 1794312298687
+      },
+      {
+        "executionId": "2a901e77-1b4b-4aee-9302-5a8a18080f79",
+        "chatSessionId": "sess_1fc87793-bd78-44fd-8dc0-1bf93cb8ac89",
+        "timestamp": 1794312477359
+      }
+    ],
+    "15.1 Basket decision function": [
+      {
+        "executionId": "d9ee178e-9bd5-4c4b-b6da-5ef6a6411fd5",
+        "chatSessionId": "sess_1fc87793-bd78-44fd-8dc0-1bf93cb8ac89",
+        "timestamp": 1794312898486
+      },
+      {
+        "executionId": "d9ee178e-9bd5-4c4b-b6da-5ef6a6411fd5",
+        "chatSessionId": "sess_1fc87793-bd78-44fd-8dc0-1bf93cb8ac89",
+        "timestamp": 1794313082743
+      }
+    ],
+    "15.2 Basket flow": [
+      {
+        "executionId": "8e6f15a4-0c7d-45db-86b5-1c3bbcbcd636",
+        "chatSessionId": "sess_1538d47c-a0b6-4b7f-8cf9-c46a95ea912d",
+        "timestamp": 1794313387203
+      },
+      {
+        "executionId": "8e6f15a4-0c7d-45db-86b5-1c3bbcbcd636",
+        "chatSessionId": "sess_1538d47c-a0b6-4b7f-8cf9-c46a95ea912d",
+        "timestamp": 1794313699897
+      }
+    ],
+    "15.3 Basket feedback": [
+      {
+        "executionId": "f7a5a6af-906d-42c9-aeed-dea902b8849a",
+        "chatSessionId": "sess_bfbf4a5b-0ae9-4c2e-81b5-4c4974a13f75",
+        "timestamp": 1794313811479
+      },
+      {
+        "executionId": "f7a5a6af-906d-42c9-aeed-dea902b8849a",
+        "chatSessionId": "sess_bfbf4a5b-0ae9-4c2e-81b5-4c4974a13f75",
+        "timestamp": 1794314106173
+      }
+    ],
+    "15.4 (manual) Basket on hardware": [
+      {
+        "executionId": "1d741235-0465-4e6b-84cc-f5f18bc895dd",
+        "chatSessionId": "sess_5933fd07-233d-4c4c-a4d3-8a6e8422f485",
+        "timestamp": 1794314450672
+      },
+      {
+        "executionId": "cc395d9c-cc2c-44f9-bcd7-05f8a33f4a63",
+        "chatSessionId": "sess_cfcdcac1-0d6e-4922-b845-e21744feb75b",
+        "timestamp": 1794314748723
+      },
+      {
+        "executionId": "9e2d048d-2899-4a8e-b419-cbfc2e40c5b2",
+        "chatSessionId": "sess_cfcdcac1-0d6e-4922-b845-e21744feb75b",
+        "timestamp": 1794315077124
+      }
+    ],
+    "15.5 Live Ask Kiro plugin composition and exactly-once delivery": [
+      {
+        "executionId": "9d9269eb-8d3e-488c-8ffc-0d1890e9e974",
+        "chatSessionId": "sess_cfcdcac1-0d6e-4922-b845-e21744feb75b",
+        "timestamp": 1794316055327
+      },
+      {
+        "executionId": "9d9269eb-8d3e-488c-8ffc-0d1890e9e974",
+        "chatSessionId": "sess_cfcdcac1-0d6e-4922-b845-e21744feb75b",
+        "timestamp": 1794316349740
+      }
+    ],
+    "15. Ask Kiro basket": [
+      {
+        "executionId": "9d9269eb-8d3e-488c-8ffc-0d1890e9e974",
+        "chatSessionId": "sess_cfcdcac1-0d6e-4922-b845-e21744feb75b",
+        "timestamp": 1794316349772
+      }
     ]
   }
 }

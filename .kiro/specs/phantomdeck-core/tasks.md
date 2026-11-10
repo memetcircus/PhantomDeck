@@ -441,44 +441,55 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - `catalogue/prompts.ts`: all texts from the reference for Ops, snippets, Commit, Start Spec, Understand Workspace and Go!; new texts for Review Changes, PR Description, Resolve Conflicts, Next Task and Update Spec marked `verified: false`; `fileContext: true` only for the nine Ops entries. The flag records only that the text refers to the open file and changes no keystroke; Ops texts name the file in words (for example "this file"), and a reference text that does not gets those words added and the change noted in the commit.
     - Tests: every `ActionId` in the Layout that is a prompt or snippet has a catalogue entry; exactly the nine Ops entries have `fileContext`; every `fileContext` entry's text contains the word "file"; the five new entries are `verified: false`.
     - _Requirements: 15.1, 15.3, 15.5, 15.6_
-  - [ ] 14.2 Prompt send flows
+  - [x] 14.2 Prompt send flows
     - Flows for Ops, Git, Specs and Go! (activate, `focus.ensure()`, paste, Return), inside `withClipboard`, flagged `submitsPrompt`. No flow attaches the active file by an extra step and none names a shortcut for focus.
     - Tests: with the fake port, the call sequence is exact for each flow type under each `chatFocus` value; no flow builds Cmd+L or Cmd+Shift+L itself; clipboard restored after success and failure; the Go! text is literally `Go!`.
     - _Requirements: 15.3, 15.4, 15.7, 16.1, 16.7_
-  - [ ] 14.3 Snippet flow
+  - [x] 14.3 Snippet flow
     - Activate Kiro, `focus.ensure()`, paste the text prefixed with one space, no Return, no direct Cmd+L.
     - Tests: sequence has no Return; the focus step is the only source of a focus keystroke; the pasted text starts with one space; clipboard restored.
     - _Requirements: 15.2, 16.1_
-  - [ ] 14.4 Focus shortcut scan test
+  - [x] 14.4 Focus shortcut scan test
     - A test scans the source and fails if a Cmd+L or Cmd+Shift+L keystroke is built anywhere outside the `ChatFocusStrategy` module.
     - Tests: passes on the tree; fails on a planted fixture module.
     - _Requirements: 15.6, 16.7_
-  - [ ] 14.5 Stop flow
+  - [x] 14.5 Stop flow
     - `flows/stop.ts`: working means `STOP_KEY` via the store and nothing else; idle means `showAlert`; `StopHandlers` map with an `ide` handler.
     - Tests: pressing Stop sends no keystroke (fake port records none); idle press alerts only; the store returns home and suppresses `SUBMIT` for the window; no source file contains a cancel claim string such as "cancel" in user-visible text.
     - _Requirements: 24.1, 24.2, 24.3, 24.4, 24.5_
   - [ ] 14.6 (manual) Prompt keys in Kiro
-    - Owner tests Snippets, Kiro Ops, Git, Specs and Go! in the real Kiro IDE with the default `cmdL` strategy. Record any key whose text needs a rewrite (the five new prompts), whether Kiro Ops prompts see the open file, what Cmd+L does when the chat input already has focus, and what it does when no chat session is open.
-    - Tests: owner confirms each key; results recorded in `docs/spikes/phase1-prompts.md`.
+    - Depends on `14.7`; core flow tests and earlier manual checks do not prove that the live Stream Deck keys are wired. After the live composition is complete, the owner tests Snippets, Kiro Ops, Git, Specs and Go! in the real Kiro IDE with the default `cmdL` strategy. Record any key whose text needs a rewrite (the five new prompts), whether Kiro Ops prompts see the open file, what Cmd+L does when the chat input already has focus, and what it does when no chat session is open.
+    - Tests: owner confirms each live key after `14.7`; results recorded in `docs/spikes/phase1-prompts.md`.
     - _Requirements: 15.2, 15.3, 15.4, 15.5_
+  - [ ] 14.7 Live prompt and snippet composition
+    - Depends on completed `13.9` and `14.1`-`14.4`. At the live `createAskKiroComposition` boundary in `packages/streamdeck-plugin/src/ask-kiro-composition.ts`, wired from `packages/streamdeck-plugin/src/plugin.ts`, compose the maps returned by `createPromptSendFlows(...)` and `createSnippetPasteFlows(...)` into the existing `ActionRunner` catalogue without removing existing live flows.
+    - Add `packages/streamdeck-plugin/test/prompt-snippet-integration.test.ts` with injected fakes. Prove that every prompt and snippet `ActionId` is registered in the live catalogue and reachable through a valid `SlotAction` key press and `ActionRunner` call, with no duplicate registration or observer dispatch.
+    - Tests: the plugin integration test, the existing core `send-prompt.test.ts` and `paste-snippet.test.ts`, and `npm run typecheck` pass. The manual hardware verification remains in `14.6` and is not complete from this task alone.
+    - _Requirements: 15.1, 15.2, 15.3, 15.4, 15.5, 15.6, 15.7, 16.1, 16.7_
 
-- [ ] 15. Ask Kiro basket
-  - [ ] 15.1 Basket decision function
+- [x] 15. Ask Kiro basket
+  - [x] 15.1 Basket decision function
     - `flows/basket.ts` `decide(copied, items, kiroFront)` pure.
     - Tests: BK-5 total and exclusive; examples for add, empty, not-foreground and flush; flush text joins with a blank line.
     - _Requirements: 17.2, 17.3, 17.4, 17.5_
-  - [ ] 15.2 Basket flow
+  - [x] 15.2 Basket flow
     - The shell around `decide`: busy flag, `withClipboard`, clear, Cmd+C, delay, read, decide, add or flush (flush calls `focus.ensure()` before the paste), restore items on failure, in-memory only, counts only in logs.
     - Tests: BK-1 conservation, BK-2 order, BK-3 clipboard restored once per press, BK-4 busy rejection; failure on paste leaves items in the original order.
     - _Requirements: 17.1, 17.5, 17.6, 17.7, 17.8, 17.9_
-  - [ ] 15.3 Basket feedback
+  - [x] 15.3 Basket feedback
     - Notifications `Added to basket (n)`, `Nothing selected`, `Switch to Kiro first`, flushed count; `showOk` for added and flushed, `showAlert` for the rest.
     - Tests: each outcome produces the exact notification text and feedback kind.
     - _Requirements: 17.2, 17.3, 17.4, 17.5, 17.6_
-  - [ ] 15.4 (manual) Basket on hardware
+  - [x] 15.4 (manual) Basket on hardware
     - Owner selects text in two apps, presses Ask Kiro twice, switches to Kiro, presses it again with nothing selected, and checks the pasted text and the restored clipboard.
     - Tests: owner confirms; recorded in `docs/spikes/phase1-basket.md`.
     - _Requirements: 17.1, 17.2, 17.5_
+  - [x] 15.5 Live Ask Kiro plugin composition and exactly-once delivery
+    - Depends on completed `13.9` ActionRunner work and `15.2`-`15.3` Basket flow and feedback work; the hardware check in `15.4` is not required.
+    - Update `packages/streamdeck-plugin/src/plugin.ts`, `packages/streamdeck-plugin/src/slot-action.ts`, and `packages/core/src/store.ts` so the live composition registers exactly one `ask-kiro` Basket, returns one store effect to the SlotAction, delivers a valid `RUN` effect to the ActionRunner once, keeps the store effect observer non-dispatching, and maps `ok`, `alert`, and `ignored` to the specified SlotAction feedback without retries.
+    - Add `packages/streamdeck-plugin/test/ask-kiro-integration.test.ts` with injected Automation, chat-focus, DeckPort, store-observer, Basket, and ActionRunner fakes. Cover the single catalogue entry and Basket identity; one valid key-down with one `DeckStore.press`, one runner call, and one Basket call; each Requirement 17 notification exactly once; Basket failure with at most one failure notification and one alert result; `showOk`, `showAlert`, and no feedback; and invalid coordinates or absent effects with no runner or Basket call and no duplicate observer dispatch.
+    - Tests: `npm test -- --run packages/streamdeck-plugin/test/ask-kiro-integration.test.ts` and `npm run typecheck` pass.
+    - _Requirements: 33.1, 33.2, 33.3, 33.4, 33.5, 33.6, 33.7, 33.8, 33.9_
 
 - [ ] 16. Struct
   - [ ] 16.1 Struct flow
@@ -1367,6 +1378,12 @@ Every wave holds one task, because each task is its own commit and push. Order f
    "id": 119,
    "tasks": [
     "29.2"
+   ]
+  },
+  {
+   "id": 120,
+   "tasks": [
+    "15.5"
    ]
   }
  ]
