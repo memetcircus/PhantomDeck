@@ -10,6 +10,7 @@ export interface FakeAutomationOptions {
   kiroRunning?: boolean;
   kiroFrontmost?: boolean;
   clipboardText?: string;
+  selectedText?: string;
   regionResult?: string | "cancelled";
   frames?: string[];
 }
@@ -20,6 +21,7 @@ export class FakeAutomation implements AutomationPort {
   kiroRunning: boolean;
   kiroFrontmost: boolean;
   clipboardText: string;
+  selectedText: string | undefined;
   clipboardFiles: string[] = [];
   regionResult: string | "cancelled";
   frames: string[];
@@ -29,6 +31,7 @@ export class FakeAutomation implements AutomationPort {
     this.kiroRunning = opts.kiroRunning ?? true;
     this.kiroFrontmost = opts.kiroFrontmost ?? true;
     this.clipboardText = opts.clipboardText ?? "";
+    this.selectedText = opts.selectedText;
     this.regionResult = opts.regionResult ?? "/fake/region.png";
     this.frames = opts.frames ?? [];
   }
@@ -43,6 +46,10 @@ export class FakeAutomation implements AutomationPort {
 
   async pressShortcut(s: Shortcut): Promise<void> {
     this.record("pressShortcut", s);
+    if (s.key === "c" && s.modifiers.length === 1 && s.modifiers[0] === "cmd" && this.selectedText !== undefined) {
+      this.clipboardText = this.selectedText;
+      this.clipboardFiles = [];
+    }
   }
   async activateKiro(): Promise<"ok" | "not-running"> {
     this.record("activateKiro");

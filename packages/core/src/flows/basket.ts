@@ -1,8 +1,38 @@
+import { BusyError, withClipboard } from "../automation/clipboard-session";
+import type { ChatFocusStrategy } from "../automation/chat-focus";
+import type { AutomationPort, Pasteboard } from "../automation/port";
+import type { Shortcut } from "../automation/shortcut";
+import { createSilentLogger, type Logger } from "../logger";
+
 export type BasketDecision =
   | { action: "add"; item: string }
   | { action: "empty" }
   | { action: "not-foreground" }
   | { action: "flush"; text: string; count: number };
+
+export type BasketOutcome =
+  | { kind: "added"; count: number }
+  | { kind: "flushed"; count: number }
+  | { kind: "empty" }
+  | { kind: "not-foreground" }
+  | { kind: "busy" };
+
+export type BasketAutomation = Pick<AutomationPort, "pressShortcut" | "isKiroFrontmost" | "delay"> & {
+  readonly pasteboard: Pasteboard;
+};
+
+export type BasketFocus = Pick<ChatFocusStrategy, "ensure">;
+
+export interface BasketFlowOptions {
+  readonly automation: BasketAutomation;
+  readonly focus: BasketFocus;
+  readonly logger?: Logger;
+}
+
+const COPY: Shortcut = { key: "c", modifiers: ["cmd"] };
+const PASTE: Shortcut = { key: "v", modifiers: ["cmd"] };
+const COPY_DELAY_MS = 150;
+const PASTE_DELAY_MS = 250;
 
 /**
  * Decide what an Ask Kiro press should do from the copied selection and basket.
@@ -26,4 +56,130 @@ export function decide(
     text: items.join("\n\n"),
     count: items.length,
   };
+}
+
+/**
+ * Stateful shell for the Ask Kiro clipboard basket.
+ *
+ * The queue is deliberately process-local. Clipboard transactions are guarded
+ * by `withClipboard`, while this flow's own flag gives a concurrent press a
+ * deterministic `busy` outcome without touching the pasteboard.
+ */
+export class BasketFlow {
+  readonly submitsPrompt = false;
+  private readonly queue: string[] = [];
+  private readonly logger: Logger;
+  private busy = false;
+
+  constructor(
+    private readonly automation: BasketAutomation,
+    private readonly focus: BasketFocus,
+    logger: Logger = createSilentLogger(),
+  ) {
+    this.logger = logger;
+  }
+
+  /** A defensive snapshot for feedback and tests; callers cannot mutate the queue. */
+  get items(): readonly string[] {
+    return [...this.queue];
+  }
+
+  /** Run one Ask Kiro press. */
+  async press(): Promise<BasketOutcome> {
+    if (this.busy) return { kind: "busy" };
+    this.busy = true;
+
+    try {
+      try {
+        return await withClipboard(this.automation, async () => this.pressWithClipboard());
+      } catch (error) {
+        // Another clipboard flow may own the process-wide mutex. Treat that
+        // contention like this flow's own busy state, without logging text.
+        if (error instanceof BusyError) return { kind: "busy" };
+        throw error;
+      }
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  /** ActionFlow-compatible alias for callers that dispatch flows by `run`. */
+  run(): Promise<BasketOutcome> {
+    return this.press();
+  }
+
+  private async pressWithClipboard(): Promise<BasketOutcome> {
+    await this.automation.pasteboard.writeText("");
+    await this.automation.pressShortcut(COPY);
+    await this.automation.delay(COPY_DELAY_MS);
+    const copied = await this.automation.pasteboard.readText();
+
+    const needsFrontmostCheck = copied.trim() === "" && this.queue.length > 0;
+    const kiroFront = needsFrontmostCheck
+      ? await this.automation.isKiroFrontmost()
+      : false;
+    const decision = decide(copied, this.queue, kiroFront);
+
+    switch (decision.action) {
+      case "add":
+        this.queue.push(decision.item);
+        this.logger.info("Basket item added", {
+          count: this.queue.length,
+          length: decision.item.length,
+        });
+        return { kind: "added", count: this.queue.length };
+      case "empty":
+        this.logger.info("Basket selection empty");
+        return { kind: "empty" };
+      case "not-foreground":
+        this.logger.info("Basket kept while Kiro is not frontmost", { count: this.queue.length });
+        return { kind: "not-foreground" };
+      case "flush":
+        return await this.flush(decision.text, decision.count);
+    }
+  }
+
+  private async flush(text: string, count: number): Promise<BasketOutcome> {
+    // Remove the snapshot before pasting so a failure can restore it exactly
+    // once at the front, without ever duplicating queued items.
+    const originalItems = this.queue.splice(0, this.queue.length);
+
+    try {
+      await this.focus.ensure();
+      await this.automation.pasteboard.writeText(text);
+      await this.automation.pressShortcut(PASTE);
+      await this.automation.delay(PASTE_DELAY_MS);
+    } catch (error) {
+      this.queue.unshift(...originalItems);
+      this.logger.error("Basket paste failed", {
+        count: originalItems.length,
+        length: text.length,
+        error: error instanceof Error ? error.name : "UnknownError",
+      });
+      throw error;
+    }
+
+    this.logger.info("Basket flushed", { count, length: text.length });
+    return { kind: "flushed", count };
+  }
+}
+
+export function createBasketFlow(options: BasketFlowOptions): BasketFlow;
+export function createBasketFlow(
+  automation: BasketAutomation,
+  focus: BasketFocus,
+  logger?: Logger,
+): BasketFlow;
+export function createBasketFlow(
+  optionsOrAutomation: BasketFlowOptions | BasketAutomation,
+  positionalFocus?: BasketFocus,
+  positionalLogger?: Logger,
+): BasketFlow {
+  if ("automation" in optionsOrAutomation) {
+    return new BasketFlow(optionsOrAutomation.automation, optionsOrAutomation.focus, optionsOrAutomation.logger);
+  }
+  if (positionalFocus === undefined) {
+    throw new TypeError("Basket flow requires a chat focus strategy");
+  }
+  return new BasketFlow(optionsOrAutomation, positionalFocus, positionalLogger);
 }
