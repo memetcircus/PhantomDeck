@@ -10,15 +10,18 @@ export type BasketDecision =
   | { action: "not-foreground" }
   | { action: "flush"; text: string; count: number };
 
+export type BasketFeedback = "ok" | "alert";
+
 export type BasketOutcome =
-  | { kind: "added"; count: number }
-  | { kind: "flushed"; count: number }
-  | { kind: "empty" }
-  | { kind: "not-foreground" }
-  | { kind: "busy" };
+  | { kind: "added"; count: number; feedback: "ok" }
+  | { kind: "flushed"; count: number; feedback: "ok" }
+  | { kind: "empty"; feedback: "alert" }
+  | { kind: "not-foreground"; feedback: "alert" }
+  | { kind: "busy"; feedback: "alert" };
 
 export type BasketAutomation = Pick<AutomationPort, "pressShortcut" | "isKiroFrontmost" | "delay"> & {
   readonly pasteboard: Pasteboard;
+  readonly notify?: AutomationPort["notify"];
 };
 
 export type BasketFocus = Pick<ChatFocusStrategy, "ensure">;
@@ -33,6 +36,22 @@ const COPY: Shortcut = { key: "c", modifiers: ["cmd"] };
 const PASTE: Shortcut = { key: "v", modifiers: ["cmd"] };
 const COPY_DELAY_MS = 150;
 const PASTE_DELAY_MS = 250;
+const NOTIFICATION_TITLE = "Ask Kiro";
+
+function notificationFor(outcome: BasketOutcome): string | undefined {
+  switch (outcome.kind) {
+    case "added":
+      return `Added to basket (${outcome.count})`;
+    case "empty":
+      return "Nothing selected";
+    case "not-foreground":
+      return "Switch to Kiro first";
+    case "flushed":
+      return `Flushed ${outcome.count} item(s)`;
+    case "busy":
+      return undefined;
+  }
+}
 
 /**
  * Decide what an Ask Kiro press should do from the copied selection and basket.
@@ -86,16 +105,17 @@ export class BasketFlow {
 
   /** Run one Ask Kiro press. */
   async press(): Promise<BasketOutcome> {
-    if (this.busy) return { kind: "busy" };
+    if (this.busy) return { kind: "busy", feedback: "alert" };
     this.busy = true;
 
     try {
       try {
-        return await withClipboard(this.automation, async () => this.pressWithClipboard());
+        const outcome = await withClipboard(this.automation, async () => this.pressWithClipboard());
+        return await this.withFeedback(outcome);
       } catch (error) {
         // Another clipboard flow may own the process-wide mutex. Treat that
-        // contention like this flow's own busy state, without logging text.
-        if (error instanceof BusyError) return { kind: "busy" };
+        // contention like this flow's own busy state, without touching the pasteboard.
+        if (error instanceof BusyError) return { kind: "busy", feedback: "alert" };
         throw error;
       }
     } finally {
@@ -127,16 +147,28 @@ export class BasketFlow {
           count: this.queue.length,
           length: decision.item.length,
         });
-        return { kind: "added", count: this.queue.length };
+        return { kind: "added", count: this.queue.length, feedback: "ok" };
       case "empty":
         this.logger.info("Basket selection empty");
-        return { kind: "empty" };
+        return { kind: "empty", feedback: "alert" };
       case "not-foreground":
         this.logger.info("Basket kept while Kiro is not frontmost", { count: this.queue.length });
-        return { kind: "not-foreground" };
+        return { kind: "not-foreground", feedback: "alert" };
       case "flush":
         return await this.flush(decision.text, decision.count);
     }
+  }
+
+  private async withFeedback(outcome: BasketOutcome): Promise<BasketOutcome> {
+    const message = notificationFor(outcome);
+    if (message !== undefined && this.automation.notify !== undefined) {
+      try {
+        await this.automation.notify(NOTIFICATION_TITLE, message);
+      } catch (error) {
+        this.logger.warn("Basket notification failed", error instanceof Error ? error.name : "UnknownError");
+      }
+    }
+    return outcome;
   }
 
   private async flush(text: string, count: number): Promise<BasketOutcome> {
@@ -160,7 +192,7 @@ export class BasketFlow {
     }
 
     this.logger.info("Basket flushed", { count, length: text.length });
-    return { kind: "flushed", count };
+    return { kind: "flushed", count, feedback: "ok" };
   }
 }
 

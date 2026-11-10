@@ -38,12 +38,12 @@ describe("basket flow", () => {
           const queuedBefore = flow.items.length;
           const outcome = await flow.press();
           if (command.kind === "add") {
-            expect(outcome).toMatchObject({ kind: "added" });
+            expect(outcome).toMatchObject({ kind: "added", feedback: "ok" });
             added += 1;
           } else if (queuedBefore === 0) {
-            expect(outcome).toEqual({ kind: "empty" });
+            expect(outcome).toEqual({ kind: "empty", feedback: "alert" });
           } else {
-            expect(outcome).toEqual({ kind: "flushed", count: queuedBefore });
+            expect(outcome).toEqual({ kind: "flushed", count: queuedBefore, feedback: "ok" });
             flushed += queuedBefore;
           }
           expect(automation.clipboardText).toBe("original");
@@ -78,7 +78,7 @@ describe("basket flow", () => {
 
     automation.pressShortcut = originalPressShortcut;
     const outcome = await flow.press();
-    expect(outcome).toEqual({ kind: "flushed", count: 2 });
+    expect(outcome).toEqual({ kind: "flushed", count: 2, feedback: "ok" });
     const writes = automation.calls
       .filter((call) => call.method === "pasteboard.writeText")
       .map((call) => call.args[0]);
@@ -100,9 +100,9 @@ describe("basket flow", () => {
     outcomes.push(await flow.press());
 
     expect(outcomes).toEqual([
-      { kind: "added", count: 1 },
-      { kind: "flushed", count: 1 },
-      { kind: "added", count: 1 },
+      { kind: "added", count: 1, feedback: "ok" },
+      { kind: "flushed", count: 1, feedback: "ok" },
+      { kind: "added", count: 1, feedback: "ok" },
     ]);
     expect(automation.clipboardText).toBe("before");
     expect(automation.methodNames.filter((method) => method === "pasteboard.snapshot")).toHaveLength(3);
@@ -131,11 +131,11 @@ describe("basket flow", () => {
     const first = flow.press();
     await startedPromise;
     const callsBeforeSecond = automation.calls.length;
-    expect(await flow.press()).toEqual({ kind: "busy" });
+    expect(await flow.press()).toEqual({ kind: "busy", feedback: "alert" });
     expect(automation.calls).toHaveLength(callsBeforeSecond);
 
     release();
-    await expect(first).resolves.toEqual({ kind: "added", count: 1 });
+    await expect(first).resolves.toEqual({ kind: "added", count: 1, feedback: "ok" });
   });
 
   it("does not log basket text", async () => {
@@ -153,5 +153,38 @@ describe("basket flow", () => {
 
     expect(JSON.stringify(entries)).not.toContain("private selection");
     expect(JSON.stringify(entries)).toContain('"length":17');
+  });
+
+  // **Validates: Requirements 17.2, 17.3, 17.4, 17.5, 17.6**
+  it("reports exact notifications and feedback for every basket outcome", async () => {
+    const automation = new FakeAutomation({ clipboardText: "original", selectedText: "first" });
+    const flow = createBasketFlow(automation, focusStub().focus);
+
+    await expect(flow.press()).resolves.toEqual({ kind: "added", count: 1, feedback: "ok" });
+    expect(automation.calls.at(-1)).toEqual({
+      method: "notify",
+      args: ["Ask Kiro", "Added to basket (1)"],
+    });
+
+    automation.selectedText = "";
+    automation.kiroFrontmost = false;
+    await expect(flow.press()).resolves.toEqual({ kind: "not-foreground", feedback: "alert" });
+    expect(automation.calls.at(-1)).toEqual({
+      method: "notify",
+      args: ["Ask Kiro", "Switch to Kiro first"],
+    });
+
+    automation.kiroFrontmost = true;
+    await expect(flow.press()).resolves.toEqual({ kind: "flushed", count: 1, feedback: "ok" });
+    expect(automation.calls.at(-1)).toEqual({
+      method: "notify",
+      args: ["Ask Kiro", "Flushed 1 item(s)"],
+    });
+
+    await expect(flow.press()).resolves.toEqual({ kind: "empty", feedback: "alert" });
+    expect(automation.calls.at(-1)).toEqual({
+      method: "notify",
+      args: ["Ask Kiro", "Nothing selected"],
+    });
   });
 });
