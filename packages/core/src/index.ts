@@ -1,6 +1,8 @@
 export const CORE_VERSION = "0.0.0";
 export type { Logger } from "./logger";
 export { createSilentLogger } from "./logger";
+export { CATALOGUE, PROMPT_CATALOGUE, PROMPTS, SNIPPETS } from "./catalogue/prompts";
+export type { CatalogueEntryKind, PromptActionId, PromptDef } from "./catalogue/prompts";
 export * from "./layout/types";
 export { LAYOUT } from "./layout/deck-layout";
 export { validateLayout, assertValidLayout } from "./layout/validate";
