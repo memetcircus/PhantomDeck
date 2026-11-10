@@ -971,6 +971,25 @@
         "chatSessionId": "sess_689a5a2e-a38e-4611-9343-68db9465aa1b",
         "timestamp": 1794309839483
       }
+    ],
+    "13.9 ActionRunner and feedback mapping": [
+      {
+        "executionId": "a5343fe0-1c92-4cae-a0a0-7623511231a1",
+        "chatSessionId": "sess_689a5a2e-a38e-4611-9343-68db9465aa1b",
+        "timestamp": 1794309961117
+      },
+      {
+        "executionId": "a5343fe0-1c92-4cae-a0a0-7623511231a1",
+        "chatSessionId": "sess_689a5a2e-a38e-4611-9343-68db9465aa1b",
+        "timestamp": 1794310271137
+      }
+    ],
+    "13. Automation layer": [
+      {
+        "executionId": "a5343fe0-1c92-4cae-a0a0-7623511231a1",
+        "chatSessionId": "sess_689a5a2e-a38e-4611-9343-68db9465aa1b",
+        "timestamp": 1794310271196
+      }
     ]
   }
 }

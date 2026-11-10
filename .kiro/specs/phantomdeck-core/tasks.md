@@ -397,7 +397,7 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - Tests: owner confirms normal, worried and onfire scenes each appear; record in `docs/spikes/phase1-mood.md`.
     - _Requirements: 12.2, 14.5_
 
-- [ ] 13. Automation layer
+- [x] 13. Automation layer
   - [x] 13.1 AutomationPort and shortcuts
     - `automation/port.ts` interface as in the design; `automation/shortcut.ts` with `parseShortcut` and `formatShortcut`; in-memory fake `AutomationPort` for tests.
     - Tests: SH-1 round trip; invalid shortcut strings are rejected with a message; the fake records calls in order.
@@ -431,7 +431,7 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - `ChatFocusStrategy` with `cmdL` (default; activate Kiro, then Cmd+L), `assumeFocused` (activate Kiro only) and `cmdShiftL` (activate Kiro, then Cmd+Shift+L, which opens a new session), selected by the config field `chatFocus` (spike 1.6). Flows call `focus.ensure()` only. This module is the only place that builds Cmd+L or Cmd+Shift+L.
     - Tests: `cmdL` sends exactly Cmd+L; `assumeFocused` sends no keystroke; `cmdShiftL` sends exactly Cmd+Shift+L; each value is selected from config; not-running Kiro returns `KiroNotRunning` with no keystroke.
     - _Requirements: 16.6, 16.7, 16.8_
-  - [ ] 13.9 ActionRunner and feedback mapping
+  - [x] 13.9 ActionRunner and feedback mapping
     - `ActionRunner.run(actionId)` looks up the flow, applies PromptGuard, catches every error, returns `FlowResult`; the slot action maps `ok` to `showOk`, `alert` to `showAlert`, `ignored` to nothing. Permission and missing-tool errors produce a notification that names the cause.
     - Tests: a flow that throws never rejects the runner; each error class maps to the expected `FlowResult` and notification; a rejected promise inside a flow does not surface as an unhandled rejection.
     - _Requirements: 29.4, 29.7, 7.7_
