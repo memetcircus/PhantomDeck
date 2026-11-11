@@ -23,7 +23,11 @@ export interface Pasteboard {
   writeFileRefs(paths: string[]): Promise<void>;
 }
 
-export interface AutomationPort {
+export interface ScreenCapturePort {
+  captureRegion(): Promise<string | "cancelled">;
+}
+
+export interface AutomationPort extends ScreenCapturePort {
   pressShortcut(s: Shortcut): Promise<void>;
   activateKiro(): Promise<"ok" | "not-running">;
   /** Bundle id dev.kiro.desktop. */

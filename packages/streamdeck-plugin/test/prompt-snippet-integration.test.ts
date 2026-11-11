@@ -101,11 +101,12 @@ describe("live prompt and snippet integration", () => {
     });
     const liveIds = [...composition.catalogue.keys()];
 
-    expect(liveIds).toEqual(["ask-kiro", ...PHASE_ONE_IDS]);
-    expect(liveIds).toHaveLength(1 + PHASE_ONE_IDS.length);
+    expect(liveIds).toEqual(["ask-kiro", "screenshot", ...PHASE_ONE_IDS]);
+    expect(liveIds).toHaveLength(2 + PHASE_ONE_IDS.length);
     expect(new Set(liveIds).size).toBe(liveIds.length);
     for (const id of PHASE_ONE_IDS) expect(composition.catalogue.get(id)).toBeDefined();
     expect(composition.catalogue.get("ask-kiro")).toBe(composition.basket);
+    expect(composition.catalogue.get("screenshot")).toBeDefined();
   });
 
   it("reaches every phase-1 prompt and snippet through SlotAction once", async () => {

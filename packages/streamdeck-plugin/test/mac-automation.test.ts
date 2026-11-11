@@ -1,3 +1,6 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { KiroNotRunning, PermissionError, Unknown } from "@phantomdeck/core";
 import { MacAutomation, type ExecFile } from "../src/mac-automation";
@@ -89,6 +92,31 @@ describe("MacAutomation", () => {
     expect(calls).toHaveLength(0);
   });
 
+  it("converts screenshots with a maximum width and JPEG quality", async () => {
+    const calls: string[][] = [];
+    const auto = new MacAutomation({
+      scriptsDir: DIR,
+      execFile: async (_file, args) => {
+        calls.push(args);
+        return {
+          stdout: args[0] === "-g" ? "pixelWidth: 2400\\n" : "",
+          stderr: "",
+        };
+      },
+    });
+
+    await auto.toJpeg("/capture.png", "/capture.jpg", 1920, 80);
+
+    expect(calls).toEqual([
+      ["-g", "pixelWidth", "/capture.png"],
+      [
+        "--setProperty", "format", "jpeg",
+        "--setProperty", "formatOptions", "80",
+        "--resampleWidth", "1920", "--out", "/capture.jpg", "/capture.png",
+      ],
+    ]);
+  });
+
   it("unimplemented members throw", () => {
     const { auto } = setup(ok());
     expect(() => auto.captureFrame("/x")).toThrow(/not implemented/);
@@ -145,5 +173,70 @@ describe("MacAutomation pasteboard", () => {
     const { auto, calls } = withInputs(() => "ok");
     await expect(auto.pasteboard.restore({ kind: "pasteboard-snapshot", data: "{}" })).rejects.toThrow();
     expect(calls).toEqual([]);
+  });
+});
+
+describe("MacAutomation screenshot capture", () => {
+  it("accepts a new image with a non-English name from the configured folder", async () => {
+    const folder = await mkdtemp(join(tmpdir(), "phantomdeck-screenshot-test-"));
+    try {
+      const calls: { file: string; args: string[]; timeout?: number }[] = [];
+      const auto = new MacAutomation({
+        screenshotFolder: folder,
+        screenshotPollIntervalMs: 1,
+        screenshotTimeoutMs: 100,
+        sleep: async () => {},
+        execFile: async (file, args, options) => {
+          calls.push({ file, args, timeout: options?.timeout });
+          if (file === "/usr/sbin/screencapture") {
+            await writeFile(join(folder, "スクリーンショット.jpg"), "image");
+          }
+          return { stdout: "", stderr: "" };
+        },
+      });
+
+      await expect(auto.captureRegion()).resolves.toBe(join(folder, "スクリーンショット.jpg"));
+      expect(calls).toEqual([
+        { file: "/usr/sbin/screencapture", args: ["-i"], timeout: 100 },
+      ]);
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  });
+
+  it("returns cancelled when capture creates no new supported image", async () => {
+    const folder = await mkdtemp(join(tmpdir(), "phantomdeck-screenshot-test-"));
+    try {
+      const auto = new MacAutomation({
+        screenshotFolder: folder,
+        screenshotPollIntervalMs: 1,
+        screenshotTimeoutMs: 100,
+        sleep: async () => {},
+        execFile: async () => ({ stdout: "", stderr: "" }),
+      });
+
+      await expect(auto.captureRegion()).resolves.toBe("cancelled");
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  });
+
+  it("reads the system screenshot folder and falls back to Desktop when unavailable", async () => {
+    const calls: string[][] = [];
+    const auto = new MacAutomation({
+      screenshotPollIntervalMs: 1,
+      screenshotTimeoutMs: 10,
+      sleep: async () => {},
+      execFile: async (_file, args) => {
+        calls.push(args);
+        return args[0] === "read"
+          ? { stdout: "/tmp/screenshot-test\n", stderr: "" }
+          : { stdout: "", stderr: "" };
+      },
+    });
+
+    await expect(auto.captureRegion()).resolves.toBe("cancelled");
+    expect(calls[0]).toEqual(["read", "com.apple.screencapture", "location"]);
+    expect(calls[1]).toEqual(["-i"]);
   });
 });
