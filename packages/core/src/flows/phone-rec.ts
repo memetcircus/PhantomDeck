@@ -236,10 +236,12 @@ export function createPhoneRecFlow(
 
 function resolveMediaExecutables(resolver: ExecutableResolver): ResolvedMediaExecutables {
   const ffprobe = resolver.resolve("ffprobe");
-  if (ffprobe.status === "missing") throw new MissingToolError(ffprobe.name);
   const ffmpeg = resolver.resolve("ffmpeg");
   if (ffmpeg.status === "missing") throw new MissingToolError(ffmpeg.name);
-  return { ffprobe, ffmpeg };
+  return {
+    ffprobe: ffprobe.status === "found" ? ffprobe : undefined,
+    ffmpeg,
+  };
 }
 
 async function processUpload(

@@ -259,25 +259,27 @@ export class MacAutomation implements AutomationPort {
   }
   async extractFrames(video: string, destDir: string, executables?: ResolvedMediaExecutables): Promise<string[]> {
     const resolved = executables ?? resolveMediaExecutables(this.executableResolver);
-    let probe: ExecResult;
-    try {
-      probe = await this.exec(
-        resolved.ffprobe.path,
-        ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0:s=x", video],
-        { timeout: 10_000 },
-      );
-    } catch (error) {
-      if (isMissingExecutable(error)) {
-        throw new MissingToolError("ffprobe", missingReason(resolved.ffprobe.source));
+    let filter = "fps=1,scale=1280:-2";
+    if (resolved.ffprobe !== undefined) {
+      try {
+        const probe = await this.exec(
+          resolved.ffprobe.path,
+          ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0:s=x", video],
+          { timeout: 10_000 },
+        );
+        const dimensions = /^(\d+)x(\d+)$/.exec(probe.stdout.trim());
+        if (dimensions !== null) {
+          const width = Number(dimensions[1]);
+          const height = Number(dimensions[2]);
+          if (Number.isSafeInteger(width) && Number.isSafeInteger(height) && width > 0 && height > 0 && height > width) {
+            filter = "transpose=1,fps=1,scale=1280:-2";
+          }
+        }
+      } catch {
+        // ffprobe only determines portrait rotation. ffmpeg remains authoritative.
       }
-      throw error;
     }
 
-    const dimensions = /^(\d+)x(\d+)$/.exec(probe.stdout.trim());
-    if (dimensions === null) throw new Error("Could not read video dimensions");
-    const width = Number(dimensions[1]);
-    const height = Number(dimensions[2]);
-    const filter = height > width ? "transpose=1,fps=1,scale=1280:-2" : "fps=1,scale=1280:-2";
     try {
       await this.exec(
         resolved.ffmpeg.path,
@@ -302,10 +304,12 @@ export class MacAutomation implements AutomationPort {
 
 function resolveMediaExecutables(resolver: ExecutableResolver): ResolvedMediaExecutables {
   const ffprobe = resolver.resolve("ffprobe");
-  if (ffprobe.status === "missing") throw new MissingToolError(ffprobe.name);
   const ffmpeg = resolver.resolve("ffmpeg");
   if (ffmpeg.status === "missing") throw new MissingToolError(ffmpeg.name);
-  return { ffprobe, ffmpeg };
+  return {
+    ffprobe: ffprobe.status === "found" ? ffprobe : undefined,
+    ffmpeg,
+  };
 }
 
 function missingReason(source: "process-path" | "homebrew-default"): "not-found" | "gui-path-mismatch" {

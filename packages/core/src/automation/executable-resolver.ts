@@ -9,6 +9,6 @@ export interface ExecutableResolver {
 }
 
 export interface ResolvedMediaExecutables {
-  readonly ffprobe: Extract<ExecutableResolution, { status: "found" }>;
+  readonly ffprobe?: Extract<ExecutableResolution, { status: "found" }>;
   readonly ffmpeg: Extract<ExecutableResolution, { status: "found" }>;
 }

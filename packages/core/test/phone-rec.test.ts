@@ -268,11 +268,13 @@ describe("Phone Rec flow", () => {
     expect(automation.clipboardText).toBe("clipboard before");
   });
 
-  it("resolves both media tools before creating a temporary frame directory", async () => {
+  it("does not require ffprobe before creating a temporary frame directory", async () => {
     const automation = flowAutomation({ frames: ["/frames/0.jpg"] });
     const receiver = new FakeReceiver(mediaResult("video/mp4", async () => {}));
     const resolver: ExecutableResolver = {
-      resolve: (name) => ({ status: "missing", name }),
+      resolve: (name) => name === "ffprobe"
+        ? { status: "missing", name }
+        : { status: "found", path: "/custom/ffmpeg", source: "process-path" },
     };
     const run = createPhoneRecFlow(
       automation,
@@ -283,9 +285,9 @@ describe("Phone Rec flow", () => {
     await Promise.resolve();
     receiver.upload();
 
-    await expect(run).rejects.toMatchObject({ name: "MissingToolError", tool: "ffprobe" });
-    expect(automation.tempDirs).toHaveLength(0);
-    expect(automation.methodNames).not.toContain("extractFrames");
+    await expect(run).resolves.toEqual({ feedback: "ok" });
+    expect(automation.tempDirs).toHaveLength(1);
+    expect(automation.methodNames).toContain("extractFrames");
   });
 
   it("passes resolver-selected absolute tools into the media automation", async () => {

@@ -174,6 +174,58 @@ describe("MacAutomation", () => {
     }
   });
 
+  it("falls back to landscape extraction when ffprobe rejects", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "pd-phone-frames-fallback-"));
+    const calls: { file: string; args: string[]; timeout?: number }[] = [];
+    const auto = new MacAutomation({
+      executableResolver: mediaResolver(),
+      execFile: async (file, args, options) => {
+        calls.push({ file, args, timeout: options?.timeout });
+        if (file === "/custom/ffprobe") throw { code: 1, stderr: "invalid media" };
+        await writeFile(join(dir, "frame-00001.jpg"), "jpeg");
+        return { stdout: "", stderr: "" };
+      },
+    });
+    try {
+      await expect(auto.extractFrames("/upload/video.mp4", dir)).resolves.toEqual([
+        join(dir, "frame-00001.jpg"),
+      ]);
+      expect(calls).toEqual([
+        {
+          file: "/custom/ffprobe",
+          args: ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0:s=x", "/upload/video.mp4"],
+          timeout: 10_000,
+        },
+        {
+          file: "/custom/ffmpeg",
+          args: ["-y", "-i", "/upload/video.mp4", "-vf", "fps=1,scale=1280:-2", "-q:v", "4", join(dir, "frame-%05d.jpg")],
+          timeout: 30_000,
+        },
+      ]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("falls back to landscape extraction when ffprobe returns unusable dimensions", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "pd-phone-frames-fallback-"));
+    const auto = new MacAutomation({
+      executableResolver: mediaResolver(),
+      execFile: async (file) => {
+        if (file === "/custom/ffprobe") return { stdout: "not dimensions", stderr: "" };
+        await writeFile(join(dir, "frame-00001.jpg"), "jpeg");
+        return { stdout: "", stderr: "" };
+      },
+    });
+    try {
+      await expect(auto.extractFrames("/upload/video.mp4", dir)).resolves.toEqual([
+        join(dir, "frame-00001.jpg"),
+      ]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it("maps missing ffmpeg to the named tool error", async () => {
     const auto = new MacAutomation({
       executableResolver: mediaResolver(),
@@ -204,7 +256,7 @@ describe("MacAutomation", () => {
 
     await expect(auto.extractFrames("/upload/video.mp4", "/tmp/frames")).rejects.toMatchObject({
       name: "MissingToolError",
-      tool: "ffprobe",
+      tool: "ffmpeg",
       reason: "gui-path-mismatch",
     });
   });
