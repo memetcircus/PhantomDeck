@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { phoneRecNotification } from "@phantomdeck/core";
 
 const APPROVED_NOTIFICATION =
-  "Open Shortcuts and run ‘PhantomDeck Record’. Record a short clip, then stop recording. To set up the Shortcut, hold Phone Rec for 1 second to show the QR code.";
+  "Open Shortcuts and run “PhantomDeck Record”. Record a short clip, then stop recording. To set up the Shortcut, hold Phone Rec for 1 second to show the QR code.";
 const bundlePath = join(
   process.cwd(),
   "packages/streamdeck-plugin/com.phantomdeck.deck.sdPlugin/bin/plugin.js",

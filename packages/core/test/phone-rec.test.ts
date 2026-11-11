@@ -105,7 +105,7 @@ describe("Phone Rec flow", () => {
       9959,
       "/upload/test-token",
     );
-    const expectedMessage = "Open Shortcuts and run ‘PhantomDeck Record’. Record a short clip, then stop recording. To set up the Shortcut, hold Phone Rec for 1 second to show the QR code.";
+    const expectedMessage = "Open Shortcuts and run “PhantomDeck Record”. Record a short clip, then stop recording. To set up the Shortcut, hold Phone Rec for 1 second to show the QR code.";
     expect(setupNotification).toEqual({
       url: "http://192.168.1.44:9959/upload/test-token",
       message: expectedMessage,

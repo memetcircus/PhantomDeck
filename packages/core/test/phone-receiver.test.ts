@@ -161,6 +161,22 @@ describe("phone receiver", () => {
     await rm(dirname(result.filePath!), { recursive: true, force: true });
   });
 
+  it("accepts an iPhone MOV multipart part with a generic MIME type and preserves video handoff", async () => {
+    const r = make({ receiverToken: "iphone-mov-test" });
+    const pending = r.start();
+    const port = await waitForPort(r);
+    const upload = multipart("application/octet-stream", Buffer.from("iphone-mov-data"), "IMG_1234.MOV");
+
+    expect((await send(port, { method: "POST", path: r.uploadPath()!, contentType: upload.contentType, body: upload.body })).status).toBe(200);
+    const result = await pending;
+
+    expect(result).toMatchObject({ success: true, status: "uploaded", contentType: "video/quicktime", size: 15 });
+    expect(result.filePath).toMatch(/\.mov$/);
+    expect(result.filePath).not.toContain("IMG_1234.MOV");
+    expect(await readFile(result.filePath!, "utf8")).toBe("iphone-mov-data");
+    await result.cleanup?.();
+  });
+
   it("closes after its timeout and removes active temporary state", async () => {
     const r = make({ receiverToken: "timeout-test", timeoutMs: 20 });
     const result = await r.start();

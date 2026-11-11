@@ -2,7 +2,7 @@ import busboy from "busboy";
 import { randomBytes, randomUUID } from "node:crypto";
 import { chmodSync, createWriteStream, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { stat } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname, extname, join } from "node:path";
 import { Transform, pipeline as pipelineCallback, type Readable } from "node:stream";
 import { promisify } from "node:util";
 import http from "node:http";
@@ -133,6 +133,36 @@ export function isValidReceiverToken(token: unknown): token is string {
 
 function mediaType(value: string | undefined): string {
   return (value ?? "").split(";", 1)[0]!.trim().toLowerCase();
+}
+
+function mediaTypeFromFilename(filename: string | undefined): string {
+  switch (extname(filename ?? "").toLowerCase()) {
+    case ".jpg":
+    case ".jpeg":
+      return "image/jpeg";
+    case ".png":
+      return "image/png";
+    case ".gif":
+      return "image/gif";
+    case ".heic":
+      return "image/heic";
+    case ".heif":
+      return "image/heif";
+    case ".mov":
+      return "video/quicktime";
+    case ".mp4":
+    case ".m4v":
+      return "video/mp4";
+    case ".webm":
+      return "video/webm";
+    default:
+      return "";
+  }
+}
+
+function multipartMediaType(mimeType: string | undefined, filename: string | undefined): string {
+  const declared = mediaType(mimeType);
+  return isImageOrVideo(declared) ? declared : mediaTypeFromFilename(filename);
 }
 
 function isImageOrVideo(value: string | undefined): boolean {
@@ -309,7 +339,7 @@ async function streamMultipartUpload(
         return;
       }
       fileSeen = true;
-      fileType = mediaType(info.mimeType);
+      fileType = multipartMediaType(info.mimeType, info.filename);
       if (!isImageOrVideo(fileType)) {
         file.resume();
         fileError = new UnsupportedMediaError();

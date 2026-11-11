@@ -9,7 +9,7 @@ import type { PhoneReceiver, ReceiverResult } from "../src/receiver/phone-receiv
 import { FakeAutomation } from "./fakes/fake-automation";
 
 const APPROVED_NOTIFICATION =
-  "Open Shortcuts and run ‘PhantomDeck Record’. Record a short clip, then stop recording. To set up the Shortcut, hold Phone Rec for 1 second to show the QR code.";
+  "Open Shortcuts and run “PhantomDeck Record”. Record a short clip, then stop recording. To set up the Shortcut, hold Phone Rec for 1 second to show the QR code.";
 
 class ExplorationReceiver implements PhoneReceiver {
   private resolveResult!: (result: ReceiverResult) => void;

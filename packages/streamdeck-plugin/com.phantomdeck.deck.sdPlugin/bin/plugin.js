@@ -1,5 +1,5 @@
 import { homedir, tmpdir, hostname, networkInterfaces } from 'node:os';
-import path, { join as join$1, dirname, normalize, delimiter, isAbsolute } from 'node:path';
+import path, { join as join$1, dirname, extname, normalize, delimiter, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import fs, { existsSync, readFileSync, mkdirSync, chmodSync, writeFileSync, renameSync, createWriteStream, openSync, readSync, closeSync, readdirSync, statSync } from 'node:fs';
 import require$$0$5 from 'events';
@@ -13592,6 +13592,34 @@ function isValidReceiverToken(token) {
 function mediaType(value) {
     return (value ?? "").split(";", 1)[0].trim().toLowerCase();
 }
+function mediaTypeFromFilename(filename) {
+    switch (extname(filename ?? "").toLowerCase()) {
+        case ".jpg":
+        case ".jpeg":
+            return "image/jpeg";
+        case ".png":
+            return "image/png";
+        case ".gif":
+            return "image/gif";
+        case ".heic":
+            return "image/heic";
+        case ".heif":
+            return "image/heif";
+        case ".mov":
+            return "video/quicktime";
+        case ".mp4":
+        case ".m4v":
+            return "video/mp4";
+        case ".webm":
+            return "video/webm";
+        default:
+            return "";
+    }
+}
+function multipartMediaType(mimeType, filename) {
+    const declared = mediaType(mimeType);
+    return isImageOrVideo(declared) ? declared : mediaTypeFromFilename(filename);
+}
 function isImageOrVideo(value) {
     const type = mediaType(value);
     return type.startsWith("image/") || type.startsWith("video/");
@@ -13751,7 +13779,7 @@ async function streamMultipartUpload(req, options) {
                 return;
             }
             fileSeen = true;
-            fileType = mediaType(info.mimeType);
+            fileType = multipartMediaType(info.mimeType, info.filename);
             if (!isImageOrVideo(fileType)) {
                 file.resume();
                 fileError = new UnsupportedMediaError();
@@ -14116,7 +14144,7 @@ function phoneRecNotification(host, addresses, port, uploadPath, resolvedUrl) {
     const url = resolvedUrl ?? `http://${addresses[0] ?? host}:${port}${uploadPath}`;
     return {
         url,
-        message: "Open Shortcuts and run ‘PhantomDeck Record’. Record a short clip, then stop recording. To set up the Shortcut, hold Phone Rec for 1 second to show the QR code.",
+        message: "Open Shortcuts and run “PhantomDeck Record”. Record a short clip, then stop recording. To set up the Shortcut, hold Phone Rec for 1 second to show the QR code.",
     };
 }
 async function yieldOnce() {
