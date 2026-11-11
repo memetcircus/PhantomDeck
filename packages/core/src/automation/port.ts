@@ -24,7 +24,7 @@ export interface Pasteboard {
 }
 
 export interface ScreenCapturePort {
-  captureRegion(): Promise<string | "cancelled">;
+  captureRegion(outputPath: string): Promise<string | "cancelled">;
 }
 
 export interface AutomationPort extends ScreenCapturePort {
@@ -35,7 +35,7 @@ export interface AutomationPort extends ScreenCapturePort {
   pasteboard: Pasteboard;
   notify(title: string, message: string): Promise<void>;
   /** ScreenCapturePort. */
-  captureRegion(): Promise<string | "cancelled">;
+  captureRegion(outputPath: string): Promise<string | "cancelled">;
   captureFrame(destPath: string): Promise<void>;
   toJpeg(src: string, dest: string, maxWidth: number, quality: number): Promise<void>;
   extractFrames(video: string, destDir: string): Promise<string[]>;

@@ -109,7 +109,6 @@ export type { TermToChatAutomation } from "./flows/term-to-chat";
 export { createScreenshotFlow, SCREENSHOT_CLEANUP_DELAY_MS } from "./flows/screenshot";
 export type {
   ScreenshotAutomation,
-  ScreenshotFileSystem,
   ScreenshotFlowOptions,
   ScreenshotFocus,
 } from "./flows/screenshot";

@@ -3,27 +3,20 @@ import { createScreenshotFlow } from "../src/flows/screenshot";
 import { FakeAutomation } from "./fakes/fake-automation";
 
 describe("Screenshot flow", () => {
-  it("converts, pastes a file reference, waits, removes its temp directory, and restores the clipboard", async () => {
-    const automation = new FakeAutomation({
-      regionResult: "/Desktop/截图.heic",
-      clipboardText: "clipboard before",
-    });
+  it("captures to a private path, converts, pastes a file reference, waits, cleans up, and restores the clipboard", async () => {
+    const automation = new FakeAutomation({ clipboardText: "clipboard before" });
     const focus = { ensure: vi.fn(async () => {}) };
-    const moved: string[][] = [];
-    const result = await createScreenshotFlow(automation, focus, {
-      cleanupDelayMs: 37,
-      fileSystem: {
-        move: async (source, destination) => {
-          moved.push([source, destination]);
-        },
-      },
-    }).run();
+
+    const result = await createScreenshotFlow(automation, focus, { cleanupDelayMs: 37 }).run();
 
     expect(result).toEqual({ feedback: "ok" });
-    expect(moved).toEqual([["/Desktop/截图.heic", "/fake/tmp/0/截图.heic"]]);
+    expect(automation.calls.find((call) => call.method === "captureRegion")).toEqual({
+      method: "captureRegion",
+      args: ["/fake/tmp/0/screenshot.png"],
+    });
     expect(automation.calls.find((call) => call.method === "toJpeg")).toEqual({
       method: "toJpeg",
-      args: ["/fake/tmp/0/截图.heic", "/fake/tmp/0/screenshot.jpg", 1920, 80],
+      args: ["/fake/tmp/0/screenshot.png", "/fake/tmp/0/screenshot.jpg", 1920, 80],
     });
     expect(focus.ensure).toHaveBeenCalledOnce();
     expect(automation.calls.find((call) => call.method === "pasteboard.writeFileRefs")).toEqual({
@@ -39,19 +32,33 @@ describe("Screenshot flow", () => {
     expect(automation.clipboardText).toBe("clipboard before");
   });
 
-  it("cancels without creating a temp directory or touching the clipboard", async () => {
-    const automation = new FakeAutomation({
-      regionResult: "cancelled",
-      clipboardText: "clipboard before",
-    });
+  it("cancels without touching the clipboard and disposes the private directory", async () => {
+    const automation = new FakeAutomation({ regionResult: "cancelled", clipboardText: "clipboard before" });
     const focus = { ensure: vi.fn(async () => {}) };
 
     const result = await createScreenshotFlow(automation, focus).run();
 
     expect(result).toEqual({ feedback: "alert" });
-    expect(automation.tempDirs).toHaveLength(0);
+    expect(automation.calls).toContainEqual({
+      method: "captureRegion",
+      args: ["/fake/tmp/0/screenshot.png"],
+    });
+    expect(automation.tempDirs[0]).toMatchObject({ disposed: true });
     expect(automation.clipboardText).toBe("clipboard before");
     expect(focus.ensure).not.toHaveBeenCalled();
-    expect(automation.methodNames).toEqual(["captureRegion"]);
+    expect(automation.methodNames).toEqual(["tempDir", "captureRegion", "tempDir.dispose"]);
+  });
+
+  it("restores the clipboard and disposes the private directory when pasting fails", async () => {
+    const automation = new FakeAutomation({ clipboardText: "clipboard before" });
+    automation.pressShortcut = async () => {
+      throw new Error("paste failed");
+    };
+    const focus = { ensure: vi.fn(async () => {}) };
+
+    await expect(createScreenshotFlow(automation, focus).run()).rejects.toThrow("paste failed");
+
+    expect(automation.tempDirs[0]).toMatchObject({ disposed: true });
+    expect(automation.clipboardText).toBe("clipboard before");
   });
 });

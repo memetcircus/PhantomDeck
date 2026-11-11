@@ -1,7 +1,6 @@
 import { execFile as nodeExecFile } from "node:child_process";
-import { readdir } from "node:fs/promises";
-import { homedir } from "node:os";
-import { extname, join } from "node:path";
+import { stat } from "node:fs/promises";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   classifyOsaError,
@@ -53,10 +52,6 @@ export interface MacAutomationOptions {
   /** Directory holding the static JXA scripts. */
   scriptsDir?: string;
   sleep?: (ms: number) => Promise<void>;
-  /** Override the system screenshot folder in tests. */
-  screenshotFolder?: string;
-  /** Poll interval for the folder watcher. */
-  screenshotPollIntervalMs?: number;
   /** Maximum time spent waiting for the interactive capture. */
   screenshotTimeoutMs?: number;
 }
@@ -78,11 +73,6 @@ const MODIFIER_NAMES = {
   shift: "shift",
   cmd: "command",
 } as const;
-
-function isScreenshotExtension(extension: string): boolean {
-  const normalized = extension.toLowerCase();
-  return normalized === ".png" || normalized === ".jpg" || normalized === ".heic";
-}
 
 function notImplemented(name: string): never {
   throw new Error(`MacAutomation.${name} is not implemented yet`);
@@ -111,16 +101,12 @@ export class MacAutomation implements AutomationPort {
   private readonly exec: ExecFile;
   private readonly scriptsDir: string;
   private readonly sleep: (ms: number) => Promise<void>;
-  private readonly screenshotFolder?: string;
-  private readonly screenshotPollIntervalMs: number;
   private readonly screenshotTimeoutMs: number;
 
   constructor(options: MacAutomationOptions = {}) {
     this.exec = options.execFile ?? defaultExecFile;
     this.scriptsDir = options.scriptsDir ?? DEFAULT_SCRIPTS_DIR;
     this.sleep = options.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
-    this.screenshotFolder = options.screenshotFolder;
-    this.screenshotPollIntervalMs = options.screenshotPollIntervalMs ?? 100;
     this.screenshotTimeoutMs = options.screenshotTimeoutMs ?? 30_000;
   }
 
@@ -175,62 +161,28 @@ export class MacAutomation implements AutomationPort {
     return this.sleep(ms);
   }
 
-  async captureRegion(): Promise<string | "cancelled"> {
-    const folder = await this.screenshotDirectory();
-    const before = new Set(await this.imageFiles(folder));
-    let captureFinished = false;
-
-    void this.exec(
-      "/usr/sbin/screencapture",
-      ["-i"],
-      { timeout: this.screenshotTimeoutMs },
-    ).then(
-      () => {
-        captureFinished = true;
-      },
-      () => {
-        captureFinished = true;
-      },
-    );
-
-    const deadline = Date.now() + this.screenshotTimeoutMs;
-    while (Date.now() <= deadline) {
-      const created = await this.newImageFile(folder, before);
-      if (created !== undefined) return created;
-      if (captureFinished) return "cancelled";
-      const remaining = deadline - Date.now();
-      if (remaining <= 0) break;
-      await this.sleep(Math.min(this.screenshotPollIntervalMs, remaining));
-    }
-    return "cancelled";
-  }
-
-  private async screenshotDirectory(): Promise<string> {
-    if (this.screenshotFolder !== undefined) return this.screenshotFolder;
+  async captureRegion(outputPath: string): Promise<string | "cancelled"> {
     try {
-      const result = await this.exec("/usr/bin/defaults", ["read", "com.apple.screencapture", "location"]);
-      const folder = result.stdout.trim();
-      return folder || join(homedir(), "Desktop");
-    } catch {
-      return join(homedir(), "Desktop");
+      await this.exec(
+        "/usr/sbin/screencapture",
+        ["-i", outputPath],
+        { timeout: this.screenshotTimeoutMs },
+      );
+    } catch (error) {
+      const err = error as { code?: unknown; stderr?: unknown };
+      throw classifyOsaError(
+        typeof err?.code === "number" ? err.code : 1,
+        typeof err?.stderr === "string" ? err.stderr : "",
+      );
     }
-  }
 
-  private async imageFiles(folder: string): Promise<string[]> {
     try {
-      const entries = await readdir(folder, { withFileTypes: true });
-      return entries
-        .filter((entry) => entry.isFile() && isScreenshotExtension(extname(entry.name)))
-        .map((entry) => entry.name);
-    } catch {
-      return [];
+      const info = await stat(outputPath);
+      return info.isFile() && info.size > 0 ? outputPath : "cancelled";
+    } catch (error) {
+      if (isMissingPathError(error)) return "cancelled";
+      throw error;
     }
-  }
-
-  private async newImageFile(folder: string, before: ReadonlySet<string>): Promise<string | undefined> {
-    const files = await this.imageFiles(folder);
-    const created = files.find((name) => !before.has(name));
-    return created === undefined ? undefined : join(folder, created);
   }
 
   captureFrame(_destPath: string): Promise<void> {
@@ -256,4 +208,8 @@ export class MacAutomation implements AutomationPort {
   tempDir(): Promise<TempDir> {
     return createTempDir();
   }
+}
+
+function isMissingPathError(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT";
 }

@@ -177,66 +177,100 @@ describe("MacAutomation pasteboard", () => {
 });
 
 describe("MacAutomation screenshot capture", () => {
-  it("accepts a new image with a non-English name from the configured folder", async () => {
+  async function outputPath(): Promise<{ folder: string; path: string }> {
     const folder = await mkdtemp(join(tmpdir(), "phantomdeck-screenshot-test-"));
+    return { folder, path: join(folder, "capture.png") };
+  }
+
+  it("captures to the explicit output path when screencapture writes a non-empty file", async () => {
+    const output = await outputPath();
     try {
       const calls: { file: string; args: string[]; timeout?: number }[] = [];
       const auto = new MacAutomation({
-        screenshotFolder: folder,
-        screenshotPollIntervalMs: 1,
         screenshotTimeoutMs: 100,
-        sleep: async () => {},
         execFile: async (file, args, options) => {
           calls.push({ file, args, timeout: options?.timeout });
-          if (file === "/usr/sbin/screencapture") {
-            await writeFile(join(folder, "スクリーンショット.jpg"), "image");
-          }
+          if (file === "/usr/sbin/screencapture") await writeFile(output.path, "image");
           return { stdout: "", stderr: "" };
         },
       });
 
-      await expect(auto.captureRegion()).resolves.toBe(join(folder, "スクリーンショット.jpg"));
+      await expect(auto.captureRegion(output.path)).resolves.toBe(output.path);
       expect(calls).toEqual([
-        { file: "/usr/sbin/screencapture", args: ["-i"], timeout: 100 },
+        { file: "/usr/sbin/screencapture", args: ["-i", output.path], timeout: 100 },
       ]);
     } finally {
-      await rm(folder, { recursive: true, force: true });
+      await rm(output.folder, { recursive: true, force: true });
     }
   });
 
-  it("returns cancelled when capture creates no new supported image", async () => {
-    const folder = await mkdtemp(join(tmpdir(), "phantomdeck-screenshot-test-"));
+  it("treats Escape as cancellation when screencapture exits without output", async () => {
+    const output = await outputPath();
     try {
+      const calls: { file: string; args: string[]; timeout?: number }[] = [];
       const auto = new MacAutomation({
-        screenshotFolder: folder,
-        screenshotPollIntervalMs: 1,
         screenshotTimeoutMs: 100,
-        sleep: async () => {},
-        execFile: async () => ({ stdout: "", stderr: "" }),
+        execFile: async (file, args, options) => {
+          calls.push({ file, args, timeout: options?.timeout });
+          return { stdout: "", stderr: "" };
+        },
       });
 
-      await expect(auto.captureRegion()).resolves.toBe("cancelled");
+      await expect(auto.captureRegion(output.path)).resolves.toBe("cancelled");
+      expect(calls).toEqual([
+        { file: "/usr/sbin/screencapture", args: ["-i", output.path], timeout: 100 },
+      ]);
     } finally {
-      await rm(folder, { recursive: true, force: true });
+      await rm(output.folder, { recursive: true, force: true });
     }
   });
 
-  it("reads the system screenshot folder and falls back to Desktop when unavailable", async () => {
-    const calls: string[][] = [];
-    const auto = new MacAutomation({
-      screenshotPollIntervalMs: 1,
-      screenshotTimeoutMs: 10,
-      sleep: async () => {},
-      execFile: async (_file, args) => {
-        calls.push(args);
-        return args[0] === "read"
-          ? { stdout: "/tmp/screenshot-test\n", stderr: "" }
-          : { stdout: "", stderr: "" };
-      },
-    });
+  it("treats an empty output file as cancellation", async () => {
+    const output = await outputPath();
+    try {
+      const auto = new MacAutomation({
+        execFile: async () => {
+          await writeFile(output.path, "");
+          return { stdout: "", stderr: "" };
+        },
+      });
 
-    await expect(auto.captureRegion()).resolves.toBe("cancelled");
-    expect(calls[0]).toEqual(["read", "com.apple.screencapture", "location"]);
-    expect(calls[1]).toEqual(["-i"]);
+      await expect(auto.captureRegion(output.path)).resolves.toBe("cancelled");
+    } finally {
+      await rm(output.folder, { recursive: true, force: true });
+    }
+  });
+
+  it("preserves screen-recording permission errors", async () => {
+    const output = await outputPath();
+    try {
+      const auto = new MacAutomation({
+        execFile: async () => {
+          throw { code: 1, stderr: "screencapture: could not create image from display 1" };
+        },
+      });
+
+      await expect(auto.captureRegion(output.path)).rejects.toBeInstanceOf(PermissionError);
+    } finally {
+      await rm(output.folder, { recursive: true, force: true });
+    }
+  });
+
+  it("preserves other capture errors without leaking stderr", async () => {
+    const output = await outputPath();
+    try {
+      const secret = "secret screenshot prompt";
+      const auto = new MacAutomation({
+        execFile: async () => {
+          throw { code: 7, stderr: secret };
+        },
+      });
+
+      const error = await auto.captureRegion(output.path).catch((value) => value);
+      expect(error).toBeInstanceOf(Unknown);
+      expect(String((error as Error).message)).not.toContain(secret);
+    } finally {
+      await rm(output.folder, { recursive: true, force: true });
+    }
   });
 });

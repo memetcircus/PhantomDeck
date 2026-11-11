@@ -11,7 +11,7 @@ export interface FakeAutomationOptions {
   kiroFrontmost?: boolean;
   clipboardText?: string;
   selectedText?: string;
-  regionResult?: string | "cancelled";
+  regionResult?: "captured" | "cancelled";
   frames?: string[];
 }
 
@@ -23,7 +23,7 @@ export class FakeAutomation implements AutomationPort {
   clipboardText: string;
   selectedText: string | undefined;
   clipboardFiles: string[] = [];
-  regionResult: string | "cancelled";
+  regionResult: "captured" | "cancelled";
   frames: string[];
   readonly tempDirs: { path: string; disposed: boolean }[] = [];
 
@@ -32,7 +32,7 @@ export class FakeAutomation implements AutomationPort {
     this.kiroFrontmost = opts.kiroFrontmost ?? true;
     this.clipboardText = opts.clipboardText ?? "";
     this.selectedText = opts.selectedText;
-    this.regionResult = opts.regionResult ?? "/fake/region.png";
+    this.regionResult = opts.regionResult ?? "captured";
     this.frames = opts.frames ?? [];
   }
 
@@ -93,9 +93,9 @@ export class FakeAutomation implements AutomationPort {
   async notify(title: string, message: string): Promise<void> {
     this.record("notify", title, message);
   }
-  async captureRegion(): Promise<string | "cancelled"> {
-    this.record("captureRegion");
-    return this.regionResult;
+  async captureRegion(outputPath: string): Promise<string | "cancelled"> {
+    this.record("captureRegion", outputPath);
+    return this.regionResult === "cancelled" ? "cancelled" : outputPath;
   }
   async captureFrame(destPath: string): Promise<void> {
     this.record("captureFrame", destPath);

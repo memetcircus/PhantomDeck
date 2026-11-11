@@ -45,7 +45,7 @@ function automationFixture(): AutomationPort {
     activateKiro: async () => "ok",
     isKiroFrontmost: async () => true,
     notify: async () => {},
-    captureRegion: async () => "cancelled",
+    captureRegion: async (_outputPath: string) => "cancelled",
     captureFrame: async () => {},
     toJpeg: async () => {},
     extractFrames: async () => [],
@@ -107,6 +107,16 @@ describe("live prompt and snippet integration", () => {
     for (const id of PHASE_ONE_IDS) expect(composition.catalogue.get(id)).toBeDefined();
     expect(composition.catalogue.get("ask-kiro")).toBe(composition.basket);
     expect(composition.catalogue.get("screenshot")).toBeDefined();
+  });
+
+  it("runs the registered screenshot flow through the live composition", async () => {
+    const composition = createAskKiroComposition({
+      automation: automationFixture(),
+      config,
+      logger,
+    });
+
+    await expect(composition.runner.run("screenshot")).resolves.toEqual({ feedback: "alert" });
   });
 
   it("reaches every phase-1 prompt and snippet through SlotAction once", async () => {
