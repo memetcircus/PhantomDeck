@@ -2,6 +2,9 @@ import {
   ActionRunner,
   createBasketFlow,
   createChatFocusStrategy,
+  createPromptSendFlows,
+  createSnippetPasteFlows,
+  type ActionFlow,
   type ActionNotificationPort,
   type AutomationPort,
   type BasketFlow,
@@ -17,11 +20,11 @@ export interface AskKiroCompositionOptions {
 
 export interface AskKiroComposition {
   readonly basket: BasketFlow;
-  readonly catalogue: ReadonlyMap<string, BasketFlow>;
+  readonly catalogue: ReadonlyMap<string, ActionFlow>;
   readonly runner: ActionRunner;
 }
 
-/** Creates the one live Ask Kiro Basket and its ActionRunner catalogue. */
+/** Creates the live prompt, snippet and Ask Kiro ActionRunner catalogue. */
 export function createAskKiroComposition(options: AskKiroCompositionOptions): AskKiroComposition {
   const focus = createChatFocusStrategy(options.automation, options.config);
   const basket = createBasketFlow({
@@ -29,7 +32,13 @@ export function createAskKiroComposition(options: AskKiroCompositionOptions): As
     focus,
     logger: options.logger,
   });
-  const catalogue = new Map([["ask-kiro", basket]]);
+  const promptFlows = createPromptSendFlows(options.automation, focus);
+  const snippetFlows = createSnippetPasteFlows(options.automation, focus);
+  const catalogue = new Map<string, ActionFlow>([
+    ["ask-kiro", basket],
+    ...promptFlows,
+    ...snippetFlows,
+  ]);
   const notificationPort: ActionNotificationPort = options.automation;
   const runner = new ActionRunner({
     flows: catalogue,

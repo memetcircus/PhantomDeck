@@ -1,0 +1,162 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  ACTION_IDS,
+  DeckStore,
+  DRAWER_IDS,
+  DrawerRegistry,
+  LAYOUT,
+  PROMPTS,
+  SNIPPETS,
+  createSilentLogger,
+  posOfIndex,
+  type AutomationPort,
+  type FlowResult,
+  type Pos,
+  type RunEffect,
+} from "@phantomdeck/core";
+import { KeyRegistry } from "@phantomdeck/core";
+import { PluginDeckPort } from "../src/deck-port";
+import { createAskKiroComposition } from "../src/ask-kiro-composition";
+import { SlotAction } from "../src/slot-action";
+import type { SlotEvent } from "../src/slot-action";
+
+const config = { chatFocus: "assumeFocused" as const };
+const logger = createSilentLogger();
+const PROMPT_IDS = Object.keys(PROMPTS);
+const SNIPPET_IDS = Object.keys(SNIPPETS);
+const PHASE_ONE_IDS = [...PROMPT_IDS, ...SNIPPET_IDS];
+
+function automationFixture(): AutomationPort {
+  let clipboardText = "clipboard before";
+  const pasteboard: AutomationPort["pasteboard"] = {
+    snapshot: async () => ({ kind: "pasteboard-snapshot", data: clipboardText }),
+    restore: async (snapshot) => {
+      clipboardText = String(snapshot.data);
+    },
+    writeText: async (text) => {
+      clipboardText = text;
+    },
+    readText: async () => clipboardText,
+    writeFileRefs: async () => {},
+  };
+  return {
+    pasteboard,
+    pressShortcut: async () => {},
+    activateKiro: async () => "ok",
+    isKiroFrontmost: async () => true,
+    notify: async () => {},
+    captureRegion: async () => "cancelled",
+    captureFrame: async () => {},
+    toJpeg: async () => {},
+    extractFrames: async () => [],
+    tempDir: async () => ({ path: "/tmp/phantomdeck-test", dispose: async () => {} }),
+    delay: async () => {},
+  };
+}
+
+function slotEvent(
+  id: string,
+  coordinates: { row: number; column: number },
+  feedback: { ok: number; alert: number },
+): SlotEvent {
+  return {
+    action: {
+      id,
+      setImage: async () => {},
+      setTitle: async () => {},
+      showOk: async () => {
+        feedback.ok += 1;
+      },
+      showAlert: async () => {
+        feedback.alert += 1;
+      },
+    },
+    payload: { coordinates },
+  };
+}
+
+function actionLocations(): Map<string, { drawer: (typeof DRAWER_IDS)[number] | null; pos: Pos }> {
+  const locations = new Map<string, { drawer: (typeof DRAWER_IDS)[number] | null; pos: Pos }>();
+  for (const [index, key] of LAYOUT.home.entries()) {
+    if (key.action !== undefined) locations.set(key.action, { drawer: null, pos: posOfIndex(index) });
+  }
+  for (const drawer of DRAWER_IDS) {
+    for (const [index, key] of LAYOUT.drawers[drawer].entries()) {
+      if (key.action !== undefined) locations.set(key.action, { drawer, pos: posOfIndex(index) });
+    }
+  }
+  return locations;
+}
+
+async function settleAction(): Promise<void> {
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+}
+
+describe("live prompt and snippet integration", () => {
+  it("registers every phase-1 prompt and snippet without duplicate action IDs", () => {
+    const composition = createAskKiroComposition({
+      automation: automationFixture(),
+      config,
+      logger,
+    });
+    const liveIds = [...composition.catalogue.keys()];
+
+    expect(liveIds).toEqual(["ask-kiro", ...PHASE_ONE_IDS]);
+    expect(liveIds).toHaveLength(1 + PHASE_ONE_IDS.length);
+    expect(new Set(liveIds).size).toBe(liveIds.length);
+    for (const id of PHASE_ONE_IDS) expect(composition.catalogue.get(id)).toBeDefined();
+    expect(composition.catalogue.get("ask-kiro")).toBe(composition.basket);
+  });
+
+  it("reaches every phase-1 prompt and snippet through SlotAction once", async () => {
+    const composition = createAskKiroComposition({
+      automation: automationFixture(),
+      config,
+      logger,
+    });
+    const effects: RunEffect[] = [];
+    const store = new DeckStore({
+      registry: new DrawerRegistry(LAYOUT, { iconsDir: ".", flowIds: ACTION_IDS }),
+      phase: 1,
+      now: () => 0,
+      onEffect: (effect) => effects.push(effect),
+    });
+    const registry = new KeyRegistry();
+    const feedback = { ok: 0, alert: 0 };
+    const runner = {
+      run: vi.fn((actionId: string): Promise<FlowResult> => composition.runner.run(actionId)),
+    };
+    const slot = new SlotAction({
+      store,
+      registry,
+      deck: new PluginDeckPort(registry),
+      runner,
+    });
+    const locations = actionLocations();
+    const openerPositions = new Map(
+      LAYOUT.home.flatMap((key, index) => (key.opens === undefined ? [] : [[key.opens, posOfIndex(index)] as const])),
+    );
+
+    for (const actionId of PHASE_ONE_IDS) {
+      const location = locations.get(actionId);
+      expect(location).toBeDefined();
+      if (location!.drawer !== null) {
+        const opener = openerPositions.get(location!.drawer);
+        expect(opener).toBeDefined();
+        store.press(opener!);
+      }
+
+      if (PROMPT_IDS.includes(actionId)) composition.runner.onSubmit();
+      const keyId = `integration.${actionId}`;
+      slot.onWillAppear(slotEvent(keyId, { row: location!.pos.row, column: location!.pos.col }, feedback) as never);
+      slot.onKeyDown(slotEvent(keyId, { row: location!.pos.row, column: location!.pos.col }, feedback) as never);
+      await settleAction();
+      if (location!.drawer !== null) store.press({ row: 0, col: 0 });
+    }
+
+    expect(runner.run).toHaveBeenCalledTimes(PHASE_ONE_IDS.length);
+    expect(runner.run.mock.calls.map(([actionId]) => actionId)).toEqual(PHASE_ONE_IDS);
+    expect(effects).toEqual(PHASE_ONE_IDS.map((action) => ({ type: "RUN", action })));
+    expect(feedback).toEqual({ ok: PHASE_ONE_IDS.length, alert: 0 });
+  });
+});

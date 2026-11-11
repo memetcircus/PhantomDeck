@@ -128,7 +128,6 @@ describe("live Ask Kiro integration", () => {
     });
     const basketPress = vi.spyOn(composition.basket, "press");
 
-    expect([...composition.catalogue.keys()]).toEqual(["ask-kiro"]);
     expect(composition.catalogue.get("ask-kiro")).toBe(composition.basket);
 
     await composition.runner.run("ask-kiro");
