@@ -5,6 +5,11 @@ import type { AutomationPort, Pasteboard, TempDir } from "../automation/port";
 import type { Shortcut } from "../automation/shortcut";
 import type { PhoneReceiver, ReceiverResult } from "../receiver/phone-receiver";
 import { isUsableLanIpv4, resolveReceiverUrl } from "../qr/receiver-url";
+import { MissingToolError } from "../automation/osa-error";
+import type {
+  ExecutableResolver,
+  ResolvedMediaExecutables,
+} from "../automation/executable-resolver";
 import type { ActionFlow, FlowResult } from "./action-runner";
 
 const PASTE: Shortcut = { key: "v", modifiers: ["cmd"] };
@@ -12,7 +17,12 @@ const PASTE: Shortcut = { key: "v", modifiers: ["cmd"] };
 export const PHONE_REC_PASTE_DELAY_MS = 250;
 export const PHONE_REC_STARTUP_TIMEOUT_MS = 5_000;
 
-export type PhoneRecAutomation = Pick<AutomationPort, "extractFrames" | "pressShortcut" | "tempDir" | "delay"> & {
+export type PhoneRecAutomation = Pick<AutomationPort, "pressShortcut" | "tempDir" | "delay"> & {
+  readonly extractFrames: (
+    video: string,
+    destDir: string,
+    executables?: ResolvedMediaExecutables,
+  ) => Promise<string[]>;
   readonly pasteboard: Pasteboard;
   readonly notify: (title: string, message: string) => Promise<void>;
 };
@@ -25,6 +35,7 @@ export interface PhoneRecEnvironment {
   /** Backward-compatible identity seam used by existing callers and tests. */
   readonly hostName?: () => string;
   readonly networkInterfaces?: () => NodeJS.Dict<NetworkInterfaceInfo[]>;
+  readonly executableResolver?: ExecutableResolver;
 }
 
 export interface PhoneRecFlowOptions extends PhoneRecEnvironment {
@@ -175,7 +186,13 @@ export function createPhoneRecFlow(
         if (!result.success || result.status !== "uploaded" || result.filePath === undefined) {
           return { feedback: "ignored" };
         }
-        return await processUpload(automation, focus, result, pasteDelayMs);
+        return await processUpload(
+          automation,
+          focus,
+          result,
+          pasteDelayMs,
+          options.executableResolver,
+        );
       } catch (error) {
         await stopQuietly(receiver);
         await resultPromise.catch(() => {});
@@ -185,11 +202,20 @@ export function createPhoneRecFlow(
   };
 }
 
+function resolveMediaExecutables(resolver: ExecutableResolver): ResolvedMediaExecutables {
+  const ffprobe = resolver.resolve("ffprobe");
+  if (ffprobe.status === "missing") throw new MissingToolError(ffprobe.name);
+  const ffmpeg = resolver.resolve("ffmpeg");
+  if (ffmpeg.status === "missing") throw new MissingToolError(ffmpeg.name);
+  return { ffprobe, ffmpeg };
+}
+
 async function processUpload(
   automation: PhoneRecAutomation,
   focus: PhoneRecFocus,
   result: ReceiverResult,
   pasteDelayMs: number,
+  executableResolver?: ExecutableResolver,
 ): Promise<FlowResult> {
   let framesTemp: TempDir | undefined;
   try {
@@ -201,9 +227,12 @@ async function processUpload(
       throw new Error("Receiver returned an unsupported media type");
     }
 
+    const executables = executableResolver === undefined
+      ? undefined
+      : resolveMediaExecutables(executableResolver);
     framesTemp = await automation.tempDir();
     const frames = selectEvenlySpreadFrames(
-      await automation.extractFrames(result.filePath!, framesTemp.path),
+      await automation.extractFrames(result.filePath!, framesTemp.path, executables),
     );
     await pasteFiles(automation, focus, frames, pasteDelayMs);
     return { feedback: "ok" };

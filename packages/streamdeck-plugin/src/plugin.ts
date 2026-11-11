@@ -162,6 +162,7 @@ const askKiroComposition = createAskKiroComposition({
   phoneRecEnvironment: {
     localHostName: () => automation.localHostName(),
     networkInterfaces,
+    executableResolver: automation.executableResolver,
   },
   phoneSetupFlow,
   additionalFlows: new Map([

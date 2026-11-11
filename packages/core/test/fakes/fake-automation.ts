@@ -1,4 +1,5 @@
 import type { AutomationPort, PasteboardSnapshot, TempDir } from "../../src/automation/port";
+import type { ResolvedMediaExecutables } from "../../src/automation/executable-resolver";
 import type { Shortcut } from "../../src/automation/shortcut";
 
 export interface FakeCall {
@@ -110,7 +111,7 @@ export class FakeAutomation implements AutomationPort {
   async toJpeg(src: string, dest: string, maxWidth: number, quality: number): Promise<void> {
     this.record("toJpeg", src, dest, maxWidth, quality);
   }
-  async extractFrames(video: string, destDir: string): Promise<string[]> {
+  async extractFrames(video: string, destDir: string, _executables?: ResolvedMediaExecutables): Promise<string[]> {
     this.record("extractFrames", video, destDir);
     return [...this.frames];
   }

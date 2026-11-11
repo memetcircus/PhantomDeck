@@ -12,10 +12,14 @@ import {
   PermissionError,
   QrPresentationError,
   type AutomationPort,
+  type ExecutableResolver,
+  type ResolvedMediaExecutables,
   type Pasteboard,
   type Shortcut,
   type TempDir,
 } from "@phantomdeck/core";
+
+import { createExecutableResolver } from "./executable-resolver";
 
 export const KIRO_BUNDLE_ID = "dev.kiro.desktop";
 
@@ -52,6 +56,7 @@ export const defaultExecFile: ExecFile = (file, args, options) =>
   });
 export interface MacAutomationOptions {
   execFile?: ExecFile;
+  executableResolver?: ExecutableResolver;
   /** Directory holding the static JXA scripts. */
   scriptsDir?: string;
   sleep?: (ms: number) => Promise<void>;
@@ -98,12 +103,14 @@ export class MacAutomation implements AutomationPort {
     },
   };
   private readonly exec: ExecFile;
+  readonly executableResolver: ExecutableResolver;
   private readonly scriptsDir: string;
   private readonly sleep: (ms: number) => Promise<void>;
   private readonly screenshotTimeoutMs: number;
 
   constructor(options: MacAutomationOptions = {}) {
     this.exec = options.execFile ?? defaultExecFile;
+    this.executableResolver = options.executableResolver ?? createExecutableResolver();
     this.scriptsDir = options.scriptsDir ?? DEFAULT_SCRIPTS_DIR;
     this.sleep = options.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
     this.screenshotTimeoutMs = options.screenshotTimeoutMs ?? 30_000;
@@ -250,15 +257,18 @@ export class MacAutomation implements AutomationPort {
     args.push("--out", dest, src);
     await this.exec("/usr/bin/sips", args);
   }
-  async extractFrames(video: string, destDir: string): Promise<string[]> {
+  async extractFrames(video: string, destDir: string, executables?: ResolvedMediaExecutables): Promise<string[]> {
+    const resolved = executables ?? resolveMediaExecutables(this.executableResolver);
     let probe: ExecResult;
     try {
       probe = await this.exec(
-        "ffprobe",
+        resolved.ffprobe.path,
         ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0:s=x", video],
       );
     } catch (error) {
-      if (isMissingExecutable(error)) throw new MissingToolError("ffprobe");
+      if (isMissingExecutable(error)) {
+        throw new MissingToolError("ffprobe", missingReason(resolved.ffprobe.source));
+      }
       throw error;
     }
 
@@ -269,11 +279,13 @@ export class MacAutomation implements AutomationPort {
     const filter = height > width ? "transpose=1,fps=1,scale=1280:-2" : "fps=1,scale=1280:-2";
     try {
       await this.exec(
-        "ffmpeg",
+        resolved.ffmpeg.path,
         ["-y", "-i", video, "-vf", filter, "-q:v", "4", join(destDir, "frame-%05d.jpg")],
       );
     } catch (error) {
-      if (isMissingExecutable(error)) throw new MissingToolError("ffmpeg");
+      if (isMissingExecutable(error)) {
+        throw new MissingToolError("ffmpeg", missingReason(resolved.ffmpeg.source));
+      }
       throw error;
     }
 
@@ -284,6 +296,18 @@ export class MacAutomation implements AutomationPort {
   tempDir(): Promise<TempDir> {
     return createTempDir();
   }
+}
+
+function resolveMediaExecutables(resolver: ExecutableResolver): ResolvedMediaExecutables {
+  const ffprobe = resolver.resolve("ffprobe");
+  if (ffprobe.status === "missing") throw new MissingToolError(ffprobe.name);
+  const ffmpeg = resolver.resolve("ffmpeg");
+  if (ffmpeg.status === "missing") throw new MissingToolError(ffmpeg.name);
+  return { ffprobe, ffmpeg };
+}
+
+function missingReason(source: "process-path" | "homebrew-default"): "not-found" | "gui-path-mismatch" {
+  return source === "homebrew-default" ? "gui-path-mismatch" : "not-found";
 }
 
 function isMissingExecutable(error: unknown): boolean {

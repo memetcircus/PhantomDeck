@@ -7,6 +7,7 @@ import {
   type PhoneRecAutomation,
 } from "../src/flows/phone-rec";
 import { MissingToolError } from "../src/automation/osa-error";
+import type { ExecutableResolver } from "../src/automation/executable-resolver";
 import type { PhoneReceiver, ReceiverResult } from "../src/receiver/phone-receiver";
 import { FakeAutomation } from "./fakes/fake-automation";
 
@@ -184,6 +185,57 @@ describe("Phone Rec flow", () => {
     expect(automation.clipboardText).toBe("clipboard before");
   });
 
+  it("resolves both media tools before creating a temporary frame directory", async () => {
+    const automation = flowAutomation({ frames: ["/frames/0.jpg"] });
+    const receiver = new FakeReceiver(mediaResult("video/mp4", async () => {}));
+    const resolver: ExecutableResolver = {
+      resolve: (name) => ({ status: "missing", name }),
+    };
+    const run = createPhoneRecFlow(
+      automation,
+      { ensure: async () => {} },
+      receiver,
+      { pasteDelayMs: 0, executableResolver: resolver },
+    ).run();
+    await Promise.resolve();
+    receiver.upload();
+
+    await expect(run).rejects.toMatchObject({ name: "MissingToolError", tool: "ffprobe" });
+    expect(automation.tempDirs).toHaveLength(0);
+    expect(automation.methodNames).not.toContain("extractFrames");
+  });
+
+  it("passes resolver-selected absolute tools into the media automation", async () => {
+    const automation = flowAutomation({ frames: ["/frames/0.jpg"] });
+    let received: unknown;
+    automation.extractFrames = async (_video, _directory, executables) => {
+      received = executables;
+      return ["/frames/0.jpg"];
+    };
+    const receiver = new FakeReceiver(mediaResult("video/mp4", async () => {}));
+    const resolver: ExecutableResolver = {
+      resolve: (name) => ({
+        status: "found",
+        path: `/opt/homebrew/bin/${name}`,
+        source: "homebrew-default",
+      }),
+    };
+    const run = createPhoneRecFlow(
+      automation,
+      { ensure: async () => {} },
+      receiver,
+      { pasteDelayMs: 0, executableResolver: resolver },
+    ).run();
+    await Promise.resolve();
+    receiver.upload();
+
+    await expect(run).resolves.toEqual({ feedback: "ok" });
+    expect(received).toEqual({
+      ffprobe: { status: "found", path: "/opt/homebrew/bin/ffprobe", source: "homebrew-default" },
+      ffmpeg: { status: "found", path: "/opt/homebrew/bin/ffmpeg", source: "homebrew-default" },
+    });
+  });
+
   it("uses the existing named missing-tool notification path", async () => {
     const automation = flowAutomation();
     automation.extractFrames = async () => {
@@ -206,7 +258,7 @@ describe("Phone Rec flow", () => {
     await expect(run).resolves.toEqual({ feedback: "alert" });
     expect(notifications.at(-1)).toEqual({
       title: "Tool required",
-      message: "Missing required tool: ffmpeg",
+      message: "Missing required tool: ffmpeg. ffprobe and ffmpeg are both supplied by the ffmpeg package. Install with brew install ffmpeg, then restart or reload Stream Deck so the plugin can see the installation.",
     });
   });
 });

@@ -24,6 +24,16 @@ export interface ActionNotificationPort {
   notify(title: string, message: string): Promise<void>;
 }
 
+export const PHONE_REC_TOOL_GUIDANCE =
+  "ffprobe and ffmpeg are both supplied by the ffmpeg package. Install with brew install ffmpeg, then restart or reload Stream Deck so the plugin can see the installation.";
+
+export function missingToolNotification(error: MissingToolError): string {
+  if (error.reason === "gui-path-mismatch") {
+    return `Found ${error.tool}, but Stream Deck's inherited GUI PATH could not launch it. ${PHONE_REC_TOOL_GUIDANCE}`;
+  }
+  return `Missing required tool: ${error.tool}. ${PHONE_REC_TOOL_GUIDANCE}`;
+}
+
 export interface ActionRunnerOptions {
   flows: FlowCatalogue;
   /** The guard is injectable so tests and the store can share its lifecycle. */
@@ -118,7 +128,7 @@ export class ActionRunner {
     if (error instanceof PermissionError) {
       await this.notifySafely("Permission required", error.message);
     } else if (error instanceof MissingToolError) {
-      await this.notifySafely("Tool required", `Missing required tool: ${error.tool}`);
+      await this.notifySafely("Tool required", missingToolNotification(error));
     } else if (error instanceof KiroNotRunning) {
       await this.notifySafely("Kiro unavailable", error.message);
     } else if (error instanceof BusyError) {

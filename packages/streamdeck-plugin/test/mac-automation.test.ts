@@ -2,7 +2,13 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { KiroNotRunning, PermissionError, QrPresentationError, Unknown } from "@phantomdeck/core";
+import {
+  KiroNotRunning,
+  PermissionError,
+  QrPresentationError,
+  Unknown,
+  type ExecutableResolver,
+} from "@phantomdeck/core";
 import { MacAutomation, type ExecFile } from "../src/mac-automation";
 
 const DIR = "/scripts/jxa";
@@ -22,6 +28,14 @@ function setup(reply: (args: string[]) => Promise<{ stdout: string; stderr: stri
   return { auto, calls, slept };
 }
 const ok = (stdout = "ok") => async () => ({ stdout, stderr: "" });
+const mediaResolver = (ffprobe = "/custom/ffprobe", ffmpeg = "/custom/ffmpeg"): ExecutableResolver => ({
+  resolve: (name) => ({
+    status: "found",
+    path: name === "ffprobe" ? ffprobe : ffmpeg,
+    source: "process-path",
+  }),
+});
+
 const fail = (code: number, stderr: string) => async () => {
   throw { code, stderr };
 };
@@ -129,9 +143,10 @@ describe("MacAutomation", () => {
     const dir = await mkdtemp(join(tmpdir(), "pd-phone-frames-"));
     const calls: { file: string; args: string[] }[] = [];
     const auto = new MacAutomation({
+      executableResolver: mediaResolver(),
       execFile: async (file, args) => {
         calls.push({ file, args });
-        if (file === "ffprobe") return { stdout: "720x1280\n", stderr: "" };
+        if (file === "/custom/ffprobe") return { stdout: "720x1280\n", stderr: "" };
         await writeFile(join(dir, "frame-00001.jpg"), "jpeg");
         await writeFile(join(dir, "frame-00002.jpg"), "jpeg");
         return { stdout: "", stderr: "" };
@@ -144,11 +159,11 @@ describe("MacAutomation", () => {
       ]);
       expect(calls).toEqual([
         {
-          file: "ffprobe",
+          file: "/custom/ffprobe",
           args: ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0:s=x", "/upload/video.mov"],
         },
         {
-          file: "ffmpeg",
+          file: "/custom/ffmpeg",
           args: ["-y", "-i", "/upload/video.mov", "-vf", "transpose=1,fps=1,scale=1280:-2", "-q:v", "4", join(dir, "frame-%05d.jpg")],
         },
       ]);
@@ -159,14 +174,36 @@ describe("MacAutomation", () => {
 
   it("maps missing ffmpeg to the named tool error", async () => {
     const auto = new MacAutomation({
+      executableResolver: mediaResolver(),
       execFile: async (file) => {
-        if (file === "ffprobe") return { stdout: "1920x1080", stderr: "" };
+        if (file === "/custom/ffprobe") return { stdout: "1920x1080", stderr: "" };
         throw { code: "ENOENT", stderr: "" };
       },
     });
     await expect(auto.extractFrames("/upload/video.mp4", "/tmp/frames")).rejects.toMatchObject({
       name: "MissingToolError",
       tool: "ffmpeg",
+    });
+  });
+
+  it("classifies an inaccessible Homebrew fallback as a GUI PATH mismatch", async () => {
+    const auto = new MacAutomation({
+      executableResolver: {
+        resolve: (name) => ({
+          status: "found",
+          path: `/opt/homebrew/bin/${name}`,
+          source: "homebrew-default",
+        }),
+      },
+      execFile: async () => {
+        throw { code: "ENOENT", stderr: "private launch detail" };
+      },
+    });
+
+    await expect(auto.extractFrames("/upload/video.mp4", "/tmp/frames")).rejects.toMatchObject({
+      name: "MissingToolError",
+      tool: "ffprobe",
+      reason: "gui-path-mismatch",
     });
   });
 

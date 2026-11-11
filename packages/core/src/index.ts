@@ -73,13 +73,20 @@ export { SHIPPED_PHASE, DEFAULT_THRESHOLDS } from "./config/defaults";
 export type { Thresholds } from "./config/defaults";
 export type { LoadedConfig } from "./config/config";
 export type { AutomationPort, Pasteboard, PasteboardSnapshot, ScreenCapturePort, ScreenRecordChoice, TempDir } from "./automation/port";
+export type {
+  ExecutableResolver,
+  ExecutableResolution,
+  MediaExecutableName,
+  ResolvedMediaExecutables,
+} from "./automation/executable-resolver";
 export { ChatFocusStrategy, createChatFocusStrategy } from "./automation/chat-focus";
 export type { ChatFocusAutomation, ChatFocusConfig } from "./automation/chat-focus";
 export { parseShortcut, formatShortcut, MODIFIERS, NAMED_KEYS } from "./automation/shortcut";
 export type { Shortcut, Modifier, ShortcutParseResult } from "./automation/shortcut";
 export { classifyOsaError, PermissionError, KiroNotRunning, MissingToolError, Unknown } from "./automation/osa-error";
+export type { MissingToolReason } from "./automation/osa-error";
 export type { OsaError, PermissionKind } from "./automation/osa-error";
-export { ActionRunner } from "./flows/action-runner";
+export { ActionRunner, missingToolNotification, PHONE_REC_TOOL_GUIDANCE } from "./flows/action-runner";
 export { createPromptSendFlow, createPromptSendFlows, createPromptFlows } from "./flows/send-prompt";
 export type {
   PromptSendActionId,

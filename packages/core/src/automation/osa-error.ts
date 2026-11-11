@@ -16,13 +16,18 @@ export class KiroNotRunning extends Error {
   }
 }
 
-/** A required executable (for example ffmpeg) is not installed. */
+/** Why a required executable could not be launched. */
+export type MissingToolReason = "not-found" | "gui-path-mismatch";
+
+/** A required executable (for example ffmpeg) is not available to the plugin. */
 export class MissingToolError extends Error {
   readonly tool: string;
-  constructor(tool: string) {
+  readonly reason: MissingToolReason;
+  constructor(tool: string, reason: MissingToolReason = "not-found") {
     super(`Required tool is missing: ${tool}`);
     this.name = "MissingToolError";
     this.tool = tool;
+    this.reason = reason;
   }
 }
 

@@ -66,6 +66,32 @@ describe("ActionRunner", () => {
     expect(notifications[0]?.message).toContain(cause);
   });
 
+  it("gives the fixed install guidance for a missing Phone Rec executable", async () => {
+    const { runner, notifications } = setup({
+      run: async () => {
+        throw new MissingToolError("ffprobe");
+      },
+    });
+
+    await expect(runner.run("test")).resolves.toEqual({ feedback: "alert" });
+    expect(notifications[0]?.message).toBe(
+      "Missing required tool: ffprobe. ffprobe and ffmpeg are both supplied by the ffmpeg package. Install with brew install ffmpeg, then restart or reload Stream Deck so the plugin can see the installation.",
+    );
+  });
+
+  it("distinguishes a Homebrew executable outside the Stream Deck GUI PATH", async () => {
+    const { runner, notifications } = setup({
+      run: async () => {
+        throw new MissingToolError("ffmpeg", "gui-path-mismatch");
+      },
+    });
+
+    await expect(runner.run("test")).resolves.toEqual({ feedback: "alert" });
+    expect(notifications[0]?.message).toContain("inherited GUI PATH");
+    expect(notifications[0]?.message).toContain("brew install ffmpeg");
+    expect(notifications[0]?.message).not.toContain("/opt/homebrew");
+  });
+
   it("maps an unknown error to alert without exposing its message", async () => {
     const { runner, notifications } = setup({
       run: async () => {
