@@ -86,6 +86,8 @@ export type {
   PromptSendAutomation,
   PromptSendFocus,
 } from "./flows/send-prompt";
+export { buildStructInstruction, createStructFlow, STRUCT_REWRITE_INSTRUCTION } from "./flows/struct";
+export type { StructAutomation, StructFocus } from "./flows/struct";
 export {
   createSnippetPasteFlow,
   createSnippetPasteFlows,
