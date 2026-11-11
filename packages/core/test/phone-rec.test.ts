@@ -105,7 +105,7 @@ describe("Phone Rec flow", () => {
       9959,
       "/upload/test-token",
     );
-    const expectedMessage = "Open Shortcuts and run “PhantomDeck Record”. Record a short clip, then stop recording. To set up the Shortcut, hold Phone Rec for 1 second to show the QR code.";
+    const expectedMessage = "Open Shortcuts and run ‘PhantomDeck Record’. Record a short clip, then stop recording. To set up the Shortcut, hold Phone Rec for 1 second to show the QR code.";
     expect(setupNotification).toEqual({
       url: "http://192.168.1.44:9959/upload/test-token",
       message: expectedMessage,
@@ -218,7 +218,11 @@ describe("Phone Rec flow", () => {
     await Promise.resolve();
     receiver.upload();
 
-    await expect(run).rejects.toThrow("No media frames were produced");
+    await expect(run).rejects.toMatchObject({
+      name: "PhoneRecProcessingError",
+      stage: "extraction",
+      selectedFrameCount: 1,
+    });
     expect(focus.ensure).not.toHaveBeenCalled();
     expect(automation.calls.filter((call) => call.method.startsWith("pasteboard.")).map((call) => call.method)).toEqual([]);
     expect(automation.calls.filter((call) => call.method === "pressShortcut")).toHaveLength(0);
@@ -254,7 +258,11 @@ describe("Phone Rec flow", () => {
     await Promise.resolve();
     receiver.upload();
 
-    await expect(run).rejects.toThrow("conversion failed");
+    await expect(run).rejects.toMatchObject({
+      name: "PhoneRecProcessingError",
+      stage: "extraction",
+      causeName: "Error",
+    });
     expect(receiverCleanup).toHaveBeenCalledOnce();
     expect(automation.tempDirs[0]).toMatchObject({ disposed: true });
     expect(automation.clipboardText).toBe("clipboard before");

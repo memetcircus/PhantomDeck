@@ -3,6 +3,7 @@ import type { Logger } from "../logger";
 import { createSilentLogger } from "../logger";
 import { BusyError } from "../automation/clipboard-session";
 import { KiroNotRunning, MissingToolError, PermissionError } from "../automation/osa-error";
+import { PhoneRecProcessingError } from "./phone-rec-error";
 import { PromptGuard } from "../work/prompt-guard";
 
 export type FlowFeedback = "ok" | "alert" | "ignored";
@@ -125,7 +126,9 @@ export class ActionRunner {
 
     // Deliberately do not include arbitrary error text in logs or notifications:
     // flow failures can contain prompt, clipboard or file contents.
-    if (error instanceof PermissionError) {
+    if (error instanceof PhoneRecProcessingError) {
+      await this.notifySafely("Phone Rec failed", error.message);
+    } else if (error instanceof PermissionError) {
       await this.notifySafely("Permission required", error.message);
     } else if (error instanceof MissingToolError) {
       await this.notifySafely("Tool required", missingToolNotification(error));

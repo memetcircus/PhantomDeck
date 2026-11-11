@@ -10,6 +10,7 @@ import type {
   ExecutableResolver,
   ResolvedMediaExecutables,
 } from "../automation/executable-resolver";
+import { PhoneRecProcessingError, type PhoneRecFailureStage } from "./phone-rec-error";
 import type { ActionFlow, FlowResult } from "./action-runner";
 
 const PASTE: Shortcut = { key: "v", modifiers: ["cmd"] };
@@ -82,7 +83,7 @@ export function phoneRecNotification(
   const url = resolvedUrl ?? `http://${addresses[0] ?? host}:${port}${uploadPath}`;
   return {
     url,
-    message: "Open Shortcuts and run “PhantomDeck Record”. Record a short clip, then stop recording. To set up the Shortcut, hold Phone Rec for 1 second to show the QR code.",
+    message: "Open Shortcuts and run ‘PhantomDeck Record’. Record a short clip, then stop recording. To set up the Shortcut, hold Phone Rec for 1 second to show the QR code.",
   };
 }
 
@@ -110,14 +111,38 @@ async function stopQuietly(receiver: PhoneReceiver): Promise<void> {
   }
 }
 
+async function runPhoneRecStage<T>(
+  stage: PhoneRecFailureStage,
+  selectedFrameCount: number,
+  operation: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await operation();
+  } catch (error) {
+    // MissingToolError has a dedicated ActionRunner notification with the named
+    // executable and install guidance. Keep that behavior unchanged.
+    if (error instanceof MissingToolError || error instanceof PhoneRecProcessingError) {
+      throw error;
+    }
+    throw new PhoneRecProcessingError(stage, selectedFrameCount, error);
+  }
+}
+
 async function pasteSelectedFrame(
   automation: PhoneRecAutomation,
   path: string,
+  selectedFrameCount: number,
   pasteDelayMs: number,
 ): Promise<void> {
-  await automation.pasteboard.writeFileRefs([path]);
-  await automation.pressShortcut(PASTE);
-  await automation.delay(pasteDelayMs);
+  await runPhoneRecStage("file-reference", selectedFrameCount, () =>
+    automation.pasteboard.writeFileRefs([path]),
+  );
+  await runPhoneRecStage("paste", selectedFrameCount, () =>
+    automation.pressShortcut(PASTE),
+  );
+  await runPhoneRecStage("delay", selectedFrameCount, () =>
+    automation.delay(pasteDelayMs),
+  );
 }
 
 async function pasteFiles(
@@ -126,12 +151,14 @@ async function pasteFiles(
   paths: readonly string[],
   pasteDelayMs: number,
 ): Promise<void> {
-  if (paths.length === 0) throw new Error("No media frames were produced");
+  if (paths.length === 0) {
+    throw new PhoneRecProcessingError("extraction", 1, new Error("No media frames were produced"));
+  }
 
   await withClipboard(automation, async () => {
-    await focus.ensure();
+    await runPhoneRecStage("focus", paths.length, () => focus.ensure());
     for (const path of paths) {
-      await pasteSelectedFrame(automation, path, pasteDelayMs);
+      await pasteSelectedFrame(automation, path, paths.length, pasteDelayMs);
     }
   });
 }
@@ -235,14 +262,18 @@ async function processUpload(
     const executables = executableResolver === undefined
       ? undefined
       : resolveMediaExecutables(executableResolver);
-    framesTemp = await automation.tempDir();
-    const extractedFrames = await automation.extractFrames(
-      result.filePath!,
-      framesTemp.path,
-      executables,
+    framesTemp = await runPhoneRecStage("extraction", 1, () => automation.tempDir());
+    const extractedFrames = await runPhoneRecStage("extraction", 1, () =>
+      automation.extractFrames(
+        result.filePath!,
+        framesTemp!.path,
+        executables,
+      ),
     );
     const selectedFrames = selectEvenlySpreadFrames(extractedFrames);
-    if (selectedFrames.length === 0) throw new Error("No media frames were produced");
+    if (selectedFrames.length === 0) {
+      throw new PhoneRecProcessingError("extraction", 1, new Error("No media frames were produced"));
+    }
     await pasteFiles(automation, focus, selectedFrames, pasteDelayMs);
     return { feedback: "ok" };
   } finally {

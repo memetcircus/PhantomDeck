@@ -139,6 +139,8 @@ export {
   PHONE_REC_STARTUP_TIMEOUT_MS,
 } from "./flows/phone-rec";
 export type { PhoneRecAutomation, PhoneRecEnvironment, PhoneRecFlowOptions, PhoneRecFocus } from "./flows/phone-rec";
+export { PhoneRecProcessingError } from "./flows/phone-rec-error";
+export type { PhoneRecFailureStage } from "./flows/phone-rec-error";
 export {
   BasketFlow,
   createBasketFlow,

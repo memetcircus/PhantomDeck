@@ -147,6 +147,16 @@ describe("Phone Rec bug-condition exploration", () => {
       },
       stage: "paste",
     },
+    {
+      name: "inter-frame delay rejection",
+      frames: ["/private/phantomdeck/frames/frame-0.jpg"],
+      fail: (automation: FakeAutomation & PhoneRecAutomation) => {
+        automation.delay = async () => {
+          throw new Error("delay failed for /private/phantomdeck/frames/frame-0.jpg");
+        };
+      },
+      stage: "delay",
+    },
   ])("accepted video with $name reports a safe $stage failure", async ({ frames, fail, stage }) => {
     const automation = createAutomation(frames);
     const receiverCleanup = vi.fn(async () => {});
