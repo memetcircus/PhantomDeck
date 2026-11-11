@@ -200,7 +200,7 @@ function readConfigObject(path: string): Record<string, unknown> {
  * Generates a path-safe receiver token and persists it without exposing it to
  * the logger. Existing valid tokens are kept so the iPhone URL remains stable.
  */
-function loadOrCreateToken(configPath: string, configuredToken?: string): string {
+export function loadOrCreateReceiverToken(configPath: string, configuredToken?: string): string {
   const raw = readConfigObject(configPath);
   const existing = configuredToken ?? raw.receiverToken;
   if (isValidReceiverToken(existing)) return existing;
@@ -503,7 +503,7 @@ export function createPhoneReceiver(defaults: PhoneReceiverOptions = {}): PhoneR
       });
 
       try {
-        receiverToken = loadOrCreateToken(options.configPath, options.receiverToken);
+        receiverToken = loadOrCreateReceiverToken(options.configPath, options.receiverToken);
       } catch (error) {
         finish({ success: false, status: "error", error: error instanceof Error ? error.message : "Could not persist receiver token" });
         return result;

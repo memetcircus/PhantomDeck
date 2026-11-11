@@ -15,6 +15,7 @@ import {
   type ChatFocusConfig,
   type Logger,
   type PhoneReceiver,
+  type PhoneRecFlowOptions,
 } from "@phantomdeck/core";
 
 export interface AskKiroCompositionOptions {
@@ -22,6 +23,8 @@ export interface AskKiroCompositionOptions {
   readonly config: ChatFocusConfig;
   readonly logger: Logger;
   readonly phoneReceiver?: PhoneReceiver;
+  readonly phoneRecEnvironment?: PhoneRecFlowOptions;
+  readonly phoneSetupFlow?: ActionFlow;
   readonly additionalFlows?: ReadonlyMap<string, ActionFlow>;
 }
 
@@ -46,7 +49,8 @@ export function createAskKiroComposition(options: AskKiroCompositionOptions): As
     ["ask-kiro", basket],
     ["screenshot", createScreenshotFlow(options.automation, focus)],
     ["rec.screen", createScreenRecordFlow(options.automation, focus)],
-    ["rec.phone", createPhoneRecFlow(options.automation, focus, phoneReceiver)],
+    ["rec.phone", createPhoneRecFlow(options.automation, focus, phoneReceiver, options.phoneRecEnvironment)],
+    ...(options.phoneSetupFlow === undefined ? [] : [["rec.phone-setup", options.phoneSetupFlow] as const]),
     ...promptFlows,
     ...snippetFlows,
     ...(options.additionalFlows === undefined ? [] : [...options.additionalFlows.entries()]),

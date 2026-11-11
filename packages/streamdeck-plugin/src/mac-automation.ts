@@ -10,6 +10,7 @@ import {
   KiroNotRunning,
   MissingToolError,
   PermissionError,
+  QrPresentationError,
   type AutomationPort,
   type Pasteboard,
   type Shortcut,
@@ -157,6 +158,23 @@ export class MacAutomation implements AutomationPort {
 
   delay(ms: number): Promise<void> {
     return this.sleep(ms);
+  }
+
+  async presentPng(path: string): Promise<void> {
+    try {
+      await this.exec("open", ["-a", "Preview", path]);
+    } catch {
+      throw new QrPresentationError();
+    }
+  }
+
+  async localHostName(): Promise<string | undefined> {
+    try {
+      const result = await this.exec("scutil", ["--get", "LocalHostName"]);
+      return result.stdout.trim() || undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   async captureRegion(outputPath: string): Promise<string | "cancelled"> {

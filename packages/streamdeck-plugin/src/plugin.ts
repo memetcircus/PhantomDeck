@@ -1,3 +1,4 @@
+import { networkInterfaces } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
@@ -11,6 +12,10 @@ import {
   Renderer,
   createHookServer,
   createPhoneReceiver,
+  createPhoneSetupFlow,
+  defaultConfigPath,
+  lanIpv4Addresses,
+  sweepQrArtifacts,
   createKeyImageResolver,
   createSceneLibrary,
   createSceneScheduler,
@@ -25,7 +30,8 @@ import { generatedKeysDir, generatedScenesDir } from "./generated-dir";
 import { createHealthWiring, createNodeHealthFs, createNodeTimer, defaultSessionsRoot } from "./health-wiring";
 import { MacAutomation } from "./mac-automation";
 import { ProfileManager } from "./profile-manager";
-import { SlotAction } from "./slot-action";
+import { SlotAction, applyFlowFeedback } from "./slot-action";
+import { PhoneRecGesture } from "./phone-rec-gesture";
 import { createAskKiroComposition } from "./ask-kiro-composition";
 import { createStopComposition } from "./stop-composition";
 
@@ -41,6 +47,9 @@ const logger: Logger = streamDeck.logger;
 void sweepTempDirs().then((removed) => {
   if (removed.length > 0) logger.info(`Removed ${removed.length} stale PhantomDeck temporary ${removed.length === 1 ? "directory" : "directories"}`);
 }).catch(() => logger.warn("Could not sweep stale PhantomDeck temporary directories"));
+void sweepQrArtifacts().then((removed) => {
+  if (removed.length > 0) logger.info(`Removed ${removed.length} stale PhantomDeck QR artifact ${removed.length === 1 ? "directory" : "directories"}`);
+}).catch(() => logger.warn("Could not sweep stale PhantomDeck QR artifacts"));
 
 const { config, fellBack } = loadConfig();
 if (fellBack.length > 0) logger.warn(`Invalid config fields fell back to defaults: ${fellBack.join(", ")}`);
@@ -131,17 +140,41 @@ const stopFlow = createStopComposition({
   store,
   cancelAnimation: () => renderer?.cancelAnimation(),
 });
+const phoneReceiver = createPhoneReceiver({
+  receiverPort: config.receiverPort,
+  receiverToken: config.receiverToken,
+});
+const phoneSetupFlow = createPhoneSetupFlow({
+  receiverPort: config.receiverPort,
+  receiverToken: config.receiverToken,
+  configPath: defaultConfigPath(),
+  getIdentity: async () => ({
+    localHostName: await automation.localHostName(),
+    lanIpv4Addresses: lanIpv4Addresses(networkInterfaces()),
+  }),
+  presentation: automation,
+});
 const askKiroComposition = createAskKiroComposition({
   automation,
   config,
   logger,
-  phoneReceiver: createPhoneReceiver({ receiverPort: config.receiverPort, receiverToken: config.receiverToken }),
+  phoneReceiver,
+  phoneRecEnvironment: {
+    localHostName: () => automation.localHostName(),
+    networkInterfaces,
+  },
+  phoneSetupFlow,
   additionalFlows: new Map([
     ["stop", stopFlow],
     ["term-to-chat", createTermToChatFlow(automation)],
   ]),
 });
 const actionRunner = askKiroComposition.runner;
+const phoneGesture = new PhoneRecGesture({
+  capture: () => actionRunner.run("rec.phone"),
+  setup: () => actionRunner.run("rec.phone-setup"),
+  onResult: (result, pos) => void applyFlowFeedback(deck, pos, result),
+});
 
 streamDeck.actions.registerAction(
   new SlotAction({
@@ -149,6 +182,7 @@ streamDeck.actions.registerAction(
     registry: keyRegistry,
     deck,
     runner: actionRunner,
+    phoneGesture,
     onKeyVisible: (pos) => renderer?.renderPosition(pos),
   }),
 );

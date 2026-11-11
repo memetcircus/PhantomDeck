@@ -6,9 +6,11 @@
   "type": "module",
   "main": "src/index.ts",
   "dependencies": {
-    "busboy": "^1.6.0"
+    "busboy": "^1.6.0",
+    "qrcode": "1.5.4"
   },
   "devDependencies": {
-    "@types/busboy": "^1.5.5"
+    "@types/busboy": "^1.5.5",
+    "@types/qrcode": "1.5.5"
   }
 }

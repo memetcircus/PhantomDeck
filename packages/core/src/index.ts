@@ -178,5 +178,37 @@ export {
   RECEIVER_BIND_HOST,
   RECEIVER_UPLOAD_PREFIX,
   isValidReceiverToken,
+  loadOrCreateReceiverToken,
 } from "./receiver/phone-receiver";
 export type { PhoneReceiverOptions, ReceiverResult, ReceiverResultStatus } from "./receiver/phone-receiver";
+export {
+  isValidReceiverPort,
+  isUsableLanIpv4,
+  normalizeLocalHostName,
+  resolveReceiverUrl,
+  selectStableLanIpv4,
+  NetworkIdentityUnavailable,
+} from "./qr/receiver-url";
+export type { ReceiverUrl, ReceiverUrlInput, ReceiverUrlSource } from "./qr/receiver-url";
+export {
+  createNodeQrCodeGenerator,
+  createPhoneSetupFlow,
+  createQrArtifactStore,
+  sweepQrArtifacts,
+  PHONE_SETUP_LONG_PRESS_MS,
+  QR_ARTIFACT_PREFIX,
+  QR_CLEANUP_DELAY_MS,
+  QR_OPTIONS,
+  QR_PNG_NAME,
+  QrPresentationError,
+} from "./qr/qr-setup";
+export type {
+  PhoneSetupFlowOptions,
+  PhoneSetupReceiverConfig,
+  QrArtifactStore,
+  QrArtifactStoreOptions,
+  QrCodeGenerator,
+  QrIdentity,
+  QrPresentationPort,
+  QrSweepOptions,
+} from "./qr/qr-setup";

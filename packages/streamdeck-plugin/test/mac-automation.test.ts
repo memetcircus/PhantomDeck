@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { KiroNotRunning, PermissionError, Unknown } from "@phantomdeck/core";
+import { KiroNotRunning, PermissionError, QrPresentationError, Unknown } from "@phantomdeck/core";
 import { MacAutomation, type ExecFile } from "../src/mac-automation";
 
 const DIR = "/scripts/jxa";
@@ -168,6 +168,38 @@ describe("MacAutomation", () => {
       name: "MissingToolError",
       tool: "ffmpeg",
     });
+  });
+
+  it("presents QR PNGs with Preview through separated open arguments", async () => {
+    const calls: { file: string; args: string[] }[] = [];
+    const auto = new MacAutomation({
+      execFile: async (file, args) => {
+        calls.push({ file, args });
+        return { stdout: "", stderr: "" };
+      },
+    });
+    await auto.presentPng("/private/phantomdeck-qr-a/phone-rec-upload.png");
+    expect(calls).toEqual([{
+      file: "open",
+      args: ["-a", "Preview", "/private/phantomdeck-qr-a/phone-rec-upload.png"],
+    }]);
+  });
+
+  it("sanitizes Preview failures", async () => {
+    const auto = new MacAutomation({
+      execFile: async () => { throw { code: 1, stderr: "secret path" }; },
+    });
+    await expect(auto.presentPng("/private/secret.png")).rejects.toBeInstanceOf(QrPresentationError);
+  });
+
+  it("reads LocalHostName with scutil through an argument array", async () => {
+    const { auto, calls } = setup(ok("Phantom-Mac\n"));
+    await expect(auto.localHostName()).resolves.toBe("Phantom-Mac");
+    expect(calls).toEqual([{ file: "scutil", args: ["--get", "LocalHostName"] }]);
+  });
+
+  it("treats a failed scutil lookup as an unavailable hostname", async () => {
+    await expect(new MacAutomation({ execFile: async () => { throw { code: 1, stderr: "secret" }; } }).localHostName()).resolves.toBeUndefined();
   });
 
   it("KiroNotRunning is exported by core", () => {

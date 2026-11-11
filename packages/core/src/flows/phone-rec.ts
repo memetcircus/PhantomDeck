@@ -4,6 +4,7 @@ import type { ChatFocusStrategy } from "../automation/chat-focus";
 import type { AutomationPort, Pasteboard, TempDir } from "../automation/port";
 import type { Shortcut } from "../automation/shortcut";
 import type { PhoneReceiver, ReceiverResult } from "../receiver/phone-receiver";
+import { isUsableLanIpv4, resolveReceiverUrl } from "../qr/receiver-url";
 import type { ActionFlow, FlowResult } from "./action-runner";
 
 const PASTE: Shortcut = { key: "v", modifiers: ["cmd"] };
@@ -19,6 +20,9 @@ export type PhoneRecAutomation = Pick<AutomationPort, "extractFrames" | "pressSh
 export type PhoneRecFocus = Pick<ChatFocusStrategy, "ensure">;
 
 export interface PhoneRecEnvironment {
+  /** The stable value from `scutil --get LocalHostName` when available. */
+  readonly localHostName?: () => string | undefined | Promise<string | undefined>;
+  /** Backward-compatible identity seam used by existing callers and tests. */
   readonly hostName?: () => string;
   readonly networkInterfaces?: () => NodeJS.Dict<NetworkInterfaceInfo[]>;
 }
@@ -49,7 +53,7 @@ export function lanIpv4Addresses(
   for (const entries of Object.values(interfaces)) {
     for (const entry of entries ?? []) {
       const family = entry.family as string | number;
-      if ((family === "IPv4" || family === 4) && !entry.internal && !addresses.includes(entry.address)) {
+      if ((family === "IPv4" || family === 4) && !entry.internal && isUsableLanIpv4(entry.address) && !addresses.includes(entry.address)) {
         addresses.push(entry.address);
       }
     }
@@ -62,9 +66,9 @@ export function phoneRecNotification(
   addresses: readonly string[],
   port: number,
   uploadPath: string,
+  resolvedUrl?: string,
 ): { message: string; url: string } {
-  const urlHost = addresses[0] ?? host;
-  const url = `http://${urlHost}:${port}${uploadPath}`;
+  const url = resolvedUrl ?? `http://${addresses[0] ?? host}:${port}${uploadPath}`;
   return {
     url,
     message: [
@@ -127,6 +131,7 @@ export function createPhoneRecFlow(
   const startupTimeoutMs = options.startupTimeoutMs ?? PHONE_REC_STARTUP_TIMEOUT_MS;
   const yieldToServer = options.yieldToServer ?? yieldOnce;
   const getHostName = options.hostName ?? hostname;
+  const getLocalHostName = options.localHostName;
   const getInterfaces = options.networkInterfaces ?? networkInterfaces;
 
   return {
@@ -137,15 +142,32 @@ export function createPhoneRecFlow(
         await waitForReceiver(receiver, startupTimeoutMs, yieldToServer);
         const port = receiver.port();
         const uploadPath = receiver.uploadPath();
-        if (port === undefined || uploadPath === undefined) {
+        const receiverToken = receiver.token();
+        if (
+          port === undefined ||
+          uploadPath === undefined ||
+          receiverToken === undefined
+        ) {
           throw new Error("Phone receiver did not publish an upload URL");
         }
 
+        const hostIdentity = getLocalHostName?.();
+        const hostName = typeof hostIdentity === "string" || hostIdentity === undefined
+          ? hostIdentity
+          : await hostIdentity;
+        const addresses = lanIpv4Addresses(getInterfaces());
+        const resolved = resolveReceiverUrl({
+          receiverPort: port,
+          receiverToken,
+          localHostName: hostName,
+          lanIpv4Addresses: addresses,
+        });
         const notification = phoneRecNotification(
           getHostName(),
-          lanIpv4Addresses(getInterfaces()),
+          addresses,
           port,
           uploadPath,
+          resolved.url,
         );
         await automation.notify("Phone Rec", notification.message);
 

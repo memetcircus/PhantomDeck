@@ -1,7 +1,8 @@
 import { action, SingletonAction } from "@elgato/streamdeck";
-import type { KeyDownEvent, WillAppearEvent, WillDisappearEvent } from "@elgato/streamdeck";
+import type { KeyDownEvent, KeyUpEvent, WillAppearEvent, WillDisappearEvent } from "@elgato/streamdeck";
 import type { KeyRegistry, FlowResult, Pos, RunEffect } from "@phantomdeck/core";
 import type { KeyHandle, PluginDeckPort } from "./deck-port";
+import type { PhoneRecGesture } from "./phone-rec-gesture";
 
 export const SLOT_ACTION_UUID = "com.phantomdeck.deck.slot";
 
@@ -15,7 +16,7 @@ export interface SlotEvent {
  * Narrows an SDK event to what the slot action reads. The slot is declared as a Keypad
  * action in the manifest, so its action is a key action; multi-action payloads have no coordinates.
  */
-function slotEvent(ev: WillAppearEvent | WillDisappearEvent | KeyDownEvent): SlotEvent {
+function slotEvent(ev: WillAppearEvent | WillDisappearEvent | KeyDownEvent | KeyUpEvent): SlotEvent {
   const payload = ev.payload as { coordinates?: { row: number; column: number } };
   return { action: ev.action as unknown as SlotEvent["action"], payload };
 }
@@ -30,6 +31,8 @@ export interface SlotActionOptions {
   deck: PluginDeckPort;
   /** Runs the effect returned by the store and presents its feedback on the pressed key. */
   runner?: { run(actionId: string): Promise<FlowResult> };
+  /** Defers the Phone Rec action until release so a long hold can open QR setup. */
+  phoneGesture?: PhoneRecGesture;
   /** Called after a key is registered and the store knows it, so the plugin can draw it. */
   onKeyVisible?: (pos: Pos) => void;
 }
@@ -89,6 +92,7 @@ export class SlotAction extends SingletonAction {
     const pos = this.known.get(id) ?? toPos(ev.payload.coordinates);
     if (pos === undefined) return;
     this.known.delete(id);
+    this.opts.phoneGesture?.cancel(pos);
     this.opts.registry.unregister(id);
     this.opts.deck.detach(id, pos);
     this.opts.store.keyLost(pos);
@@ -100,8 +104,24 @@ export class SlotAction extends SingletonAction {
     if (pos === undefined) return;
     const effect = this.opts.store.press(pos);
     if (!isRunEffect(effect) || this.opts.runner === undefined) return;
+    if (effect.action === "rec.phone" && this.opts.phoneGesture !== undefined) {
+      this.opts.phoneGesture.start(pos);
+      return;
+    }
+    this.runEffect(effect.action, pos);
+  }
+
+  override onKeyUp(sdkEvent: KeyUpEvent): void {
+    if (this.opts.phoneGesture === undefined) return;
+    const ev = slotEvent(sdkEvent);
+    const pos = toPos(ev.payload.coordinates);
+    if (pos !== undefined) this.opts.phoneGesture.release(pos);
+  }
+
+  private runEffect(actionId: string, pos: Pos): void {
+    if (this.opts.runner === undefined) return;
     void this.opts.runner
-      .run(effect.action)
+      .run(actionId)
       .then((result) => applyFlowFeedback(this.opts.deck, pos, result))
       // ActionRunner contains flow failures. This final guard also protects the
       // SDK event callback if a custom runner violates that contract.
