@@ -1,0 +1,212 @@
+import { describe, expect, it, vi } from "vitest";
+import fc from "fast-check";
+import { ActionRunner } from "../src/flows/action-runner";
+import {
+  createPhoneRecFlow,
+  selectEvenlySpreadFrames,
+  type PhoneRecAutomation,
+} from "../src/flows/phone-rec";
+import { MissingToolError } from "../src/automation/osa-error";
+import type { PhoneReceiver, ReceiverResult } from "../src/receiver/phone-receiver";
+import { FakeAutomation } from "./fakes/fake-automation";
+
+class FakeReceiver implements PhoneReceiver {
+  private resolve!: (result: ReceiverResult) => void;
+  private readonly resultPromise: Promise<ReceiverResult>;
+  listening = false;
+  readonly cleanup = vi.fn(async () => {});
+
+  constructor(private readonly result: ReceiverResult) {
+    this.resultPromise = new Promise((resolve) => {
+      this.resolve = resolve;
+    });
+  }
+
+  start(): Promise<ReceiverResult> {
+    this.listening = true;
+    return this.resultPromise;
+  }
+  async stop(): Promise<void> {
+    if (!this.listening) return;
+    this.listening = false;
+    this.resolve({ success: false, status: "stopped" });
+  }
+  isListening(): boolean { return this.listening; }
+  port(): number | undefined { return this.listening ? 9959 : undefined; }
+  address(): string | undefined { return this.listening ? "0.0.0.0" : undefined; }
+  token(): string | undefined { return "test-token"; }
+  uploadPath(): string | undefined { return this.listening ? "/upload/test-token" : undefined; }
+  finish(result = this.result): void {
+    this.listening = false;
+    this.resolve(result);
+  }
+  upload(result = this.result): void {
+    this.finish(result);
+  }
+}
+
+function mediaResult(contentType: string, cleanup: () => Promise<void>): ReceiverResult {
+  return {
+    success: true,
+    status: "uploaded",
+    filePath: "/private/phantomdeck/upload.bin",
+    contentType,
+    cleanup,
+  };
+}
+
+function flowAutomation(options: { frames?: string[] } = {}): FakeAutomation & PhoneRecAutomation {
+  return new FakeAutomation({ clipboardText: "clipboard before", frames: options.frames }) as FakeAutomation & PhoneRecAutomation;
+}
+
+describe("Phone Rec frame selection", () => {
+  /** **Validates: Requirements 21.7** */
+  it("selects at most eight ordered, evenly spread frames including both ends", () => {
+    fc.assert(
+      fc.property(fc.array(fc.integer(), { minLength: 1, maxLength: 100 }), (frames) => {
+        const selected = selectEvenlySpreadFrames(frames);
+        expect(selected.length).toBe(Math.min(frames.length, 8));
+        expect(selected[0]).toBe(frames[0]);
+        expect(selected.at(-1)).toBe(frames.at(-1));
+        const expected = frames.length <= 8
+          ? frames
+          : Array.from({ length: 8 }, (_, index) => frames[Math.round(index * (frames.length - 1) / 7)]);
+        expect(selected).toEqual(expected);
+      }),
+    );
+  });
+
+  it("returns an empty selection for an empty input", () => {
+    expect(selectEvenlySpreadFrames([])).toEqual([]);
+  });
+});
+
+describe("Phone Rec flow", () => {
+  it("notifies with host, LAN addresses and the complete upload URL, then pastes a photo", async () => {
+    const automation = flowAutomation();
+    const receiver = new FakeReceiver(mediaResult("image/jpeg", async () => {}));
+    const focus = { ensure: vi.fn(async () => {}) };
+    const flow = createPhoneRecFlow(automation, focus, receiver, {
+      pasteDelayMs: 0,
+      hostName: () => "phantom-mac",
+      networkInterfaces: () => ({
+        en0: [
+          { address: "192.168.1.44", netmask: "255.255.255.0", family: "IPv4", mac: "" , internal: false, cidr: "192.168.1.44/24" },
+          { address: "127.0.0.1", netmask: "255.0.0.0", family: "IPv4", mac: "", internal: true, cidr: "127.0.0.1/8" },
+        ],
+      }),
+    });
+
+    const run = flow.run();
+    await Promise.resolve();
+    const notification = automation.calls.find((call) => call.method === "notify");
+    expect(notification?.args).toEqual([
+      "Phone Rec",
+      expect.stringContaining("Host: phantom-mac"),
+    ]);
+    expect(String(notification?.args[1])).toContain("192.168.1.44");
+    expect(String(notification?.args[1])).toContain("http://192.168.1.44:9959/upload/test-token");
+
+    receiver.upload();
+    await expect(run).resolves.toEqual({ feedback: "ok" });
+    expect(focus.ensure).toHaveBeenCalledOnce();
+    expect(automation.methodNames).toEqual([
+      "notify",
+      "pasteboard.snapshot",
+      "pasteboard.writeFileRefs",
+      "pressShortcut",
+      "delay",
+      "pasteboard.restore",
+    ]);
+    expect(automation.clipboardText).toBe("clipboard before");
+  });
+
+  it("extracts, selects and pastes video frames in one clipboard transaction, then cleans both temp directories", async () => {
+    const automation = flowAutomation({ frames: Array.from({ length: 20 }, (_, i) => `/frames/${i}.jpg`) });
+    const receiverCleanup = vi.fn(async () => {});
+    const receiver = new FakeReceiver(mediaResult("video/mp4", receiverCleanup));
+    const focus = { ensure: vi.fn(async () => {}) };
+    const flow = createPhoneRecFlow(automation, focus, receiver, { pasteDelayMs: 0 });
+
+    const run = flow.run();
+    await Promise.resolve();
+    receiver.upload();
+    await expect(run).resolves.toEqual({ feedback: "ok" });
+
+    expect(automation.calls.filter((call) => call.method === "extractFrames")).toHaveLength(1);
+    expect(automation.calls.filter((call) => call.method === "pasteboard.snapshot")).toHaveLength(1);
+    expect(automation.calls.filter((call) => call.method === "pasteboard.restore")).toHaveLength(1);
+    expect(automation.calls.filter((call) => call.method === "pasteboard.writeFileRefs").map((call) => call.args[0])).toEqual([
+      ["/frames/0.jpg"],
+      ["/frames/3.jpg"],
+      ["/frames/5.jpg"],
+      ["/frames/8.jpg"],
+      ["/frames/11.jpg"],
+      ["/frames/14.jpg"],
+      ["/frames/16.jpg"],
+      ["/frames/19.jpg"],
+    ]);
+    expect(automation.tempDirs).toHaveLength(1);
+    expect(automation.tempDirs[0]).toMatchObject({ disposed: true });
+    expect(receiverCleanup).toHaveBeenCalledOnce();
+    expect(automation.clipboardText).toBe("clipboard before");
+  });
+
+  it("does not touch the clipboard when the receiver times out", async () => {
+    const automation = flowAutomation();
+    const receiver = new FakeReceiver({ success: false, status: "timeout" });
+    const focus = { ensure: vi.fn(async () => {}) };
+    const run = createPhoneRecFlow(automation, focus, receiver).run();
+    await Promise.resolve();
+    receiver.finish();
+
+    await expect(run).resolves.toEqual({ feedback: "ignored" });
+    expect(focus.ensure).not.toHaveBeenCalled();
+    expect(automation.methodNames).toEqual(["notify"]);
+    expect(automation.clipboardText).toBe("clipboard before");
+  });
+
+  it("cleans uploaded and extracted files when media processing fails", async () => {
+    const automation = flowAutomation();
+    automation.extractFrames = async () => {
+      throw new Error("conversion failed");
+    };
+    const receiverCleanup = vi.fn(async () => {});
+    const receiver = new FakeReceiver(mediaResult("video/mp4", receiverCleanup));
+    const focus = { ensure: vi.fn(async () => {}) };
+    const run = createPhoneRecFlow(automation, focus, receiver, { pasteDelayMs: 0 }).run();
+    await Promise.resolve();
+    receiver.upload();
+
+    await expect(run).rejects.toThrow("conversion failed");
+    expect(receiverCleanup).toHaveBeenCalledOnce();
+    expect(automation.tempDirs[0]).toMatchObject({ disposed: true });
+    expect(automation.clipboardText).toBe("clipboard before");
+  });
+
+  it("uses the existing named missing-tool notification path", async () => {
+    const automation = flowAutomation();
+    automation.extractFrames = async () => {
+      throw new MissingToolError("ffmpeg");
+    };
+    const receiver = new FakeReceiver(mediaResult("video/mp4", async () => {}));
+    const notifications: Array<{ title: string; message: string }> = [];
+    const runner = new ActionRunner({
+      flows: new Map([["rec.phone", createPhoneRecFlow(automation, { ensure: async () => {} }, receiver, { pasteDelayMs: 0 })]]),
+      automation: {
+        notify: async (title, message) => {
+          notifications.push({ title, message });
+        },
+      },
+    });
+    const run = runner.run("rec.phone");
+    await Promise.resolve();
+    receiver.upload();
+
+    await expect(run).resolves.toEqual({ feedback: "alert" });
+    expect(notifications.at(-1)).toEqual({
+      title: "Tool required",
+      message: "Missing required tool: ffmpeg",
+    });
+  });
+});

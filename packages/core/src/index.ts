@@ -124,6 +124,15 @@ export type {
   ScreenRecordFocus,
 } from "./flows/screen-rec";
 export {
+  createPhoneRecFlow,
+  lanIpv4Addresses,
+  phoneRecNotification,
+  selectEvenlySpreadFrames,
+  PHONE_REC_PASTE_DELAY_MS,
+  PHONE_REC_STARTUP_TIMEOUT_MS,
+} from "./flows/phone-rec";
+export type { PhoneRecAutomation, PhoneRecEnvironment, PhoneRecFlowOptions, PhoneRecFocus } from "./flows/phone-rec";
+export {
   BasketFlow,
   createBasketFlow,
   decide,

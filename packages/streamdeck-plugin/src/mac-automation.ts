@@ -1,5 +1,5 @@
 import { execFile as nodeExecFile } from "node:child_process";
-import { stat } from "node:fs/promises";
+import { readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -8,6 +8,7 @@ import {
   deserializeSnapshot,
   serializeSnapshot,
   KiroNotRunning,
+  MissingToolError,
   PermissionError,
   type AutomationPort,
   type Pasteboard,
@@ -39,7 +40,7 @@ export const defaultExecFile: ExecFile = (file, args, options) =>
       (error, stdout, stderr) => {
         if (error) {
           const code = (error as { code?: unknown }).code;
-          reject({ code: typeof code === "number" ? code : 1, stderr: String(stderr ?? "") });
+          reject({ code: typeof code === "number" || typeof code === "string" ? code : 1, stderr: String(stderr ?? "") });
         } else {
           resolve({ stdout: String(stdout), stderr: String(stderr) });
         }
@@ -74,10 +75,6 @@ const MODIFIER_NAMES = {
   shift: "shift",
   cmd: "command",
 } as const;
-
-function notImplemented(name: string): never {
-  throw new Error(`MacAutomation.${name} is not implemented yet`);
-}
 
 export class MacAutomation implements AutomationPort {
   readonly pasteboard: Pasteboard = {
@@ -235,13 +232,47 @@ export class MacAutomation implements AutomationPort {
     args.push("--out", dest, src);
     await this.exec("/usr/bin/sips", args);
   }
-  extractFrames(_video: string, _destDir: string): Promise<string[]> {
-    return notImplemented("extractFrames"); // later task
+  async extractFrames(video: string, destDir: string): Promise<string[]> {
+    let probe: ExecResult;
+    try {
+      probe = await this.exec(
+        "ffprobe",
+        ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0:s=x", video],
+      );
+    } catch (error) {
+      if (isMissingExecutable(error)) throw new MissingToolError("ffprobe");
+      throw error;
+    }
+
+    const dimensions = /^(\d+)x(\d+)$/.exec(probe.stdout.trim());
+    if (dimensions === null) throw new Error("Could not read video dimensions");
+    const width = Number(dimensions[1]);
+    const height = Number(dimensions[2]);
+    const filter = height > width ? "transpose=1,fps=1,scale=1280:-2" : "fps=1,scale=1280:-2";
+    try {
+      await this.exec(
+        "ffmpeg",
+        ["-y", "-i", video, "-vf", filter, "-q:v", "4", join(destDir, "frame-%05d.jpg")],
+      );
+    } catch (error) {
+      if (isMissingExecutable(error)) throw new MissingToolError("ffmpeg");
+      throw error;
+    }
+
+    const names = (await readdir(destDir)).filter((name) => /^frame-\d{5}\.jpg$/.test(name)).sort();
+    return names.map((name) => join(destDir, name));
   }
 
   tempDir(): Promise<TempDir> {
     return createTempDir();
   }
+}
+
+function isMissingExecutable(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  const code = "code" in error ? error.code : undefined;
+  const message = "message" in error ? error.message : undefined;
+  return code === "ENOENT" || (typeof message === "string" && message.includes("ENOENT"));
 }
 
 function isMissingPathError(error: unknown): boolean {

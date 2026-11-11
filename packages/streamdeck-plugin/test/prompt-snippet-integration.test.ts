@@ -11,6 +11,7 @@ import {
   posOfIndex,
   type AutomationPort,
   type FlowResult,
+  type PhoneReceiver,
   type Pos,
   type RunEffect,
 } from "@phantomdeck/core";
@@ -52,6 +53,18 @@ function automationFixture(): AutomationPort {
     extractFrames: async () => [],
     tempDir: async () => ({ path: "/tmp/phantomdeck-test", dispose: async () => {} }),
     delay: async () => {},
+  };
+}
+
+function phoneReceiverFixture(): PhoneReceiver {
+  return {
+    start: async () => ({ success: false, status: "timeout" }),
+    stop: async () => {},
+    isListening: () => true,
+    port: () => 9959,
+    address: () => "0.0.0.0",
+    token: () => "test-token",
+    uploadPath: () => "/upload/test-token",
   };
 }
 
@@ -102,13 +115,14 @@ describe("live prompt and snippet integration", () => {
     });
     const liveIds = [...composition.catalogue.keys()];
 
-    expect(liveIds).toEqual(["ask-kiro", "screenshot", "rec.screen", ...PHASE_ONE_IDS]);
-    expect(liveIds).toHaveLength(3 + PHASE_ONE_IDS.length);
+    expect(liveIds).toEqual(["ask-kiro", "screenshot", "rec.screen", "rec.phone", ...PHASE_ONE_IDS]);
+    expect(liveIds).toHaveLength(4 + PHASE_ONE_IDS.length);
     expect(new Set(liveIds).size).toBe(liveIds.length);
     for (const id of PHASE_ONE_IDS) expect(composition.catalogue.get(id)).toBeDefined();
     expect(composition.catalogue.get("ask-kiro")).toBe(composition.basket);
     expect(composition.catalogue.get("screenshot")).toBeDefined();
     expect(composition.catalogue.get("rec.screen")).toBeDefined();
+    expect(composition.catalogue.get("rec.phone")).toBeDefined();
   });
 
   it("runs the registered screenshot flow through the live composition", async () => {
@@ -129,6 +143,17 @@ describe("live prompt and snippet integration", () => {
     });
 
     await expect(composition.runner.run("rec.screen")).resolves.toEqual({ feedback: "ignored" });
+  });
+
+  it("runs the registered phone-record flow through the live composition", async () => {
+    const composition = createAskKiroComposition({
+      automation: automationFixture(),
+      config,
+      logger,
+      phoneReceiver: phoneReceiverFixture(),
+    });
+
+    await expect(composition.runner.run("rec.phone")).resolves.toEqual({ feedback: "ignored" });
   });
 
   it("reaches every phase-1 prompt and snippet through SlotAction once", async () => {

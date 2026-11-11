@@ -5,19 +5,23 @@ import {
   createPromptSendFlows,
   createScreenshotFlow,
   createScreenRecordFlow,
+  createPhoneRecFlow,
   createSnippetPasteFlows,
+  createPhoneReceiver,
   type ActionFlow,
   type ActionNotificationPort,
   type AutomationPort,
   type BasketFlow,
   type ChatFocusConfig,
   type Logger,
+  type PhoneReceiver,
 } from "@phantomdeck/core";
 
 export interface AskKiroCompositionOptions {
   readonly automation: AutomationPort;
   readonly config: ChatFocusConfig;
   readonly logger: Logger;
+  readonly phoneReceiver?: PhoneReceiver;
   readonly additionalFlows?: ReadonlyMap<string, ActionFlow>;
 }
 
@@ -37,10 +41,12 @@ export function createAskKiroComposition(options: AskKiroCompositionOptions): As
   });
   const promptFlows = createPromptSendFlows(options.automation, focus);
   const snippetFlows = createSnippetPasteFlows(options.automation, focus);
+  const phoneReceiver = options.phoneReceiver ?? createPhoneReceiver();
   const catalogue = new Map<string, ActionFlow>([
     ["ask-kiro", basket],
     ["screenshot", createScreenshotFlow(options.automation, focus)],
     ["rec.screen", createScreenRecordFlow(options.automation, focus)],
+    ["rec.phone", createPhoneRecFlow(options.automation, focus, phoneReceiver)],
     ...promptFlows,
     ...snippetFlows,
     ...(options.additionalFlows === undefined ? [] : [...options.additionalFlows.entries()]),

@@ -1,0 +1,192 @@
+import { hostname, networkInterfaces, type NetworkInterfaceInfo } from "node:os";
+import { withClipboard } from "../automation/clipboard-session";
+import type { ChatFocusStrategy } from "../automation/chat-focus";
+import type { AutomationPort, Pasteboard, TempDir } from "../automation/port";
+import type { Shortcut } from "../automation/shortcut";
+import type { PhoneReceiver, ReceiverResult } from "../receiver/phone-receiver";
+import type { ActionFlow, FlowResult } from "./action-runner";
+
+const PASTE: Shortcut = { key: "v", modifiers: ["cmd"] };
+
+export const PHONE_REC_PASTE_DELAY_MS = 250;
+export const PHONE_REC_STARTUP_TIMEOUT_MS = 5_000;
+
+export type PhoneRecAutomation = Pick<AutomationPort, "extractFrames" | "pressShortcut" | "tempDir" | "delay"> & {
+  readonly pasteboard: Pasteboard;
+  readonly notify: (title: string, message: string) => Promise<void>;
+};
+
+export type PhoneRecFocus = Pick<ChatFocusStrategy, "ensure">;
+
+export interface PhoneRecEnvironment {
+  readonly hostName?: () => string;
+  readonly networkInterfaces?: () => NodeJS.Dict<NetworkInterfaceInfo[]>;
+}
+
+export interface PhoneRecFlowOptions extends PhoneRecEnvironment {
+  readonly pasteDelayMs?: number;
+  readonly startupTimeoutMs?: number;
+  readonly yieldToServer?: () => Promise<void>;
+}
+
+/** Selects no more than `limit` frames at deterministic, evenly spaced indices. */
+export function selectEvenlySpreadFrames<T>(frames: readonly T[], limit = 8): T[] {
+  if (limit <= 0 || frames.length === 0) return [];
+  if (frames.length <= limit) return [...frames];
+  if (limit === 1) return [frames[0]!];
+
+  return Array.from({ length: limit }, (_, index) => {
+    const frameIndex = Math.round((index * (frames.length - 1)) / (limit - 1));
+    return frames[frameIndex]!;
+  });
+}
+
+/** Returns the non-internal IPv4 addresses that an iPhone can use on the LAN. */
+export function lanIpv4Addresses(
+  interfaces: NodeJS.Dict<NetworkInterfaceInfo[]> = networkInterfaces(),
+): string[] {
+  const addresses: string[] = [];
+  for (const entries of Object.values(interfaces)) {
+    for (const entry of entries ?? []) {
+      const family = entry.family as string | number;
+      if ((family === "IPv4" || family === 4) && !entry.internal && !addresses.includes(entry.address)) {
+        addresses.push(entry.address);
+      }
+    }
+  }
+  return addresses;
+}
+
+export function phoneRecNotification(
+  host: string,
+  addresses: readonly string[],
+  port: number,
+  uploadPath: string,
+): { message: string; url: string } {
+  const urlHost = addresses[0] ?? host;
+  const url = `http://${urlHost}:${port}${uploadPath}`;
+  return {
+    url,
+    message: [
+      `Host: ${host}`,
+      `LAN IPv4: ${addresses.length > 0 ? addresses.join(", ") : "none found"}`,
+      `Upload URL: ${url}`,
+    ].join("\n"),
+  };
+}
+
+async function yieldOnce(): Promise<void> {
+  await new Promise<void>((resolve) => setImmediate(resolve));
+}
+
+async function waitForReceiver(
+  receiver: PhoneReceiver,
+  timeoutMs: number,
+  yieldToServer: () => Promise<void>,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!receiver.isListening()) {
+    if (Date.now() >= deadline) throw new Error("Phone receiver did not start listening");
+    await yieldToServer();
+  }
+}
+
+async function stopQuietly(receiver: PhoneReceiver): Promise<void> {
+  try {
+    await receiver.stop();
+  } catch {
+    // Preserve the original flow error. The receiver owns its own stop logging.
+  }
+}
+
+async function pasteFiles(
+  automation: PhoneRecAutomation,
+  focus: PhoneRecFocus,
+  paths: readonly string[],
+  pasteDelayMs: number,
+): Promise<void> {
+  if (paths.length === 0) throw new Error("No media frames were produced");
+  await withClipboard(automation, async () => {
+    await focus.ensure();
+    for (const path of paths) {
+      await automation.pasteboard.writeFileRefs([path]);
+      await automation.pressShortcut(PASTE);
+      await automation.delay(pasteDelayMs);
+    }
+  });
+}
+
+/** Starts the one-shot LAN receiver and attaches the uploaded photo or video. */
+export function createPhoneRecFlow(
+  automation: PhoneRecAutomation,
+  focus: PhoneRecFocus,
+  receiver: PhoneReceiver,
+  options: PhoneRecFlowOptions = {},
+): ActionFlow {
+  const pasteDelayMs = options.pasteDelayMs ?? PHONE_REC_PASTE_DELAY_MS;
+  const startupTimeoutMs = options.startupTimeoutMs ?? PHONE_REC_STARTUP_TIMEOUT_MS;
+  const yieldToServer = options.yieldToServer ?? yieldOnce;
+  const getHostName = options.hostName ?? hostname;
+  const getInterfaces = options.networkInterfaces ?? networkInterfaces;
+
+  return {
+    submitsPrompt: false,
+    run: async (): Promise<FlowResult> => {
+      const resultPromise = receiver.start();
+      try {
+        await waitForReceiver(receiver, startupTimeoutMs, yieldToServer);
+        const port = receiver.port();
+        const uploadPath = receiver.uploadPath();
+        if (port === undefined || uploadPath === undefined) {
+          throw new Error("Phone receiver did not publish an upload URL");
+        }
+
+        const notification = phoneRecNotification(
+          getHostName(),
+          lanIpv4Addresses(getInterfaces()),
+          port,
+          uploadPath,
+        );
+        await automation.notify("Phone Rec", notification.message);
+
+        const result = await resultPromise;
+        if (!result.success || result.status !== "uploaded" || result.filePath === undefined) {
+          return { feedback: "ignored" };
+        }
+        return await processUpload(automation, focus, result, pasteDelayMs);
+      } catch (error) {
+        await stopQuietly(receiver);
+        await resultPromise.catch(() => {});
+        throw error;
+      }
+    },
+  };
+}
+
+async function processUpload(
+  automation: PhoneRecAutomation,
+  focus: PhoneRecFocus,
+  result: ReceiverResult,
+  pasteDelayMs: number,
+): Promise<FlowResult> {
+  let framesTemp: TempDir | undefined;
+  try {
+    if (result.contentType?.startsWith("image/") === true) {
+      await pasteFiles(automation, focus, [result.filePath!], pasteDelayMs);
+      return { feedback: "ok" };
+    }
+    if (!result.contentType?.startsWith("video/")) {
+      throw new Error("Receiver returned an unsupported media type");
+    }
+
+    framesTemp = await automation.tempDir();
+    const frames = selectEvenlySpreadFrames(
+      await automation.extractFrames(result.filePath!, framesTemp.path),
+    );
+    await pasteFiles(automation, focus, frames, pasteDelayMs);
+    return { feedback: "ok" };
+  } finally {
+    await framesTemp?.dispose();
+    await result.cleanup?.();
+  }
+}

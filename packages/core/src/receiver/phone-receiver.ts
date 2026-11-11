@@ -33,6 +33,8 @@ export interface ReceiverResult {
   readonly contentType?: string;
   readonly size?: number;
   readonly error?: string;
+  /** Disposes the private upload directory after the flow consumes the file. */
+  readonly cleanup?: () => Promise<void>;
 }
 
 export interface PhoneReceiverOptions {
@@ -378,6 +380,7 @@ export function createPhoneReceiver(defaults: PhoneReceiverOptions = {}): PhoneR
     if (timer !== undefined) clearTimeout(timer);
     timer = undefined;
     const temp = preserveUpload ? undefined : activeTemp;
+    const uploadCleanup = preserveUpload && activeTemp !== undefined ? () => activeTemp!.dispose() : undefined;
     activeTemp = preserveUpload ? activeTemp : undefined;
     const closing = server;
     server = undefined;
@@ -399,7 +402,7 @@ export function createPhoneReceiver(defaults: PhoneReceiverOptions = {}): PhoneR
     });
     completion = closePromise.then(async () => {
       await temp?.dispose();
-      resolveResult?.(result);
+      resolveResult?.(uploadCleanup === undefined ? result : { ...result, cleanup: uploadCleanup });
       resolveResult = undefined;
     });
   };

@@ -125,9 +125,49 @@ describe("MacAutomation", () => {
     ]);
   });
 
-  it("unimplemented members throw", () => {
-    const { auto } = setup(ok());
-    expect(() => auto.extractFrames("/x", "/y")).toThrow(/not implemented/);
+  it("extractFrames probes dimensions and invokes ffmpeg with fps, scaling and portrait rotation", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "pd-phone-frames-"));
+    const calls: { file: string; args: string[] }[] = [];
+    const auto = new MacAutomation({
+      execFile: async (file, args) => {
+        calls.push({ file, args });
+        if (file === "ffprobe") return { stdout: "720x1280\n", stderr: "" };
+        await writeFile(join(dir, "frame-00001.jpg"), "jpeg");
+        await writeFile(join(dir, "frame-00002.jpg"), "jpeg");
+        return { stdout: "", stderr: "" };
+      },
+    });
+    try {
+      await expect(auto.extractFrames("/upload/video.mov", dir)).resolves.toEqual([
+        join(dir, "frame-00001.jpg"),
+        join(dir, "frame-00002.jpg"),
+      ]);
+      expect(calls).toEqual([
+        {
+          file: "ffprobe",
+          args: ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0:s=x", "/upload/video.mov"],
+        },
+        {
+          file: "ffmpeg",
+          args: ["-y", "-i", "/upload/video.mov", "-vf", "transpose=1,fps=1,scale=1280:-2", "-q:v", "4", join(dir, "frame-%05d.jpg")],
+        },
+      ]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("maps missing ffmpeg to the named tool error", async () => {
+    const auto = new MacAutomation({
+      execFile: async (file) => {
+        if (file === "ffprobe") return { stdout: "1920x1080", stderr: "" };
+        throw { code: "ENOENT", stderr: "" };
+      },
+    });
+    await expect(auto.extractFrames("/upload/video.mp4", "/tmp/frames")).rejects.toMatchObject({
+      name: "MissingToolError",
+      tool: "ffmpeg",
+    });
   });
 
   it("KiroNotRunning is exported by core", () => {

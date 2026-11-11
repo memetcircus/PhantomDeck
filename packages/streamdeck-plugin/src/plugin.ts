@@ -10,6 +10,7 @@ import {
   ACTION_IDS,
   Renderer,
   createHookServer,
+  createPhoneReceiver,
   createKeyImageResolver,
   createSceneLibrary,
   createSceneScheduler,
@@ -134,6 +135,7 @@ const askKiroComposition = createAskKiroComposition({
   automation,
   config,
   logger,
+  phoneReceiver: createPhoneReceiver({ receiverPort: config.receiverPort, receiverToken: config.receiverToken }),
   additionalFlows: new Map([
     ["stop", stopFlow],
     ["term-to-chat", createTermToChatFlow(automation)],
