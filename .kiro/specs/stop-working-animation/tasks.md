@@ -17,7 +17,7 @@ The implementation is limited to the accepted Stop seam, the renderer/scheduler 
 
 ## Tasks
 
-- [ ] 1. Write the bug-condition exploration tests before the fix
+- [x] 1. Write the bug-condition exploration tests before the fix
   - **Property 1: Bug Condition** - Accepted Stop creates a hard animation boundary
   - **IMPORTANT**: Write and run these tests against the UNFIXED implementation. The expected failure confirms the defect; do not weaken the assertions or fix production code to make the exploration pass.
   - Encode `isBugCondition(input)` from the design: `workActive == true`, a working scene is visible, the scene scheduler is running, Stop is accepted, and a later scene write can be issued or can overwrite the idle restore.
@@ -32,7 +32,7 @@ The implementation is limited to the accepted Stop seam, the renderer/scheduler 
   - _Expected_Behavior: no scene write after the accepted Stop boundary, idle restore remains authoritative, and the configured source handler remains responsible for source-specific Stop behavior.
   - _Requirements: 1.1, 1.2_
 
-- [ ] 2. Write preservation property tests before the fix
+- [x] 2. Write preservation property tests before the fix
   - **Property 2: Preservation** - Non-buggy Stop and working-state behavior
   - **IMPORTANT**: Follow observation-first methodology. Run these tests against the UNFIXED implementation and verify they pass before changing production code.
   - Preserve hook-driven start behavior: a `prompt-submit` event enters the working view, starts the scheduler, and emits scene tiles for eligible scene cells without an accepted Stop.
@@ -48,10 +48,10 @@ The implementation is limited to the accepted Stop seam, the renderer/scheduler 
   - _Preservation: all non-bug-condition behaviors listed in the design's Preservation Requirements and Testing Strategy.
   - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.6_
 
-- [ ] 3. Implement the accepted-Stop animation lifecycle fix
+- [x] 3. Implement the accepted-Stop animation lifecycle fix
   - Apply only the changes required by the bug condition and preservation requirements. Keep IDE and CLI source behavior separate from renderer invalidation.
 
-  - [ ] 3.1 Add a source-neutral accepted-Stop animation callback
+  - [x] 3.1 Add a source-neutral accepted-Stop animation callback
     - Extend `StopFlowOptions` and the accepted Stop path in `packages/core/src/flows/stop.ts` with an optional synchronous callback or equivalent animation-control port.
     - Invoke the callback exactly once only after `workActive` is confirmed and before awaiting the selected IDE or CLI handler. Do not invoke it for idle Stop, missing handlers, or rejected presses.
     - Keep the callback side-effect-only: it invalidates/stops rendering but does not call `stopKey()`, send `session/cancel`, send a keyboard shortcut, or change work state itself.
@@ -61,7 +61,7 @@ The implementation is limited to the accepted Stop seam, the renderer/scheduler 
     - _Preservation: IDE continues to call only `store.stopKey()`; CLI continues to invoke its configured handler and real `session/cancel` behavior.
     - _Requirements: 2.1, 2.2, 2.3, 3.4, 3.5, 3.6_
 
-  - [ ] 3.2 Make scheduler stop generation-safe
+  - [x] 3.2 Make scheduler stop generation-safe
     - Update `packages/core/src/scene/scheduler.ts` to maintain a monotonically increasing run generation. Starting a run creates a new generation; stopping invalidates the current generation even when clearing the interval is the only immediate operation.
     - Capture the generation and view epoch for each tick/batch. Before every scene-frame `setImage`, require `running`, the captured generation to still be current, and the renderer view epoch to still match. Re-check between writes so a Stop boundary from an earlier write prevents later writes in the same tick.
     - Clear `pending` only from a completion callback whose generation still matches the active run. A completion from an older or stopped run must not clear pending state for a restarted run or permit overlapping writes.
@@ -73,7 +73,7 @@ The implementation is limited to the accepted Stop seam, the renderer/scheduler 
     - _Preservation: existing scheduler frame, mood, missing-tile, pending, and write-failure behavior before the boundary remains unchanged.
     - _Requirements: 2.1, 2.2, 3.1, 3.2, 3.6_
 
-  - [ ] 3.3 Stop the scheduler before renderer restoration
+  - [x] 3.3 Stop the scheduler before renderer restoration
     - Update `packages/core/src/renderer.ts` so applying a view with no scene cells establishes the stop/invalidation boundary before drawing restored key cells. Retain the epoch bump and current-state key/title restoration.
     - Expose a focused renderer cancellation operation for the accepted Stop callback. It must invalidate the current scene run without changing router state, work state, or source-specific Stop behavior.
     - Ensure `renderPosition` never writes a scene tile when the scheduler is stopped or when its view epoch is obsolete. A key appearing during a scene still renders the current scene tile; a key appearing after Stop still renders its resting idle image.
@@ -84,7 +84,7 @@ The implementation is limited to the accepted Stop seam, the renderer/scheduler 
     - _Preservation: hook/timeout end and drawer transitions retain their current restoration and epoch behavior.
     - _Requirements: 2.1, 2.2, 3.2, 3.3_
 
-  - [ ] 3.4 Wire the animation callback without changing source-specific Stop handlers
+  - [x] 3.4 Wire the animation callback without changing source-specific Stop handlers
     - Pass the renderer's focused cancellation operation into the Stop flow at the composition boundary used by the plugin/core integration; do not import Stream Deck or renderer implementation details into the core Stop flow beyond the narrow callback/port contract.
     - Keep the IDE handler in `createStopHandlers` as `store.stopKey()` only. Do not add Cmd+Escape, Ctrl+C, or another cancellation shortcut.
     - Keep the CLI composition responsible for its real `session/cancel` request. The animation callback must not issue, duplicate, await, or reinterpret CLI cancellation.
@@ -95,7 +95,7 @@ The implementation is limited to the accepted Stop seam, the renderer/scheduler 
     - _Preservation: source-specific handlers, hook-driven state transitions, live-key routing, and idle feedback remain unchanged.
     - _Requirements: 2.1, 2.2, 2.3, 3.1, 3.2, 3.3, 3.4, 3.5, 3.6_
 
-  - [ ] 3.5 Re-run the bug-condition and preservation properties after the fix
+  - [x] 3.5 Re-run the bug-condition and preservation properties after the fix
     - **Property 1: Expected Behavior** - Accepted Stop invalidates the working animation
     - Re-run the SAME exploration tests from task 1; do not replace them with a weaker test. All bug-condition cases must now pass: no scene write after the boundary, no stale overwrite after idle restore, no stale completion clearing a restarted run, and the configured source handler remains intact.
     - **Property 2: Preservation** - Non-buggy Stop and working-state behavior
@@ -103,7 +103,7 @@ The implementation is limited to the accepted Stop seam, the renderer/scheduler 
     - Run the focused test files and record the complete passing command in the task result.
     - _Requirements: 2.1, 2.2, 2.3, 3.1, 3.2, 3.3, 3.4, 3.5, 3.6_
 
-- [ ] 4. Checkpoint - Validate the complete bugfix
+- [x] 4. Checkpoint - Validate the complete bugfix
   - Run `npm test` with Vitest in run mode and `npm run typecheck` from the repository root.
   - Confirm the new scheduler, renderer, Stop-flow, and integration tests pass together, including all fast-check properties.
   - Confirm no scene assets, timing constants, router transitions, hook payloads, keyboard automation, or CLI protocol files were changed outside the approved lifecycle seam.
