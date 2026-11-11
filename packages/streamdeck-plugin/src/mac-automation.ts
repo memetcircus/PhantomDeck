@@ -264,6 +264,7 @@ export class MacAutomation implements AutomationPort {
       probe = await this.exec(
         resolved.ffprobe.path,
         ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0:s=x", video],
+        { timeout: 10_000 },
       );
     } catch (error) {
       if (isMissingExecutable(error)) {
@@ -281,6 +282,7 @@ export class MacAutomation implements AutomationPort {
       await this.exec(
         resolved.ffmpeg.path,
         ["-y", "-i", video, "-vf", filter, "-q:v", "4", join(destDir, "frame-%05d.jpg")],
+        { timeout: 30_000 },
       );
     } catch (error) {
       if (isMissingExecutable(error)) {

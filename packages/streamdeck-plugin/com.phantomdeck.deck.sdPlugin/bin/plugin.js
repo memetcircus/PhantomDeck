@@ -21270,7 +21270,7 @@ class MacAutomation {
         const resolved = executables ?? resolveMediaExecutables(this.executableResolver);
         let probe;
         try {
-            probe = await this.exec(resolved.ffprobe.path, ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0:s=x", video]);
+            probe = await this.exec(resolved.ffprobe.path, ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0:s=x", video], { timeout: 10_000 });
         }
         catch (error) {
             if (isMissingExecutable(error)) {
@@ -21285,7 +21285,7 @@ class MacAutomation {
         const height = Number(dimensions[2]);
         const filter = height > width ? "transpose=1,fps=1,scale=1280:-2" : "fps=1,scale=1280:-2";
         try {
-            await this.exec(resolved.ffmpeg.path, ["-y", "-i", video, "-vf", filter, "-q:v", "4", join$1(destDir, "frame-%05d.jpg")]);
+            await this.exec(resolved.ffmpeg.path, ["-y", "-i", video, "-vf", filter, "-q:v", "4", join$1(destDir, "frame-%05d.jpg")], { timeout: 30_000 });
         }
         catch (error) {
             if (isMissingExecutable(error)) {

@@ -141,11 +141,11 @@ describe("MacAutomation", () => {
 
   it("extractFrames probes dimensions and invokes ffmpeg with fps, scaling and portrait rotation", async () => {
     const dir = await mkdtemp(join(tmpdir(), "pd-phone-frames-"));
-    const calls: { file: string; args: string[] }[] = [];
+    const calls: { file: string; args: string[]; timeout?: number }[] = [];
     const auto = new MacAutomation({
       executableResolver: mediaResolver(),
-      execFile: async (file, args) => {
-        calls.push({ file, args });
+      execFile: async (file, args, options) => {
+        calls.push({ file, args, timeout: options?.timeout });
         if (file === "/custom/ffprobe") return { stdout: "720x1280\n", stderr: "" };
         await writeFile(join(dir, "frame-00001.jpg"), "jpeg");
         await writeFile(join(dir, "frame-00002.jpg"), "jpeg");
@@ -161,10 +161,12 @@ describe("MacAutomation", () => {
         {
           file: "/custom/ffprobe",
           args: ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0:s=x", "/upload/video.mov"],
+          timeout: 10_000,
         },
         {
           file: "/custom/ffmpeg",
           args: ["-y", "-i", "/upload/video.mov", "-vf", "transpose=1,fps=1,scale=1280:-2", "-q:v", "4", join(dir, "frame-%05d.jpg")],
+          timeout: 30_000,
         },
       ]);
     } finally {
