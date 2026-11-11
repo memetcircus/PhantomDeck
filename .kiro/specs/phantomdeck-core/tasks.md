@@ -461,7 +461,7 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - Depends on `14.7`; core flow tests and earlier manual checks do not prove that the live Stream Deck keys are wired. After the live composition is complete, the owner tests Snippets, Kiro Ops, Git, Specs and Go! in the real Kiro IDE with the default `cmdL` strategy. Record any key whose text needs a rewrite (the five new prompts), whether Kiro Ops prompts see the open file, what Cmd+L does when the chat input already has focus, and what it does when no chat session is open.
     - Tests: owner confirms each live key after `14.7`; results recorded in `docs/spikes/phase1-prompts.md`.
     - _Requirements: 15.2, 15.3, 15.4, 15.5_
-  - [ ] 14.7 Live prompt and snippet composition
+  - [x] 14.7 Live prompt and snippet composition
     - Depends on completed `13.9` and `14.1`-`14.4`. At the live `createAskKiroComposition` boundary in `packages/streamdeck-plugin/src/ask-kiro-composition.ts`, wired from `packages/streamdeck-plugin/src/plugin.ts`, compose the maps returned by `createPromptSendFlows(...)` and `createSnippetPasteFlows(...)` into the existing `ActionRunner` catalogue without removing existing live flows.
     - Add `packages/streamdeck-plugin/test/prompt-snippet-integration.test.ts` with injected fakes. Prove that every prompt and snippet `ActionId` is registered in the live catalogue and reachable through a valid `SlotAction` key press and `ActionRunner` call, with no duplicate registration or observer dispatch.
     - Tests: the plugin integration test, the existing core `send-prompt.test.ts` and `paste-snippet.test.ts`, and `npm run typecheck` pass. The manual hardware verification remains in `14.6` and is not complete from this task alone.
