@@ -169,6 +169,65 @@ describe("Phone Rec flow", () => {
     expect(automation.clipboardText).toBe("clipboard before");
   });
 
+  it("does not report success until the final selected frame delay completes", async () => {
+    const automation = flowAutomation({ frames: ["/frames/0.jpg", "/frames/1.jpg"] });
+    const receiver = new FakeReceiver(mediaResult("video/mp4", async () => {}));
+    const focus = { ensure: vi.fn(async () => {}) };
+    const originalDelay = automation.delay.bind(automation);
+    let delayCount = 0;
+    let finalDelayStarted = false;
+    let releaseFinalDelay!: () => void;
+    const finalDelay = new Promise<void>((resolve) => {
+      releaseFinalDelay = resolve;
+    });
+    automation.delay = async (milliseconds) => {
+      await originalDelay(milliseconds);
+      delayCount += 1;
+      if (delayCount === 2) {
+        finalDelayStarted = true;
+        await finalDelay;
+      }
+    };
+
+    const run = Promise.resolve(createPhoneRecFlow(automation, focus, receiver, { pasteDelayMs: 0 }).run());
+    await Promise.resolve();
+    receiver.upload();
+    await vi.waitFor(() => expect(finalDelayStarted).toBe(true));
+
+    let settled = false;
+    void run.then(() => { settled = true; });
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    expect(automation.calls.filter((call) => call.method === "pasteboard.writeFileRefs").map((call) => call.args[0])).toEqual([
+      ["/frames/0.jpg"],
+      ["/frames/1.jpg"],
+    ]);
+
+    releaseFinalDelay();
+    await expect(run).resolves.toEqual({ feedback: "ok" });
+    expect(automation.calls.filter((call) => call.method === "pressShortcut")).toHaveLength(2);
+    expect(automation.clipboardText).toBe("clipboard before");
+  });
+
+  it("fails an accepted video with zero selected frames before starting clipboard paste", async () => {
+    const automation = flowAutomation();
+    const receiverCleanup = vi.fn(async () => {});
+    const receiver = new FakeReceiver(mediaResult("video/mp4", receiverCleanup));
+    const focus = { ensure: vi.fn(async () => {}) };
+    const run = createPhoneRecFlow(automation, focus, receiver, { pasteDelayMs: 0 }).run();
+    await Promise.resolve();
+    receiver.upload();
+
+    await expect(run).rejects.toThrow("No media frames were produced");
+    expect(focus.ensure).not.toHaveBeenCalled();
+    expect(automation.calls.filter((call) => call.method.startsWith("pasteboard.")).map((call) => call.method)).toEqual([]);
+    expect(automation.calls.filter((call) => call.method === "pressShortcut")).toHaveLength(0);
+    expect(automation.calls.filter((call) => call.method === "delay")).toHaveLength(0);
+    expect(automation.tempDirs[0]).toMatchObject({ disposed: true });
+    expect(receiverCleanup).toHaveBeenCalledOnce();
+    expect(automation.clipboardText).toBe("clipboard before");
+  });
+
   it("does not touch the clipboard when the receiver times out", async () => {
     const automation = flowAutomation();
     const receiver = new FakeReceiver({ success: false, status: "timeout" });

@@ -110,6 +110,16 @@ async function stopQuietly(receiver: PhoneReceiver): Promise<void> {
   }
 }
 
+async function pasteSelectedFrame(
+  automation: PhoneRecAutomation,
+  path: string,
+  pasteDelayMs: number,
+): Promise<void> {
+  await automation.pasteboard.writeFileRefs([path]);
+  await automation.pressShortcut(PASTE);
+  await automation.delay(pasteDelayMs);
+}
+
 async function pasteFiles(
   automation: PhoneRecAutomation,
   focus: PhoneRecFocus,
@@ -117,12 +127,11 @@ async function pasteFiles(
   pasteDelayMs: number,
 ): Promise<void> {
   if (paths.length === 0) throw new Error("No media frames were produced");
+
   await withClipboard(automation, async () => {
     await focus.ensure();
     for (const path of paths) {
-      await automation.pasteboard.writeFileRefs([path]);
-      await automation.pressShortcut(PASTE);
-      await automation.delay(pasteDelayMs);
+      await pasteSelectedFrame(automation, path, pasteDelayMs);
     }
   });
 }
@@ -227,10 +236,14 @@ async function processUpload(
       ? undefined
       : resolveMediaExecutables(executableResolver);
     framesTemp = await automation.tempDir();
-    const frames = selectEvenlySpreadFrames(
-      await automation.extractFrames(result.filePath!, framesTemp.path, executables),
+    const extractedFrames = await automation.extractFrames(
+      result.filePath!,
+      framesTemp.path,
+      executables,
     );
-    await pasteFiles(automation, focus, frames, pasteDelayMs);
+    const selectedFrames = selectEvenlySpreadFrames(extractedFrames);
+    if (selectedFrames.length === 0) throw new Error("No media frames were produced");
+    await pasteFiles(automation, focus, selectedFrames, pasteDelayMs);
     return { feedback: "ok" };
   } finally {
     await framesTemp?.dispose();
