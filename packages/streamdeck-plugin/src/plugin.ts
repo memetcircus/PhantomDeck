@@ -24,6 +24,7 @@ import { MacAutomation } from "./mac-automation";
 import { ProfileManager } from "./profile-manager";
 import { SlotAction } from "./slot-action";
 import { createAskKiroComposition } from "./ask-kiro-composition";
+import { createStopComposition } from "./stop-composition";
 
 /** Interval of the work-state clock tick (R7.6). */
 const TICK_INTERVAL_MS = 5000;
@@ -39,12 +40,6 @@ if (fellBack.length > 0) logger.warn(`Invalid config fields fell back to default
 
 // Owned here for the flows of later tasks; the stub is documented in mac-automation.ts.
 export const automation = new MacAutomation({ scriptsDir: join(pluginDir, "scripts", "jxa") });
-
-const { runner: actionRunner } = createAskKiroComposition({
-  automation,
-  config,
-  logger,
-});
 
 const keyRegistry = new KeyRegistry();
 const deck = new PluginDeckPort(keyRegistry);
@@ -124,6 +119,18 @@ renderer.attachScheduler(
     intervalMs: config.sceneFrameIntervalMs,
   }),
 );
+
+const stopFlow = createStopComposition({
+  store,
+  cancelAnimation: () => renderer?.cancelAnimation(),
+});
+const askKiroComposition = createAskKiroComposition({
+  automation,
+  config,
+  logger,
+  additionalFlows: new Map([["stop", stopFlow]]),
+});
+const actionRunner = askKiroComposition.runner;
 
 streamDeck.actions.registerAction(
   new SlotAction({

@@ -16,6 +16,7 @@ export interface AskKiroCompositionOptions {
   readonly automation: AutomationPort;
   readonly config: ChatFocusConfig;
   readonly logger: Logger;
+  readonly additionalFlows?: ReadonlyMap<string, ActionFlow>;
 }
 
 export interface AskKiroComposition {
@@ -38,6 +39,7 @@ export function createAskKiroComposition(options: AskKiroCompositionOptions): As
     ["ask-kiro", basket],
     ...promptFlows,
     ...snippetFlows,
+    ...(options.additionalFlows === undefined ? [] : [...options.additionalFlows.entries()]),
   ]);
   const notificationPort: ActionNotificationPort = options.automation;
   const runner = new ActionRunner({
