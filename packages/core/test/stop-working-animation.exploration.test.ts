@@ -86,13 +86,13 @@ describe("Stop working animation bug-condition exploration", () => {
     let renderer!: Renderer;
 
     const setImage = (pos: Pos, image: string): Promise<void> => new Promise((resolve) => {
+      // DeckPort writes take effect when setImage is issued. The deferred promise
+      // models transport completion and cannot roll back an already-issued write.
+      finalImages.set(pos.row * 5 + pos.col, image);
       const request = {
         pos,
         image,
-        resolve: () => {
-          finalImages.set(pos.row * 5 + pos.col, image);
-          resolve();
-        },
+        resolve,
       };
       requests.push(request);
     });
