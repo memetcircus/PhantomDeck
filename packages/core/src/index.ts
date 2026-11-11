@@ -108,7 +108,14 @@ export type {
   BasketFocus,
   BasketOutcome,
 } from "./flows/basket";
-export type { StopFlowOptions, StopHandler, StopHandlers, StopSource, StopStore } from "./flows/stop";
+export type {
+  StopAnimationCallback,
+  StopFlowOptions,
+  StopHandler,
+  StopHandlers,
+  StopSource,
+  StopStore,
+} from "./flows/stop";
 export type {
   ActionFlow,
   ActionNotificationPort,

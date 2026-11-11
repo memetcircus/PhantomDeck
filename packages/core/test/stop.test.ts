@@ -43,4 +43,68 @@ describe("Stop flow", () => {
     expect(handlerCalls).toBe(0);
     expect(working.stopCalls()).toBe(0);
   });
+
+  it("runs the accepted IDE animation callback exactly once before the IDE handler", async () => {
+    const events: string[] = [];
+    const working = store(true);
+    const flow = createStopFlow({
+      store: working.value,
+      handlers: {
+        ide: () => {
+          events.push("ide-handler");
+        },
+      },
+      onAcceptedStop: () => {
+        events.push("animation");
+      },
+    });
+
+    await expect(flow.run()).resolves.toEqual({ feedback: "ignored" });
+    expect(events).toEqual(["animation", "ide-handler"]);
+  });
+
+  it("runs the accepted CLI animation callback exactly once before asynchronous cancellation", async () => {
+    const events: string[] = [];
+    const working = store(true);
+    const flow = createStopFlow({
+      store: working.value,
+      source: "cli",
+      handlers: {
+        cli: async () => {
+          events.push("session/cancel-start");
+          await Promise.resolve();
+          events.push("session/cancel-end");
+        },
+      },
+      onAcceptedStop: () => {
+        events.push("animation");
+      },
+    });
+
+    await expect(flow.run()).resolves.toEqual({ feedback: "ignored" });
+    expect(events).toEqual(["animation", "session/cancel-start", "session/cancel-end"]);
+  });
+
+  it("does not run the animation callback for an idle or handler-less Stop", async () => {
+    let animationCalls = 0;
+    const idleFlow = createStopFlow({
+      store: store(false).value,
+      handlers: { ide: () => undefined },
+      onAcceptedStop: () => {
+        animationCalls += 1;
+      },
+    });
+    const missingHandlerFlow = createStopFlow({
+      store: store(true).value,
+      source: "cli",
+      handlers: { ide: () => undefined },
+      onAcceptedStop: () => {
+        animationCalls += 1;
+      },
+    });
+
+    await expect(idleFlow.run()).resolves.toEqual({ feedback: "alert" });
+    await expect(missingHandlerFlow.run()).resolves.toEqual({ feedback: "ignored" });
+    expect(animationCalls).toBe(0);
+  });
 });

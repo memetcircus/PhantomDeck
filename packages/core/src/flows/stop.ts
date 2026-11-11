@@ -6,6 +6,9 @@ export type StopSource = "ide" | "cli";
 
 export type StopHandler = () => void | Promise<void>;
 
+/** Synchronous, source-neutral animation invalidation for an accepted Stop. */
+export type StopAnimationCallback = () => void;
+
 /** Handlers are keyed by work source so the CLI package can add its own implementation. */
 export type StopHandlers = Readonly<Partial<Record<StopSource, StopHandler>>>;
 
@@ -20,6 +23,7 @@ export interface StopFlowOptions {
   readonly store: StopStore;
   readonly handlers?: StopHandlerCollection;
   readonly source?: StopSource;
+  readonly onAcceptedStop?: StopAnimationCallback;
 }
 
 /** Create the core Stop handler map. The IDE handler only releases the deck through the store. */
@@ -67,6 +71,7 @@ export function createStopFlow(
         : (handlers as Readonly<Partial<Record<StopSource, StopHandler>>>)[source];
       if (handler === undefined) return { feedback: "ignored" };
 
+      options.onAcceptedStop?.();
       await handler();
       return { feedback: "ignored" };
     },
