@@ -457,7 +457,7 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - `flows/stop.ts`: working means `STOP_KEY` via the store and nothing else; idle means `showAlert`; `StopHandlers` map with an `ide` handler.
     - Tests: pressing Stop sends no keystroke (fake port records none); idle press alerts only; the store returns home and suppresses `SUBMIT` for the window; no source file contains a cancel claim string such as "cancel" in user-visible text.
     - _Requirements: 24.1, 24.2, 24.3, 24.4, 24.5_
-  - [ ] 14.6 (manual) Prompt keys in Kiro
+  - [x] 14.6 (manual) Prompt keys in Kiro
     - Depends on `14.7`; core flow tests and earlier manual checks do not prove that the live Stream Deck keys are wired. After the live composition is complete, the owner tests Snippets, Kiro Ops, Git, Specs and Go! in the real Kiro IDE with the default `cmdL` strategy. Record any key whose text needs a rewrite (the five new prompts), whether Kiro Ops prompts see the open file, what Cmd+L does when the chat input already has focus, and what it does when no chat session is open.
     - Tests: owner confirms each live key after `14.7`; results recorded in `docs/spikes/phase1-prompts.md`.
     - _Requirements: 15.2, 15.3, 15.4, 15.5_
