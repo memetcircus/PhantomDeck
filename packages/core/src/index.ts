@@ -99,6 +99,12 @@ export type {
 } from "./flows/paste-snippet";
 export { createStopFlow, createStopHandlers } from "./flows/stop";
 export {
+  createVoiceFlow,
+  VOICE_SETUP_NOTIFICATION_TITLE,
+  VOICE_SETUP_NOTIFICATION_MESSAGE,
+} from "./flows/voice";
+export type { VoiceAutomation, VoiceFlowOptions } from "./flows/voice";
+export {
   BasketFlow,
   createBasketFlow,
   decide,
