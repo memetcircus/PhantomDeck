@@ -25,7 +25,7 @@ The design keeps what worked in the references (clipboard basket, health parser,
 These go beyond or sharpen the approved requirements. Everything else follows them directly.
 
 1. **Generic slot action.** All 15 profile positions hold the same action, `SlotAction`. What a key does comes only from the Layout and the Router (R2.5). This makes drift between profile and Layout impossible by construction. The comparison test still runs.
-2. **Screenshot capture.** R19 describes watching the screenshot folder. The cheaper and more robust way is `screencapture -i <private-path>`, which writes only if the user does not cancel, needs no folder watching and no file-name filter, and leaves nothing on the Desktop. The design hides capture behind `ScreenCapturePort`. It implements the approved folder-watch behavior first and lists `screencapture -i` as a spike (Task candidate S3). If the spike works, R19.1 to R19.3 are amended.
+2. **Screenshot capture.** The owner approved the R19 amendment to use `screencapture -i <private-output-path>` directly. Each run creates a unique mode-0700 temporary directory and passes an output path inside that directory to macOS. The flow checks that the command produced a non-empty file, so an exit-code-0 capture with no output is treated as cancellation. The design does not use the Desktop or watch the screenshot folder. The capture remains behind `ScreenCapturePort`; the floating screenshot thumbnail remains an open question until owner verification.
 3. **Config file.** One JSON file `~/.config/phantomdeck/config.json` holds ports, thresholds and the Dictation shortcut. The hook installer reads the same file, so ports cannot disagree (R8.7). No Property Inspector in this spec.
 4. **Phone receiver token.** A persistent random token is generated on first use, stored in the config file and used as the upload path, so the iPhone Shortcut URL stays fixed while other LAN devices cannot guess it. This is not in the requirements (Open Question 12). It is cheap, and it does not affect the hook server, which stays token-free.
 5. **Runtime SVG for generated images.** Placeholders and Stats gauges are SVG strings produced at runtime by pure functions. The plugin bundle then needs no native image library. `sharp` is a build-time dev dependency only.
@@ -1076,7 +1076,7 @@ interface AutomationPort {
     writeFileRefs(paths: string[]): Promise<void>;    // NSURL file references
   };
   notify(title: string, message: string): Promise<void>;
-  captureRegion(): Promise<string | 'cancelled'>;     // ScreenCapturePort
+  captureRegion(outputPath: string): Promise<'captured' | 'cancelled'>; // ScreenCapturePort
   captureFrame(destPath: string): Promise<void>;
   toJpeg(src: string, dest: string, maxWidth: number, quality: number): Promise<void>;
   extractFrames(video: string, destDir: string): Promise<string[]>;
@@ -1130,12 +1130,20 @@ Rules:
 | Git, Specs, Go! | activate Kiro, `focus.ensure()`, `writeText`, Cmd+V, Return | yes | session |
 | Ask Kiro | see Basket (flush calls `focus.ensure()` before the paste) | yes | session |
 | Struct | frontmost check, `focus.ensure()`, Cmd+A, Cmd+C, read, build instruction, Cmd+V, Return | yes | session |
-| Screenshot | capture, `toJpeg(1920, 80)`, `writeFileRefs`, `focus.ensure()`, Cmd+V | yes | session |
+| Screenshot | create unique private temp dir and output path, `captureRegion(outputPath)`, `toJpeg(1920, 80)`, `writeFileRefs`, `focus.ensure()`, Cmd+V | yes | session |
 | Screen Rec | dialog, N captures, `toJpeg(1280, 70)`, per frame `writeFileRefs`, `focus.ensure()` and Cmd+V | yes | session |
 | Phone Rec | receive, photo or `extractFrames`, `writeFileRefs`, `focus.ensure()`, Cmd+V | yes | session |
 | Term to Chat | Cmd+Shift+R (no focus step, R22.3) | no | none |
 | Voice | send configured shortcut | no | none |
 | Stop | tracker `STOP_KEY` | no | none |
+
+### Screenshot flow (R19)
+
+The Screenshot flow obtains a unique `TempDir` from `tempDir()`. `TempDir` is a mode-0700 directory under the system temporary directory; the flow chooses a fresh output path inside it for the current run and never uses the Desktop or the macOS screenshot folder. `MacAutomation.captureRegion(outputPath)` invokes `screencapture` through `execFile` with the argument list `['-i', outputPath]` and does not interpolate the path into a shell command.
+
+After the command exits successfully, the flow checks the requested output path. A non-empty file is a captured image and is passed to `toJpeg(1920, 80)`, without assuming the source image format. A zero-byte or absent output file is the cancellation case, including macOS returning exit code 0 after Escape; the flow raises the existing `Cancelled` outcome, does not touch the clipboard, and leaves no capture file. Other capture failures use the existing permission or generic error classification and notification behavior.
+
+For a captured image, the flow writes the JPEG as a file reference, calls `focus.ensure()`, sends Cmd+V, and waits the configured 250 ms restore delay inside `withClipboard`. The clipboard snapshot and restoration therefore cover the complete paste transaction, including failures. Successful temporary files remain available for the existing delayed cleanup after Kiro has had time to read the attachment; startup still removes stale PhantomDeck temporary directories. The owner has approved the direct-path requirements amendment. The macOS floating screenshot thumbnail behavior remains open and must be verified before finalizing the implementation.
 
 `submitsPrompt` is true for Ops, Git, Specs, Go! and Struct, so the PromptGuard applies to them. A unit test scans the source and fails if a keystroke `'l'` with `cmd`, with or without `shift`, appears anywhere except the `ChatFocusStrategy` module (R15.6).
 
@@ -1511,7 +1519,7 @@ Layout content (the exact tables of R1), `classifyOsaError` on recorded strings,
 |---|---|---|
 | S1 | Which hook formats the IDE reads from `~/.kiro/hooks` and `.kiro/hooks`, whether stdin carries `session_id`, and whether the id equals the `sess_` directory name | R8, R11, Open Question 3 |
 | S2 | Frame rate of 15 `setImage` calls per tick, call ordering, SVG font rendering on hardware | R14, placeholder fallback |
-| S3 | `screencapture -i <path>` as capture method | R19 amendment |
+| S3 | Owner verification of `screencapture -i <path>` with a private output path, including the macOS floating screenshot thumbnail behavior | R19, Open Question 20 |
 | S4 | Pasteboard snapshot and restore of an image, a Finder file reference and rich text using the development-only harness | R16.2 |
 | S5 | Does Cmd+L or Cmd+Shift+L focus the chat without attaching the file. Done: Cmd+L focuses with no chip, Cmd+Shift+L opens a new session | Open Question 2, R16.7 |
 | S6 | Do file-reference attachments add to `images` in `user` records | Open Question 15 |
@@ -1554,6 +1562,6 @@ The router and scheduler properties are the places where a property test is like
 ## Open points carried into tasks
 
 - Spikes S1 to S8 run first or alongside the first tasks that depend on them.
-- `requirements.md` amendments are needed only if S3 succeeds (R19) or the owner rejects a decision in "Decisions that need owner approval".
+- The R19 amendment is approved. S3 no longer decides whether the requirements change; it verifies the direct-path implementation and resolves the floating-thumbnail open question.
 - Scene amendment order for the tasks phase: record `test/fixtures/scene-baseline.json` first, on the unchanged build; then `scale.ts`, `limits.ts` and the constants; then the soft seam stage and the alignment report; then the real-asset checks; then the preview command. Task 8.16 (foreground priority) stays open until the owner confirms onfire on the deck.
 - `product.md` still says Sessions is a read-only listing, and `kiro-gotchas.md` is verified on 1.3.0 while 1.4.86 is installed. Both steering files need an update after approval.
