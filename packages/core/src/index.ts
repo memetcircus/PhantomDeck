@@ -104,6 +104,8 @@ export {
   VOICE_SETUP_NOTIFICATION_MESSAGE,
 } from "./flows/voice";
 export type { VoiceAutomation, VoiceFlowOptions } from "./flows/voice";
+export { createTermToChatFlow, TERM_TO_CHAT_SHORTCUT } from "./flows/term-to-chat";
+export type { TermToChatAutomation } from "./flows/term-to-chat";
 export {
   BasketFlow,
   createBasketFlow,

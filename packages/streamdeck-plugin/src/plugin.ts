@@ -13,6 +13,7 @@ import {
   createKeyImageResolver,
   createSceneLibrary,
   createSceneScheduler,
+  createTermToChatFlow,
   loadConfig,
   SHIPPED_PHASE,
 } from "@phantomdeck/core";
@@ -128,7 +129,10 @@ const askKiroComposition = createAskKiroComposition({
   automation,
   config,
   logger,
-  additionalFlows: new Map([["stop", stopFlow]]),
+  additionalFlows: new Map([
+    ["stop", stopFlow],
+    ["term-to-chat", createTermToChatFlow(automation)],
+  ]),
 });
 const actionRunner = askKiroComposition.runner;
 
