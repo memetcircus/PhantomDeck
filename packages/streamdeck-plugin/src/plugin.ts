@@ -15,6 +15,7 @@ import {
   createSceneScheduler,
   createTermToChatFlow,
   loadConfig,
+  sweepTempDirs,
   SHIPPED_PHASE,
 } from "@phantomdeck/core";
 import type { HealthPoller, Logger } from "@phantomdeck/core";
@@ -35,6 +36,10 @@ const pluginDir = dirname(dirname(fileURLToPath(import.meta.url)));
 
 // All logging goes through the Stream Deck logger (no console, no /tmp files).
 const logger: Logger = streamDeck.logger;
+
+void sweepTempDirs().then((removed) => {
+  if (removed.length > 0) logger.info(`Removed ${removed.length} stale PhantomDeck temporary ${removed.length === 1 ? "directory" : "directories"}`);
+}).catch(() => logger.warn("Could not sweep stale PhantomDeck temporary directories"));
 
 const { config, fellBack } = loadConfig();
 if (fellBack.length > 0) logger.warn(`Invalid config fields fell back to defaults: ${fellBack.join(", ")}`);

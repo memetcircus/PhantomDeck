@@ -23,8 +23,11 @@ export interface Pasteboard {
   writeFileRefs(paths: string[]): Promise<void>;
 }
 
+export type ScreenRecordChoice = "quick" | "long" | "cancelled";
+
 export interface ScreenCapturePort {
   captureRegion(outputPath: string): Promise<string | "cancelled">;
+  chooseScreenRecordMode(): Promise<ScreenRecordChoice>;
 }
 
 export interface AutomationPort extends ScreenCapturePort {

@@ -72,7 +72,7 @@ export { loadConfig, defaultConfigPath } from "./config/config";
 export { SHIPPED_PHASE, DEFAULT_THRESHOLDS } from "./config/defaults";
 export type { Thresholds } from "./config/defaults";
 export type { LoadedConfig } from "./config/config";
-export type { AutomationPort, Pasteboard, PasteboardSnapshot, ScreenCapturePort, TempDir } from "./automation/port";
+export type { AutomationPort, Pasteboard, PasteboardSnapshot, ScreenCapturePort, ScreenRecordChoice, TempDir } from "./automation/port";
 export { ChatFocusStrategy, createChatFocusStrategy } from "./automation/chat-focus";
 export type { ChatFocusAutomation, ChatFocusConfig } from "./automation/chat-focus";
 export { parseShortcut, formatShortcut, MODIFIERS, NAMED_KEYS } from "./automation/shortcut";
@@ -107,11 +107,22 @@ export type { VoiceAutomation, VoiceFlowOptions } from "./flows/voice";
 export { createTermToChatFlow, TERM_TO_CHAT_SHORTCUT } from "./flows/term-to-chat";
 export type { TermToChatAutomation } from "./flows/term-to-chat";
 export { createScreenshotFlow, SCREENSHOT_CLEANUP_DELAY_MS } from "./flows/screenshot";
+export {
+  createScreenRecordFlow,
+  SCREEN_RECORD_CLEANUP_DELAY_MS,
+  SCREEN_RECORD_MODES,
+  SCREEN_RECORD_PASTE_DELAY_MS,
+} from "./flows/screen-rec";
 export type {
   ScreenshotAutomation,
   ScreenshotFlowOptions,
   ScreenshotFocus,
 } from "./flows/screenshot";
+export type {
+  ScreenRecordAutomation,
+  ScreenRecordFlowOptions,
+  ScreenRecordFocus,
+} from "./flows/screen-rec";
 export {
   BasketFlow,
   createBasketFlow,

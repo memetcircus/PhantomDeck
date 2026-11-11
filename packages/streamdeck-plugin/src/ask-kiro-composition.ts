@@ -4,6 +4,7 @@ import {
   createChatFocusStrategy,
   createPromptSendFlows,
   createScreenshotFlow,
+  createScreenRecordFlow,
   createSnippetPasteFlows,
   type ActionFlow,
   type ActionNotificationPort,
@@ -39,6 +40,7 @@ export function createAskKiroComposition(options: AskKiroCompositionOptions): As
   const catalogue = new Map<string, ActionFlow>([
     ["ask-kiro", basket],
     ["screenshot", createScreenshotFlow(options.automation, focus)],
+    ["rec.screen", createScreenRecordFlow(options.automation, focus)],
     ...promptFlows,
     ...snippetFlows,
     ...(options.additionalFlows === undefined ? [] : [...options.additionalFlows.entries()]),

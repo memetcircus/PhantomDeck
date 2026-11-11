@@ -8,6 +8,7 @@ import {
   deserializeSnapshot,
   serializeSnapshot,
   KiroNotRunning,
+  PermissionError,
   type AutomationPort,
   type Pasteboard,
   type Shortcut,
@@ -185,9 +186,42 @@ export class MacAutomation implements AutomationPort {
     }
   }
 
-  captureFrame(_destPath: string): Promise<void> {
-    return notImplemented("captureFrame"); // later task
+  async chooseScreenRecordMode(): Promise<"quick" | "long" | "cancelled"> {
+    const result = await this.runScript("screen-record-dialog.js", []);
+    switch (result.toLowerCase()) {
+      case "quick":
+        return "quick";
+      case "long":
+        return "long";
+      default:
+        return "cancelled";
+    }
   }
+
+  async captureFrame(destPath: string): Promise<void> {
+    try {
+      await this.exec(
+        "/usr/sbin/screencapture",
+        ["-x", destPath],
+        { timeout: this.screenshotTimeoutMs },
+      );
+    } catch (error) {
+      const err = error as { code?: unknown; stderr?: unknown };
+      throw classifyOsaError(
+        typeof err?.code === "number" ? err.code : 1,
+        typeof err?.stderr === "string" ? err.stderr : "",
+      );
+    }
+
+    try {
+      const info = await stat(destPath);
+      if (!info.isFile() || info.size === 0) throw new PermissionError("screen-recording");
+    } catch (error) {
+      if (error instanceof PermissionError || !isMissingPathError(error)) throw error;
+      throw new PermissionError("screen-recording");
+    }
+  }
+
   async toJpeg(src: string, dest: string, maxWidth: number, quality: number): Promise<void> {
     const info = await this.exec("/usr/bin/sips", ["-g", "pixelWidth", src]);
     const width = Number(/pixelWidth:\s*(\d+)/.exec(info.stdout)?.[1]);

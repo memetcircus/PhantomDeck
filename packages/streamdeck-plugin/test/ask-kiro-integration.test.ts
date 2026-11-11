@@ -62,6 +62,7 @@ function automationFixture(): AutomationFixture {
       fixture.notifications.push({ title, message });
     },
     captureRegion: async (_outputPath: string) => "cancelled",
+    chooseScreenRecordMode: async () => "cancelled" as const,
     captureFrame: async () => {},
     toJpeg: async () => {},
     extractFrames: async () => [],

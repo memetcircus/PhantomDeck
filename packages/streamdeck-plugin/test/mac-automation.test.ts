@@ -117,9 +117,17 @@ describe("MacAutomation", () => {
     ]);
   });
 
+  it("shows the screen-record dialog through the static script and maps the choice", async () => {
+    const { auto, calls } = setup(ok("Long"));
+    await expect(auto.chooseScreenRecordMode()).resolves.toBe("long");
+    expect(calls).toEqual([
+      { file: "osascript", args: ["-l", "JavaScript", "/scripts/jxa/screen-record-dialog.js"] },
+    ]);
+  });
+
   it("unimplemented members throw", () => {
     const { auto } = setup(ok());
-    expect(() => auto.captureFrame("/x")).toThrow(/not implemented/);
+    expect(() => auto.extractFrames("/x", "/y")).toThrow(/not implemented/);
   });
 
   it("KiroNotRunning is exported by core", () => {
@@ -181,6 +189,38 @@ describe("MacAutomation screenshot capture", () => {
     const folder = await mkdtemp(join(tmpdir(), "phantomdeck-screenshot-test-"));
     return { folder, path: join(folder, "capture.png") };
   }
+
+  it("captures a non-empty frame with secure screencapture arguments", async () => {
+    const output = await outputPath();
+    try {
+      const calls: { file: string; args: string[]; timeout?: number }[] = [];
+      const auto = new MacAutomation({
+        screenshotTimeoutMs: 100,
+        execFile: async (file, args, options) => {
+          calls.push({ file, args, timeout: options?.timeout });
+          await writeFile(output.path, "image");
+          return { stdout: "", stderr: "" };
+        },
+      });
+
+      await expect(auto.captureFrame(output.path)).resolves.toBeUndefined();
+      expect(calls).toEqual([
+        { file: "/usr/sbin/screencapture", args: ["-x", output.path], timeout: 100 },
+      ]);
+    } finally {
+      await rm(output.folder, { recursive: true, force: true });
+    }
+  });
+
+  it("classifies an empty frame as missing Screen Recording permission", async () => {
+    const output = await outputPath();
+    try {
+      const auto = new MacAutomation({ execFile: async () => ({ stdout: "", stderr: "" }) });
+      await expect(auto.captureFrame(output.path)).rejects.toEqual(new PermissionError("screen-recording"));
+    } finally {
+      await rm(output.folder, { recursive: true, force: true });
+    }
+  });
 
   it("captures to the explicit output path when screencapture writes a non-empty file", async () => {
     const output = await outputPath();

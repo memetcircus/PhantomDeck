@@ -12,6 +12,7 @@ export interface FakeAutomationOptions {
   clipboardText?: string;
   selectedText?: string;
   regionResult?: "captured" | "cancelled";
+  screenRecordMode?: "quick" | "long" | "cancelled";
   frames?: string[];
 }
 
@@ -24,6 +25,7 @@ export class FakeAutomation implements AutomationPort {
   selectedText: string | undefined;
   clipboardFiles: string[] = [];
   regionResult: "captured" | "cancelled";
+  screenRecordMode: "quick" | "long" | "cancelled";
   frames: string[];
   readonly tempDirs: { path: string; disposed: boolean }[] = [];
 
@@ -33,6 +35,7 @@ export class FakeAutomation implements AutomationPort {
     this.clipboardText = opts.clipboardText ?? "";
     this.selectedText = opts.selectedText;
     this.regionResult = opts.regionResult ?? "captured";
+    this.screenRecordMode = opts.screenRecordMode ?? "quick";
     this.frames = opts.frames ?? [];
   }
 
@@ -96,6 +99,10 @@ export class FakeAutomation implements AutomationPort {
   async captureRegion(outputPath: string): Promise<string | "cancelled"> {
     this.record("captureRegion", outputPath);
     return this.regionResult === "cancelled" ? "cancelled" : outputPath;
+  }
+  async chooseScreenRecordMode(): Promise<"quick" | "long" | "cancelled"> {
+    this.record("chooseScreenRecordMode");
+    return this.screenRecordMode;
   }
   async captureFrame(destPath: string): Promise<void> {
     this.record("captureFrame", destPath);
