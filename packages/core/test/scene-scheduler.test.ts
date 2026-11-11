@@ -22,10 +22,11 @@ function setup(opts: {
   library: SceneLibrary;
   instant?: boolean;
   mood?: { value: Mood };
+  run?: { value: number };
 }) {
   const view = { epoch: 0, sceneCells: opts.cells };
   const mood = opts.mood ?? { value: "normal" as Mood };
-  const calls: { pos: Pos; image: string; epoch: number }[] = [];
+  const calls: { pos: Pos; image: string; epoch: number; run: number }[] = [];
   const resolvers: (() => void)[] = [];
   const warns: string[] = [];
   const logger: Logger = {
@@ -36,7 +37,7 @@ function setup(opts: {
   };
   const deck = {
     setImage(pos: Pos, image: string): Promise<void> {
-      calls.push({ pos, image, epoch: view.epoch });
+      calls.push({ pos, image, epoch: view.epoch, run: opts.run?.value ?? 0 });
       if (opts.instant ?? true) return Promise.resolve();
       return new Promise<void>((res) => resolvers.push(res));
     },
@@ -226,22 +227,174 @@ describe("scene scheduler", () => {
     expect(issued.length).toBe(1);
   });
 
-  // Validates: Requirements 14.1, 14.11
-  it("every start, including a restart after a stop, draws loop position 0 first; a mood change keeps the counter", async () => {
+  // Validates: Requirements 14.9
+  it("does not issue later cells when a write invalidates the current generation", () => {
+    const view = { epoch: 0, sceneCells: [{ row: 0, col: 0 }, { row: 0, col: 1 }, { row: 0, col: 2 }] as Pos[] };
+    const issued: Pos[] = [];
+    let scheduler!: ReturnType<typeof createSceneScheduler>;
+
+    scheduler = createSceneScheduler({
+      clock: { setInterval: () => 1, clearInterval: () => {} },
+      library: fakeLibrary({ normal: 1, worried: 1, onfire: 1 }),
+      deck: {
+        setImage: (pos) => {
+          issued.push(pos);
+          if (issued.length === 1) scheduler.stop();
+          return Promise.resolve();
+        },
+      },
+      getView: () => view,
+      getMood: () => "normal",
+      logger: { debug() {}, info() {}, warn() {}, error() {} },
+    });
+
+    scheduler.start();
+
+    expect(issued).toEqual([{ row: 0, col: 0 }]);
+    expect(scheduler.isRunning()).toBe(false);
+  });
+
+  // Validates: Requirements 14.8, 14.9
+  it("does not let an old completion clear pending for a restarted generation", async () => {
+    const t = setup({
+      cells: [{ row: 0, col: 0 }],
+      library: fakeLibrary({ normal: 3, worried: 3, onfire: 3 }),
+      instant: false,
+    });
+
+    t.scheduler.start();
+    t.scheduler.stop();
+    t.scheduler.start();
+    expect(t.calls).toHaveLength(2);
+
+    t.resolvers[0]!();
+    await flush();
+    t.scheduler.tick();
+    expect(t.calls).toHaveLength(2);
+
+    t.resolvers[1]!();
+    await flush();
+    t.scheduler.tick();
+    expect(t.calls).toHaveLength(3);
+  });
+
+  // Validates: Requirements 14.8, 14.9
+  it("never emits a write from a stopped generation across arbitrary lifecycle interleavings", async () => {
+    type Step =
+      | { type: "start" }
+      | { type: "stop" }
+      | { type: "tick" }
+      | { type: "resolve"; index: number }
+      | { type: "mood"; value: Mood }
+      | { type: "view" };
+    const stepArb = fc.oneof(
+      fc.constant({ type: "start" as const }),
+      fc.constant({ type: "stop" as const }),
+      fc.constant({ type: "tick" as const }),
+      fc.record({ type: fc.constant("resolve" as const), index: fc.integer({ min: 0, max: 20 }) }),
+      fc.record({ type: fc.constant("mood" as const), value: fc.constantFrom(...MOODS) }),
+      fc.constant({ type: "view" as const }),
+    ) as fc.Arbitrary<Step>;
+
+    await fc.assert(
+      fc.asyncProperty(fc.array(stepArb, { maxLength: 40 }), async (steps) => {
+        const run = { value: 0 };
+        const t = setup({
+          cells: [{ row: 0, col: 0 }],
+          library: fakeLibrary({ normal: 3, worried: 3, onfire: 3 }),
+          instant: false,
+          run,
+        });
+        const stoppedRuns = new Set<number>();
+        let running = false;
+        let pendingRequest: number | undefined;
+        let expectedCalls = 0;
+        const resolved = new Set<number>();
+
+        for (const step of steps) {
+          const beforeCalls = t.calls.length;
+          if (step.type === "start") {
+            if (!running) {
+              running = true;
+              run.value += 1;
+              pendingRequest = expectedCalls;
+              expectedCalls += 1;
+              t.scheduler.start();
+            }
+          } else if (step.type === "stop") {
+            if (running) {
+              stoppedRuns.add(run.value);
+              running = false;
+              pendingRequest = undefined;
+            }
+            t.scheduler.stop();
+          } else if (step.type === "tick") {
+            if (running && pendingRequest === undefined) {
+              pendingRequest = expectedCalls;
+              expectedCalls += 1;
+            }
+            t.scheduler.tick();
+          } else if (step.type === "resolve") {
+            if (step.index < t.resolvers.length && !resolved.has(step.index)) {
+              resolved.add(step.index);
+              t.resolvers[step.index]!();
+              if (pendingRequest === step.index) pendingRequest = undefined;
+            }
+          } else if (step.type === "mood") {
+            t.mood.value = step.value;
+          } else {
+            t.view.epoch += 1;
+          }
+
+          await flush();
+          expect(t.calls).toHaveLength(expectedCalls);
+          const emitted = t.calls.slice(beforeCalls);
+          expect(emitted.every((call) => call.run === run.value && !stoppedRuns.has(call.run))).toBe(true);
+          expect(t.scheduler.isRunning()).toBe(running);
+        }
+      }),
+      { numRuns: 50 },
+    );
+  });
+
+  // Validates: Requirements 14.8, 14.9
+  it("does not issue writes after stop, even when an old batch later resolves", async () => {
+    const t = setup({
+      cells: [{ row: 0, col: 0 }, { row: 0, col: 1 }],
+      library: fakeLibrary({ normal: 3, worried: 3, onfire: 3 }),
+      instant: false,
+    });
+
+    t.scheduler.start();
+    const beforeStop = t.calls.length;
+    t.scheduler.stop();
+    t.resolvers.splice(0).forEach((resolve) => resolve());
+    await flush();
+    t.scheduler.tick();
+
+    expect(t.calls).toHaveLength(beforeStop);
+    expect(t.scheduler.isRunning()).toBe(false);
+  });
+
+  // Validates: Requirements 14.1, 14.5
+  it("retains frame reset on restart and continuity across mood changes", async () => {
     const t = setup({ cells: [{ row: 0, col: 0 }], library: fakeLibrary({ normal: 6, worried: 5, onfire: 6 }) });
     t.scheduler.start();
     await flush();
-    expect(t.calls.at(-1)!.image).toBe("tile:normal:0:0:0");
     t.fire();
     await flush();
     t.mood.value = "worried";
     t.fire();
     await flush();
-    expect(t.scheduler.frame()).toBe(3);
-    t.scheduler.stop(); // drawer opens
-    t.scheduler.start(); // BACK
-    await flush();
-    expect(t.calls.at(-1)!.image).toBe("tile:worried:0:0:0");
+    expect(t.calls.map((call) => call.image)).toEqual([
+      "tile:normal:0:0:0",
+      "tile:normal:1:0:0",
+      "tile:worried:2:0:0",
+    ]);
+
+    t.scheduler.stop();
+    t.scheduler.start();
+    expect(t.calls.at(-1)?.image).toBe("tile:worried:0:0:0");
     expect(t.scheduler.frame()).toBe(1);
   });
 });

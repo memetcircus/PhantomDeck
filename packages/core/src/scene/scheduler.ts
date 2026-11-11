@@ -2,6 +2,7 @@
  * Scene scheduler (R14.2 to R14.6, R14.8, R14.9).
  * Animates the scene cells with `setImage` calls on an injected interval.
  * It never clears a key. It skips a tick while earlier writes are pending.
+ * Each start/stop boundary advances a run generation so stale writes and completions cannot affect a later run.
  * Before every `setImage` it checks that the view epoch has not changed.
  */
 import type { DeckPort } from "../deck-port";
@@ -55,10 +56,12 @@ export function createSceneScheduler(opts: SceneSchedulerOptions): SceneSchedule
   let running = false;
   let frame = 0;
   let pending = false;
+  let generation = 0;
   const loggedMissing = new Set<Mood>();
 
   const tick = (): void => {
     if (!running || pending) return; // R14.8: skip, never queue
+    const tickGeneration = generation;
     const view = getView();
     const epoch = view.epoch;
     const mood = getMood();
@@ -78,7 +81,7 @@ export function createSceneScheduler(opts: SceneSchedulerOptions): SceneSchedule
         }
         continue;
       }
-      if (getView().epoch !== epoch) break; // R14.9: the view changed mid-loop
+      if (!running || generation !== tickGeneration || getView().epoch !== epoch) break;
       try {
         writes.push(deck.setImage(pos, img).catch(() => undefined));
       } catch {
@@ -88,8 +91,9 @@ export function createSceneScheduler(opts: SceneSchedulerOptions): SceneSchedule
     frame += 1;
     if (writes.length > 0) {
       pending = true;
+      const batchGeneration = tickGeneration;
       void Promise.all(writes).then(() => {
-        pending = false;
+        if (running && generation === batchGeneration) pending = false;
       });
     }
   };
@@ -98,12 +102,14 @@ export function createSceneScheduler(opts: SceneSchedulerOptions): SceneSchedule
     start() {
       if (running) return;
       running = true;
+      generation += 1;
       frame = 0;
       pending = false;
       handle = clock.setInterval(tick, intervalMs);
       tick();
     },
     stop() {
+      generation += 1;
       if (!running) return;
       running = false;
       clock.clearInterval(handle);
