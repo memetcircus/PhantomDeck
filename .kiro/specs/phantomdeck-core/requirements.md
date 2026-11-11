@@ -423,10 +423,10 @@ Proposal: when the user switches to another chat while one session works, the de
 
 #### Acceptance Criteria
 
-1. WHEN Screenshot is pressed, THE core SHALL record the screenshot folder contents (from `defaults read com.apple.screencapture location`, default Desktop), trigger macOS interactive region capture, and wait up to 30 seconds for a new image file.
-2. THE core SHALL accept any new image file (png, jpg, heic) created after the trigger, and SHALL NOT filter by file name, because screenshot names depend on the system language.
-3. IF no file appears (user cancelled), THEN THE core SHALL leave no files and no clipboard change, and show no error beyond `showAlert`.
-4. WHEN a file appears, THE core SHALL move it into a private temporary directory (mode 0700, unique per run), convert it to JPEG at a maximum width of 1920 px and quality 80, and paste it into the chat as a file reference.
+1. WHEN Screenshot is pressed, THE core SHALL invoke macOS interactive region capture with `screencapture -i` and a unique output path inside a private temporary directory (mode 0700) for the current run.
+2. WHEN interactive region capture succeeds, THE core SHALL use the image written to the requested private output path, regardless of the image format produced by macOS, and continue the JPEG attachment flow.
+3. IF interactive region capture returns exit code 0 without writing an image (user pressed Escape), THEN THE core SHALL leave the output directory empty, leave the clipboard unchanged, and show no error beyond `showAlert`.
+4. WHEN capture writes an image to the private output path, THE core SHALL convert it to JPEG at a maximum width of 1920 px and quality 80, and paste it into the chat as a file reference.
 5. THE core SHALL NOT use raw clipboard images, because the IDE does not accept them.
 6. THE core SHALL delete the temporary files after Kiro has had time to read them, and SHALL remove stale PhantomDeck temporary directories at startup.
 7. THE paste step SHALL follow Requirement 16.
@@ -654,6 +654,7 @@ Candidates (declared bindings, macOS, from `kiro.kiro-agent/package.json` 1.4.86
     - (c) The robotic feel of onfire may need a further step once the per-pair alignment numbers are printed: a slower onfire pass, a cross-dissolve of poorly aligned pairs, or per-creature motion. This amendment does not promise to fix it. The doubled pumpkin rim is likewise not addressed by name; it is not covered by criteria 21 to 27 and may belong to the same alignment problem.
     - (d) On the physical deck the background looks brighter blue than in the PNG tiles. The cause is unexplained and out of scope here.
 19. **Scope of the soft seam weight.** Requirement 13.26 enables it for onfire only, so that the accepted normal and worried scenes stay byte-identical (13.23). Decide whether it should apply to all moods. In that case normal and worried must be re-checked on the deck.
+20. **Floating screenshot thumbnail.** The behavior of the macOS floating screenshot thumbnail after `screencapture -i <private output path>` is untested. Determine whether the thumbnail appears, delays capture completion, or changes the output-path flow before finalizing the screenshot implementation.
 
 ### Values deferred to design
 
