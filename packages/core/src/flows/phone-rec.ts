@@ -82,11 +82,7 @@ export function phoneRecNotification(
   const url = resolvedUrl ?? `http://${addresses[0] ?? host}:${port}${uploadPath}`;
   return {
     url,
-    message: [
-      `Host: ${host}`,
-      `LAN IPv4: ${addresses.length > 0 ? addresses.join(", ") : "none found"}`,
-      `Upload URL: ${url}`,
-    ].join("\n"),
+    message: "Open Shortcuts and run “PhantomDeck Record”. Record a short clip, then stop recording. To set up the Shortcut, hold Phone Rec for 1 second to show the QR code.",
   };
 }
 

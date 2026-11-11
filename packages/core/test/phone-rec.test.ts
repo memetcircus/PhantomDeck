@@ -3,6 +3,7 @@ import fc from "fast-check";
 import { ActionRunner } from "../src/flows/action-runner";
 import {
   createPhoneRecFlow,
+  phoneRecNotification,
   selectEvenlySpreadFrames,
   type PhoneRecAutomation,
 } from "../src/flows/phone-rec";
@@ -83,7 +84,7 @@ describe("Phone Rec frame selection", () => {
 });
 
 describe("Phone Rec flow", () => {
-  it("notifies with host, LAN addresses and the complete upload URL, then pastes a photo", async () => {
+  it("notifies with the approved setup instruction and retains the complete upload URL, then pastes a photo", async () => {
     const automation = flowAutomation();
     const receiver = new FakeReceiver(mediaResult("image/jpeg", async () => {}));
     const focus = { ensure: vi.fn(async () => {}) };
@@ -98,15 +99,30 @@ describe("Phone Rec flow", () => {
       }),
     });
 
+    const setupNotification = phoneRecNotification(
+      "phantom-mac",
+      ["192.168.1.44"],
+      9959,
+      "/upload/test-token",
+    );
+    const expectedMessage = "Open Shortcuts and run “PhantomDeck Record”. Record a short clip, then stop recording. To set up the Shortcut, hold Phone Rec for 1 second to show the QR code.";
+    expect(setupNotification).toEqual({
+      url: "http://192.168.1.44:9959/upload/test-token",
+      message: expectedMessage,
+    });
+
     const run = flow.run();
     await Promise.resolve();
     const notification = automation.calls.find((call) => call.method === "notify");
-    expect(notification?.args).toEqual([
-      "Phone Rec",
-      expect.stringContaining("Host: phantom-mac"),
-    ]);
-    expect(String(notification?.args[1])).toContain("192.168.1.44");
-    expect(String(notification?.args[1])).toContain("http://192.168.1.44:9959/upload/test-token");
+    expect(notification?.args).toEqual(["Phone Rec", expectedMessage]);
+    expect(String(notification?.args[1])).not.toContain("phantom-mac");
+    expect(String(notification?.args[1])).not.toContain("192.168.1.44");
+    expect(String(notification?.args[1])).not.toContain("9959");
+    expect(String(notification?.args[1])).not.toContain("/upload/test-token");
+    expect(String(notification?.args[1])).not.toContain("test-token");
+    expect(String(notification?.args[1])).not.toContain("Host:");
+    expect(String(notification?.args[1])).not.toContain("LAN IPv4:");
+    expect(String(notification?.args[1])).not.toContain("Upload URL:");
 
     receiver.upload();
     await expect(run).resolves.toEqual({ feedback: "ok" });
