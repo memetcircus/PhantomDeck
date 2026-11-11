@@ -27,13 +27,13 @@
     },
     {
       "name": "phantomdeck-run-tests",
-      "description": "After a spec task finishes, runs the test suite once with `npm test -- --run` (no watch mode). Skips with a message until package.json exists.",
+      "description": "After a spec task finishes, runs the fast test suite once with `npm run test:fast` (no watch mode). Skips with a message until package.json exists.",
       "trigger": "PostTaskExec",
       "action": {
         "type": "command",
-        "command": "if [ ! -f package.json ]; then echo 'run-tests: no package.json yet, skipped'; else npm test -- --run; fi"
+        "command": "if [ ! -f package.json ]; then echo 'run-tests: no package.json yet, skipped'; else npm run test:fast; fi"
       },
-      "timeout": 300,
+      "timeout": 60,
       "enabled": true
     }
   ]
