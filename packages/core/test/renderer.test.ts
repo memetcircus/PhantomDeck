@@ -7,7 +7,7 @@ import { sceneFrame } from "../src/scene/library";
 import type { SceneLibrary } from "../src/scene/library";
 import { createSilentLogger } from "../src/logger";
 import { LAYOUT } from "../src/layout/deck-layout";
-import { DRAWER_IDS, posOfIndex } from "../src/layout/types";
+import { DRAWER_IDS, posIndex, posOfIndex } from "../src/layout/types";
 import type { Pos } from "../src/layout/types";
 import type { RouterState } from "../src/router/types";
 import { resolveView } from "../src/router/view";
@@ -26,10 +26,12 @@ function setup() {
   const mood = { value: "normal" as Mood };
   const calls: { pos: Pos; image: string; epoch: number }[] = [];
   const titles: string[] = [];
+  const events: string[] = [];
   let cb: (() => void) | undefined;
   const renderer: Renderer = new Renderer({
     deck: {
       setImage: (pos, image) => {
+        events.push(`image:${image}`);
         calls.push({ pos, image, epoch: renderer.epoch });
         return Promise.resolve();
       },
@@ -49,12 +51,14 @@ function setup() {
     clock: {
       setInterval: (fn) => ((cb = fn), 1),
       clearInterval: () => {
+        events.push("scheduler.stop");
         cb = undefined;
       },
     },
     library,
     deck: {
       setImage: (pos, image) => {
+        events.push(`image:${image}`);
         calls.push({ pos, image, epoch: renderer.epoch });
         return Promise.resolve();
       },
@@ -67,7 +71,7 @@ function setup() {
   const registerAll = () => {
     for (let i = 0; i < 15; i += 1) registry.register(`k${i}`, posOfIndex(i));
   };
-  return { registry, renderer, scheduler, mood, calls, titles, registerAll, fire: () => cb?.() };
+  return { registry, renderer, scheduler, mood, calls, titles, events, registerAll, fire: () => cb?.() };
 }
 
 const flush = () => new Promise<void>((r) => setTimeout(r, 0));
@@ -100,6 +104,101 @@ describe("renderer", () => {
     expect(t.scheduler.isRunning()).toBe(true);
     t.renderer.applyView(IDLE);
     expect(t.scheduler.isRunning()).toBe(false);
+  });
+
+  it("stops the scheduler before restoring the first idle key image", () => {
+    const t = setup();
+    t.registerAll();
+    t.renderer.applyView(WORKING);
+    t.events.length = 0;
+
+    t.renderer.applyView(IDLE);
+
+    const stopIndex = t.events.indexOf("scheduler.stop");
+    const restoreIndex = t.events.findIndex((event) => event.startsWith("image:img:"));
+    expect(stopIndex).toBeGreaterThanOrEqual(0);
+    expect(restoreIndex).toBeGreaterThan(stopIndex);
+  });
+
+  it("cancels the scene run without changing the current view state", () => {
+    const t = setup();
+    t.registerAll();
+    t.renderer.applyView(WORKING);
+    const beforeCancel = t.calls.length;
+
+    t.renderer.cancelAnimation();
+    t.renderer.renderPosition({ row: 0, col: 0 });
+    t.scheduler.tick();
+
+    expect(t.scheduler.isRunning()).toBe(false);
+    expect(t.calls).toHaveLength(beforeCancel);
+    expect(t.renderer.getView().sceneCells.length).toBeGreaterThan(0);
+  });
+
+  it("keeps idle restoration authoritative after deferred old scene writes resolve", async () => {
+    const registry = new KeyRegistry();
+    const requests: { pos: Pos; image: string; resolve: () => void }[] = [];
+    const finalImages = new Map<number, string>();
+    let renderer!: Renderer;
+    const setImage = (pos: Pos, image: string): Promise<void> => {
+      let resolveRequest!: () => void;
+      const completion = new Promise<void>((resolve) => {
+        resolveRequest = () => {
+          finalImages.set(posIndex(pos), image);
+          resolve();
+        };
+      });
+      requests.push({ pos, image, resolve: resolveRequest });
+      return completion;
+    };
+    renderer = new Renderer({
+      deck: { setImage, setTitle: () => Promise.resolve() },
+      registry,
+      layout: LAYOUT,
+      phase: PHASE,
+      library,
+      getMood: () => "normal",
+      imageFor: (key, available) => ({ image: `img:${key.id}:${available}`, title: "" }),
+    });
+    const scheduler = createSceneScheduler({
+      clock: { setInterval: () => 1, clearInterval: () => {} },
+      library,
+      deck: { setImage },
+      getView: () => renderer.getView(),
+      getMood: () => "normal",
+      logger: createSilentLogger(),
+    });
+    renderer.attachScheduler(scheduler);
+    for (let index = 0; index < 15; index += 1) registry.register(`key-${index}`, posOfIndex(index));
+
+    renderer.applyView(WORKING);
+    const sceneRequests = requests.slice();
+    renderer.cancelAnimation();
+    renderer.applyView(IDLE);
+    const restoreRequests = requests.slice(sceneRequests.length);
+    expect(restoreRequests.every((request) => !request.image.startsWith("tile:"))).toBe(true);
+
+    for (const request of sceneRequests) request.resolve();
+    for (const request of restoreRequests) request.resolve();
+    await flush();
+
+    for (let index = 0; index < 15; index += 1) expect(finalImages.get(index)).toBe(resting(IDLE, index));
+    expect(requests.slice(sceneRequests.length).some((request) => request.image.startsWith("tile:"))).toBe(false);
+  });
+
+  it("stops the scene before restoring drawer keys", () => {
+    const t = setup();
+    t.registerAll();
+    t.renderer.applyView(WORKING);
+    t.events.length = 0;
+
+    t.renderer.applyView({ mode: "working", drawer: "git" });
+
+    const stopIndex = t.events.indexOf("scheduler.stop");
+    const firstImageIndex = t.events.findIndex((event) => event.startsWith("image:"));
+    expect(stopIndex).toBeGreaterThanOrEqual(0);
+    expect(firstImageIndex).toBeGreaterThan(stopIndex);
+    expect(t.events.slice(firstImageIndex).some((event) => event.startsWith("image:tile:"))).toBe(false);
   });
 
   // Validates: Requirements 4.3, 14.9

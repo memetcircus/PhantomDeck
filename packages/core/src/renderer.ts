@@ -54,21 +54,36 @@ export class Renderer {
     return { epoch: this.epochValue, sceneCells };
   }
 
-  /** Applies a new screen: bump epoch, draw key cells, then start or stop the scheduler. */
+  /**
+   * Applies a new screen. A view without scene cells stops the scheduler before
+   * restoring any key cells, so the restored view is the lifecycle boundary.
+   */
   applyView(state: RouterState): void {
+    const nextCells = resolveView(state, this.opts.layout, this.opts.phase);
+    const scheduler = this.scheduler;
+    const hasScene = this.opts.registry.positions().some((pos) => nextCells[posIndex(pos)]?.kind === "scene");
+
+    if (scheduler !== undefined && !hasScene && scheduler.isRunning()) scheduler.stop();
+
     this.epochValue += 1;
-    this.cells = resolveView(state, this.opts.layout, this.opts.phase);
-    let hasScene = false;
+    this.cells = nextCells;
     for (const pos of this.opts.registry.positions()) {
       const cell = this.cells[posIndex(pos)];
       if (cell === undefined) continue;
-      if (cell.kind === "scene") hasScene = true;
-      else this.drawKey(pos, cell);
+      if (cell.kind !== "scene") this.drawKey(pos, cell);
     }
-    const scheduler = this.scheduler;
+
     if (scheduler === undefined) return;
     if (hasScene && !scheduler.isRunning()) scheduler.start();
-    else if (!hasScene && scheduler.isRunning()) scheduler.stop();
+  }
+
+  /**
+   * Invalidates the current scene run without changing router or work state.
+   * Stop-flow composition uses this as its source-neutral visual boundary.
+   */
+  cancelAnimation(): void {
+    this.scheduler?.stop();
+    this.epochValue += 1;
   }
 
   /** Draws one position for the current state. Used when a key appears (R4.7, R14.10). */
@@ -80,11 +95,14 @@ export class Renderer {
       return;
     }
     const scheduler = this.scheduler;
+    const epoch = this.epochValue;
     if (scheduler === undefined || !scheduler.isRunning()) return; // never leave a frozen frame
     const mood = this.opts.getMood();
     const frame = Math.max(0, scheduler.frame() - 1);
     const tile = this.opts.library.tile(mood, pos.row, pos.col, frame);
-    if (tile !== undefined) this.write(this.opts.deck.setImage(pos, tile));
+    if (tile !== undefined && this.epochValue === epoch && scheduler.isRunning()) {
+      this.write(this.opts.deck.setImage(pos, tile));
+    }
   }
 
   private drawKey(pos: Pos, cell: Extract<Cell, { kind: "key" }>): void {
