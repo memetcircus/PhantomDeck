@@ -2,7 +2,9 @@ import type { AutomationPort } from "../automation/port";
 import type { Logger } from "../logger";
 import type { ActionFlow, FlowResult } from "./action-runner";
 import { defaultOriginValidator, type OriginValidator } from "./origin-validator";
-/** Fixed notification for every missing, failed or unsafe origin lookup. */
+/** Fixed notification when no current Kiro workspace signal is available. */
+export const NO_CURRENT_WORKSPACE_MESSAGE = "Open Repo needs a recent Kiro workspace signal";
+/** Fixed notification for failed or unsafe origin lookup. */
 export const NO_SAFE_ORIGIN_MESSAGE = "No safe origin remote found";
 export interface RepositoryRootPort {
   currentRepositoryPath(): Promise<string | undefined>;
@@ -20,8 +22,8 @@ export interface OpenRepoFlowOptions {
 export function createOpenRepoFlow(options: OpenRepoFlowOptions): ActionFlow {
   const { roots, automation, logger } = options;
   const validator = options.validator ?? defaultOriginValidator;
-  const fail = async (): Promise<FlowResult> => {
-    await automation.notify("PhantomDeck", NO_SAFE_ORIGIN_MESSAGE);
+  const fail = async (message = NO_SAFE_ORIGIN_MESSAGE): Promise<FlowResult> => {
+    await automation.notify("PhantomDeck", message);
     return { feedback: "alert" };
   };
   return {
@@ -33,7 +35,7 @@ export function createOpenRepoFlow(options: OpenRepoFlowOptions): ActionFlow {
         logger.warn("repository root lookup failed");
         return fail();
       }
-      if (repositoryPath === undefined || repositoryPath === "") return fail();
+      if (repositoryPath === undefined || repositoryPath === "") return fail(NO_CURRENT_WORKSPACE_MESSAGE);
       let rootLookup;
       try {
         rootLookup = await automation.runProcess("git", ["-C", repositoryPath, "rev-parse", "--show-toplevel"]);

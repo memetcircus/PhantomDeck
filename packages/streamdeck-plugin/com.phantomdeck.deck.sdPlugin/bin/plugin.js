@@ -11513,7 +11513,9 @@ function validateOrigin(raw) {
 }
 const defaultOriginValidator = { validate: validateOrigin };
 
-/** Fixed notification for every missing, failed or unsafe origin lookup. */
+/** Fixed notification when no current Kiro workspace signal is available. */
+const NO_CURRENT_WORKSPACE_MESSAGE = "Open Repo needs a recent Kiro workspace signal";
+/** Fixed notification for failed or unsafe origin lookup. */
 const NO_SAFE_ORIGIN_MESSAGE = "No safe origin remote found";
 /**
  * Opens the current repository's validated HTTPS `origin` in the default browser.
@@ -11522,8 +11524,8 @@ const NO_SAFE_ORIGIN_MESSAGE = "No safe origin remote found";
 function createOpenRepoFlow(options) {
     const { roots, automation, logger } = options;
     const validator = options.validator ?? defaultOriginValidator;
-    const fail = async () => {
-        await automation.notify("PhantomDeck", NO_SAFE_ORIGIN_MESSAGE);
+    const fail = async (message = NO_SAFE_ORIGIN_MESSAGE) => {
+        await automation.notify("PhantomDeck", message);
         return { feedback: "alert" };
     };
     return {
@@ -11537,7 +11539,7 @@ function createOpenRepoFlow(options) {
                 return fail();
             }
             if (repositoryPath === undefined || repositoryPath === "")
-                return fail();
+                return fail(NO_CURRENT_WORKSPACE_MESSAGE);
             let rootLookup;
             try {
                 rootLookup = await automation.runProcess("git", ["-C", repositoryPath, "rev-parse", "--show-toplevel"]);
@@ -11553,7 +11555,7 @@ function createOpenRepoFlow(options) {
             const repositoryRoot = rootLookup.stdout.endsWith("\n")
                 ? rootLookup.stdout.slice(0, -1).replace(/\r$/, "")
                 : rootLookup.stdout;
-            if (repositoryRoot === "" || /[\u0000-\u001f\u007f-\u009f]/.test(repositoryRoot))
+            if (repositoryRoot === "" || !repositoryRoot.startsWith("/") || /[\u0000-\u001f\u007f-\u009f]/.test(repositoryRoot))
                 return fail();
             let lookup;
             try {
@@ -22091,10 +22093,23 @@ function createAskKiroComposition(options) {
     return { basket, catalogue, runner };
 }
 
-/** Supplies the latest validated hook directory, falling back to the plugin process directory. */
-function createRepositoryRootProvider(getHookCwd, getProcessCwd = process.cwd) {
+/** Tracks only the current hook signal. It never invents a workspace path. */
+function createHookCwdTracker() {
+    let cwd;
     return {
-        currentRepositoryPath: async () => getHookCwd() ?? getProcessCwd(),
+        current: () => cwd,
+        update: (next) => {
+            cwd = next;
+        },
+        clear: () => {
+            cwd = undefined;
+        },
+    };
+}
+/** Supplies the latest validated hook directory without guessing when no signal exists. */
+function createRepositoryRootProvider(getHookCwd, getProcessCwd) {
+    return {
+        currentRepositoryPath: async () => getHookCwd() ?? getProcessCwd?.(),
     };
 }
 
@@ -22228,12 +22243,12 @@ const phoneSetupFlow = createPhoneSetupFlow({
     }),
     presentation: automation,
 });
-// The latest hook payload working directory is the "current repository" for Open Repo.
-// It stays in memory and is never logged.
-let lastHookCwd;
+// The latest prompt hook working directory is usable only while its signal is current.
+// It stays in memory and is never logged. Stop clears it because focus alone emits no hook.
+const hookCwd = createHookCwdTracker();
 const askKiroComposition = createAskKiroComposition({
     automation,
-    repositoryRoots: createRepositoryRootProvider(() => lastHookCwd),
+    repositoryRoots: createRepositoryRootProvider(hookCwd.current),
     config,
     logger,
     phoneReceiver,
@@ -22267,13 +22282,11 @@ const hookServer = createHookServer({
     port: config.httpPort,
     logger,
     onSubmit: (id, cwd) => {
-        if (cwd !== undefined)
-            lastHookCwd = cwd;
+        hookCwd.update(cwd);
         store.hookEvent({ type: "SUBMIT", id });
     },
-    onStop: (id, cwd) => {
-        if (cwd !== undefined)
-            lastHookCwd = cwd;
+    onStop: (id) => {
+        hookCwd.clear();
         store.hookEvent({ type: "STOP_HOOK", id });
     },
 });

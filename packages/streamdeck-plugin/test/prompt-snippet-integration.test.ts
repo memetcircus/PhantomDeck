@@ -388,6 +388,6 @@ describe("live Git drawer expansion", () => {
     const composition = createAskKiroComposition({ automation, config, logger });
     await expect(composition.runner.run("git.open-repo")).resolves.toEqual({ feedback: "alert" });
     expect(processes).toEqual([]);
-    expect(notices).toEqual(["No safe origin remote found"]);
+    expect(notices).toEqual(["Open Repo needs a recent Kiro workspace signal"]);
   });
 });

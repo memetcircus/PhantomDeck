@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NO_SAFE_ORIGIN_MESSAGE, createOpenRepoFlow } from "../src/flows/open-repo";
+import { NO_CURRENT_WORKSPACE_MESSAGE, NO_SAFE_ORIGIN_MESSAGE, createOpenRepoFlow } from "../src/flows/open-repo";
 import type { Logger } from "../src/logger";
 import { FakeAutomation } from "./fakes/fake-automation";
 function recordingLogger(): { logger: Logger; lines: string[] } {
@@ -47,7 +47,8 @@ describe("OpenRepoFlow", () => {
   ])("%s: one fixed notification, alert, no open", async (_name, path, git) => {
     const { automation, flow, lines } = setup(path, git);
     await expect(flow.run()).resolves.toEqual({ feedback: "alert" });
-    expect(automation.calls.filter((c) => c.method === "notify").map((c) => c.args[1])).toEqual([NO_SAFE_ORIGIN_MESSAGE]);
+    const expectedMessage = path === undefined ? NO_CURRENT_WORKSPACE_MESSAGE : NO_SAFE_ORIGIN_MESSAGE;
+    expect(automation.calls.filter((c) => c.method === "notify").map((c) => c.args[1])).toEqual([expectedMessage]);
     expect(processCalls(automation).some((a) => a[0] === "open")).toBe(false);
     expect(lines.join("\n")).not.toMatch(/secret-project|tok|github/);
   });
