@@ -52,7 +52,6 @@ describe("ActionRunner", () => {
     [new PermissionError("accessibility"), "Permission required", "accessibility"],
     [new MissingToolError("ffmpeg"), "Tool required", "ffmpeg"],
     [new KiroNotRunning(), "Kiro unavailable", "Kiro is not running"],
-    [new BusyError(), "Action unavailable", "clipboard flow"],
   ])("maps %s to alert feedback and names the cause", async (error, title, cause) => {
     const { runner, notifications } = setup({
       run: async () => {
@@ -66,6 +65,16 @@ describe("ActionRunner", () => {
     expect(notifications[0]?.message).toContain(cause);
   });
 
+  it("silently ignores a clipboard action that overlaps the first flow", async () => {
+    const { runner, notifications } = setup({
+      run: async () => {
+        throw new BusyError();
+      },
+    });
+
+    await expect(runner.run("test")).resolves.toEqual({ feedback: "ignored" });
+    expect(notifications).toHaveLength(0);
+  });
   it("gives the fixed install guidance for a missing Phone Rec executable", async () => {
     const { runner, notifications } = setup({
       run: async () => {

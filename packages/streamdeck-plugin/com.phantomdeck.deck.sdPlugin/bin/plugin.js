@@ -11439,6 +11439,8 @@ class ActionRunner {
         this.logger.error(`Action ${actionId} failed`, error instanceof Error ? error.name : "UnknownError");
         // Deliberately do not include arbitrary error text in logs or notifications:
         // flow failures can contain prompt, clipboard or file contents.
+        if (error instanceof BusyError)
+            return { feedback: "ignored" };
         if (error instanceof PhoneRecProcessingError) {
             await this.notifySafely("Phone Rec failed", error.message);
         }
