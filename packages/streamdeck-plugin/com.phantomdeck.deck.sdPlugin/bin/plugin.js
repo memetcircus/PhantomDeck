@@ -11493,6 +11493,8 @@ function createStopFlow(optionsOrStore, positionalHandlers, positionalSource) {
 
 const VOICE_SETUP_NOTIFICATION_TITLE = "Voice setup";
 const VOICE_SETUP_NOTIFICATION_MESSAGE = "Assign a Dictation shortcut in macOS Keyboard settings, then enter it in PhantomDeck.";
+const VOICE_NO_MICROPHONE_NOTIFICATION_TITLE = "Voice";
+const VOICE_NO_MICROPHONE_NOTIFICATION_MESSAGE = "No microphone was found. Connect a microphone and try again.";
 function createVoiceFlow(optionsOrAutomation, shortcutOrConfig) {
     const automation = "automation" in optionsOrAutomation
         ? optionsOrAutomation.automation
@@ -11509,6 +11511,12 @@ function createVoiceFlow(optionsOrAutomation, shortcutOrConfig) {
         run: async () => {
             if (shortcut === undefined) {
                 await automation.notify(VOICE_SETUP_NOTIFICATION_TITLE, VOICE_SETUP_NOTIFICATION_MESSAGE);
+                return { feedback: "alert" };
+            }
+            // Only a confirmed absence blocks Voice. Check failures are treated as available
+            // so a transient system_profiler problem cannot prevent the configured shortcut.
+            if (!(await automation.hasAudioInput())) {
+                await automation.notify(VOICE_NO_MICROPHONE_NOTIFICATION_TITLE, VOICE_NO_MICROPHONE_NOTIFICATION_MESSAGE);
                 return { feedback: "alert" };
             }
             await automation.pressShortcut(shortcut);
@@ -21258,6 +21266,17 @@ const MODIFIER_NAMES = {
     shift: "shift",
     cmd: "command",
 };
+function reportHasAudioInput(value) {
+    if (Array.isArray(value))
+        return value.some(reportHasAudioInput);
+    if (value === null || typeof value !== "object")
+        return false;
+    const record = value;
+    const input = record.coreaudio_device_input;
+    if (input === true || (typeof input === "string" && input.toLowerCase() === "yes"))
+        return true;
+    return Object.values(record).some(reportHasAudioInput);
+}
 class MacAutomation {
     pasteboard = {
         snapshot: async () => {
@@ -21300,6 +21319,20 @@ class MacAutomation {
         catch (e) {
             const err = e;
             throw classifyOsaError(typeof err?.code === "number" ? err.code : 1, typeof err?.stderr === "string" ? err.stderr : "");
+        }
+    }
+    /**
+     * Checks the structured macOS audio report without exposing device details.
+     * A command or parse error is treated as available so a transient check failure
+     * does not block Voice; only a valid report with no input device returns false.
+     */
+    async hasAudioInput() {
+        try {
+            const { stdout } = await this.exec("/usr/sbin/system_profiler", ["SPAudioDataType", "-json"]);
+            return reportHasAudioInput(JSON.parse(stdout));
+        }
+        catch {
+            return true;
         }
     }
     async pressShortcut(s) {

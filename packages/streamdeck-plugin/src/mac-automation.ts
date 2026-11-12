@@ -82,6 +82,16 @@ const MODIFIER_NAMES = {
   cmd: "command",
 } as const;
 
+function reportHasAudioInput(value: unknown): boolean {
+  if (Array.isArray(value)) return value.some(reportHasAudioInput);
+  if (value === null || typeof value !== "object") return false;
+
+  const record = value as Record<string, unknown>;
+  const input = record.coreaudio_device_input;
+  if (input === true || (typeof input === "string" && input.toLowerCase() === "yes")) return true;
+  return Object.values(record).some(reportHasAudioInput);
+}
+
 export class MacAutomation implements AutomationPort {
   readonly pasteboard: Pasteboard = {
     snapshot: async () => {
@@ -135,6 +145,20 @@ export class MacAutomation implements AutomationPort {
         typeof err?.code === "number" ? err.code : 1,
         typeof err?.stderr === "string" ? err.stderr : "",
       );
+    }
+  }
+
+  /**
+   * Checks the structured macOS audio report without exposing device details.
+   * A command or parse error is treated as available so a transient check failure
+   * does not block Voice; only a valid report with no input device returns false.
+   */
+  async hasAudioInput(): Promise<boolean> {
+    try {
+      const { stdout } = await this.exec("/usr/sbin/system_profiler", ["SPAudioDataType", "-json"]);
+      return reportHasAudioInput(JSON.parse(stdout) as unknown);
+    } catch {
+      return true;
     }
   }
 

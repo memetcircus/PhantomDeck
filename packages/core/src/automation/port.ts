@@ -31,6 +31,8 @@ export interface ScreenCapturePort {
 }
 
 export interface AutomationPort extends ScreenCapturePort {
+  /** Returns whether macOS reports an available audio input. */
+  hasAudioInput(): Promise<boolean>;
   pressShortcut(s: Shortcut): Promise<void>;
   activateKiro(): Promise<"ok" | "not-running">;
   /** Bundle id dev.kiro.desktop. */

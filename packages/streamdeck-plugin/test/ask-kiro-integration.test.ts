@@ -28,6 +28,7 @@ interface AutomationFixture {
   selectedText: string;
   kiroFrontmost: boolean;
   clipboardText: string;
+  hasAudioInput: boolean;
   notifications: Array<{ title: string; message: string }>;
 }
 
@@ -35,6 +36,7 @@ function automationFixture(): AutomationFixture {
   const fixture = {} as AutomationFixture;
   fixture.selectedText = "";
   fixture.kiroFrontmost = true;
+  fixture.hasAudioInput = true;
   fixture.clipboardText = "original clipboard";
   fixture.notifications = [];
   const pasteboard: AutomationPort["pasteboard"] = {
@@ -58,6 +60,7 @@ function automationFixture(): AutomationFixture {
     },
     activateKiro: async () => "ok",
     isKiroFrontmost: async () => fixture.kiroFrontmost,
+    hasAudioInput: async () => fixture.hasAudioInput,
     notify: async (title, message) => {
       fixture.notifications.push({ title, message });
     },
@@ -149,6 +152,7 @@ describe("live Ask Kiro integration", () => {
     expect(pressShortcut).toHaveBeenCalledTimes(1);
     expect(pressShortcut).toHaveBeenCalledWith({ key: "d", modifiers: ["ctrl", "opt"] });
     expect(fixture.notifications).toEqual([]);
+    expect(fixture.clipboardText).toBe("original clipboard");
   });
 
   it("runs the live Voice setup alert without a configured shortcut", async () => {

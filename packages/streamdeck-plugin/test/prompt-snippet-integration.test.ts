@@ -45,6 +45,7 @@ function automationFixture(): AutomationPort {
     pressShortcut: async () => {},
     activateKiro: async () => "ok",
     isKiroFrontmost: async () => true,
+    hasAudioInput: async () => true,
     notify: async () => {},
     captureRegion: async (_outputPath: string) => "cancelled",
     chooseScreenRecordMode: async () => "cancelled" as const,

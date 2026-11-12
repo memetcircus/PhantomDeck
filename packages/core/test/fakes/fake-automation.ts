@@ -14,6 +14,7 @@ export interface FakeAutomationOptions {
   selectedText?: string;
   regionResult?: "captured" | "cancelled";
   screenRecordMode?: "quick" | "long" | "cancelled";
+  audioInput?: boolean;
   frames?: string[];
 }
 
@@ -27,6 +28,7 @@ export class FakeAutomation implements AutomationPort {
   clipboardFiles: string[] = [];
   regionResult: "captured" | "cancelled";
   screenRecordMode: "quick" | "long" | "cancelled";
+  audioInput: boolean;
   frames: string[];
   readonly tempDirs: { path: string; disposed: boolean }[] = [];
 
@@ -37,6 +39,7 @@ export class FakeAutomation implements AutomationPort {
     this.selectedText = opts.selectedText;
     this.regionResult = opts.regionResult ?? "captured";
     this.screenRecordMode = opts.screenRecordMode ?? "quick";
+    this.audioInput = opts.audioInput ?? true;
     this.frames = opts.frames ?? [];
   }
 
@@ -48,6 +51,10 @@ export class FakeAutomation implements AutomationPort {
     return this.calls.map((c) => c.method);
   }
 
+  async hasAudioInput(): Promise<boolean> {
+    this.record("hasAudioInput");
+    return this.audioInput;
+  }
   async pressShortcut(s: Shortcut): Promise<void> {
     this.record("pressShortcut", s);
     if (s.key === "c" && s.modifiers.length === 1 && s.modifiers[0] === "cmd" && this.selectedText !== undefined) {

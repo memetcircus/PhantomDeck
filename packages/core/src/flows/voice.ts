@@ -2,7 +2,7 @@ import type { AutomationPort } from "../automation/port";
 import { parseShortcut, type Shortcut } from "../automation/shortcut";
 import type { ActionFlow, FlowResult } from "./action-runner";
 
-export type VoiceAutomation = Pick<AutomationPort, "notify" | "pressShortcut">;
+export type VoiceAutomation = Pick<AutomationPort, "notify" | "pressShortcut" | "hasAudioInput">;
 
 export interface VoiceFlowOptions {
   readonly automation: VoiceAutomation;
@@ -12,6 +12,9 @@ export interface VoiceFlowOptions {
 export const VOICE_SETUP_NOTIFICATION_TITLE = "Voice setup";
 export const VOICE_SETUP_NOTIFICATION_MESSAGE =
   "Assign a Dictation shortcut in macOS Keyboard settings, then enter it in PhantomDeck.";
+export const VOICE_NO_MICROPHONE_NOTIFICATION_TITLE = "Voice";
+export const VOICE_NO_MICROPHONE_NOTIFICATION_MESSAGE =
+  "No microphone was found. Connect a microphone and try again.";
 
 type VoiceConfig = Pick<VoiceFlowOptions, "dictationShortcut">;
 
@@ -47,6 +50,16 @@ export function createVoiceFlow(
         await automation.notify(
           VOICE_SETUP_NOTIFICATION_TITLE,
           VOICE_SETUP_NOTIFICATION_MESSAGE,
+        );
+        return { feedback: "alert" };
+      }
+
+      // Only a confirmed absence blocks Voice. Check failures are treated as available
+      // so a transient system_profiler problem cannot prevent the configured shortcut.
+      if (!(await automation.hasAudioInput())) {
+        await automation.notify(
+          VOICE_NO_MICROPHONE_NOTIFICATION_TITLE,
+          VOICE_NO_MICROPHONE_NOTIFICATION_MESSAGE,
         );
         return { feedback: "alert" };
       }

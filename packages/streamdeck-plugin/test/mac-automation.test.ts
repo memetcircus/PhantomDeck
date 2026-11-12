@@ -58,6 +58,31 @@ describe("MacAutomation", () => {
     expect(calls[0]!.args.slice(3)).toEqual(["code", "123", "command", "option"]);
   });
 
+  it("checks audio input through system_profiler and detects a reported input device", async () => {
+    const { auto, calls } = setup(async () => ({
+      stdout: JSON.stringify({ SPAudioDataType: [{ _items: [{ coreaudio_device_input: "Yes" }] }] }),
+      stderr: "",
+    }));
+
+    await expect(auto.hasAudioInput()).resolves.toBe(true);
+    expect(calls).toEqual([{ file: "/usr/sbin/system_profiler", args: ["SPAudioDataType", "-json"] }]);
+  });
+
+  it("reports no audio input only for a valid report with no input device", async () => {
+    const { auto } = setup(async () => ({
+      stdout: JSON.stringify({ SPAudioDataType: [{ _items: [{ coreaudio_device_input: "No" }] }] }),
+      stderr: "",
+    }));
+
+    await expect(auto.hasAudioInput()).resolves.toBe(false);
+  });
+
+  it("does not block Voice when the audio check command fails", async () => {
+    const { auto } = setup(fail(1, "temporary system_profiler failure"));
+
+    await expect(auto.hasAudioInput()).resolves.toBe(true);
+  });
+
   it("activateKiro passes the bundle id and maps results", async () => {
     const a = setup(ok("ok"));
     expect(await a.auto.activateKiro()).toBe("ok");
