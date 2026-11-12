@@ -45,6 +45,7 @@ function automationFixture(): AutomationPort {
     pressShortcut: async () => {},
     activateKiro: async () => "ok",
     isKiroFrontmost: async () => true,
+    runProcess: async () => ({ exitCode: 0, stdout: "" }),
     hasAudioInput: async () => true,
     notify: async () => {},
     captureRegion: async (_outputPath: string) => "cancelled",
@@ -116,11 +117,10 @@ describe("live prompt and snippet integration", () => {
     });
     const liveIds = [...composition.catalogue.keys()];
 
-    expect(liveIds).toEqual([
-      "ask-kiro", "screenshot", "rec.screen", "rec.phone", "voice",
-      ...PHASE_ONE_IDS.slice(0, -SNIPPET_IDS.length), "struct", ...SNIPPET_IDS,
-    ]);
-    expect(liveIds).toHaveLength(6 + PHASE_ONE_IDS.length);
+    expect([...liveIds].sort()).toEqual(
+      ["ask-kiro", "screenshot", "rec.screen", "rec.phone", "voice", "struct", "git.open-repo", ...PHASE_ONE_IDS].sort(),
+    );
+    expect(liveIds).toHaveLength(7 + PHASE_ONE_IDS.length);
     expect(new Set(liveIds).size).toBe(liveIds.length);
     for (const id of PHASE_ONE_IDS) expect(composition.catalogue.get(id)).toBeDefined();
     expect(composition.catalogue.get("ask-kiro")).toBe(composition.basket);
@@ -325,5 +325,67 @@ describe("live prompt and snippet integration", () => {
     expect(runner.run.mock.calls.map(([actionId]) => actionId)).toEqual(PHASE_ONE_IDS);
     expect(effects).toEqual(PHASE_ONE_IDS.map((action) => ({ type: "RUN", action })));
     expect(feedback).toEqual({ ok: PHASE_ONE_IDS.length, alert: 0 });
+  });
+});
+describe("live Git drawer expansion", () => {
+  const GIT_IDS = ["git.status", "git.diff", "git.log"] as const;
+  it("registers each Git action exactly once, including open-repo", () => {
+    const composition = createAskKiroComposition({ automation: automationFixture(), config, logger });
+    const ids = [...composition.catalogue.keys()];
+    for (const id of ["git.commit", "git.review-changes", "git.pr-description", "git.resolve-conflicts", ...GIT_IDS, "git.open-repo"]) {
+      expect(ids.filter((x) => x === id)).toHaveLength(1);
+    }
+    expect(ids.filter((id) => id.startsWith("git."))).toHaveLength(8);
+  });
+  it("every Git key in the layout has a live flow", () => {
+    const composition = createAskKiroComposition({ automation: automationFixture(), config, logger });
+    for (const key of LAYOUT.drawers.git) {
+      if (key.action !== undefined) expect(composition.catalogue.has(key.action)).toBe(true);
+    }
+  });
+  it("sends no Cmd+L for new Git prompts even when the configured strategy is cmdL", async () => {
+    const automation = automationFixture();
+    const shortcuts: unknown[] = [];
+    automation.pressShortcut = async (s) => void shortcuts.push(s);
+    const composition = createAskKiroComposition({ automation, config: { chatFocus: "cmdL" }, logger });
+    for (const id of GIT_IDS) {
+      shortcuts.length = 0;
+      composition.runner.onSubmit();
+      await expect(composition.runner.run(id)).resolves.toEqual({ feedback: "ok" });
+      expect(shortcuts).toEqual([{ key: "v", modifiers: ["cmd"] }, { key: "return", modifiers: [] }]);
+    }
+  });
+  it("Open Repo runs git then open through the injected seams and sends no prompt", async () => {
+    const automation = automationFixture();
+    const processes: Array<[string, readonly string[]]> = [];
+    const shortcuts: unknown[] = [];
+    automation.pressShortcut = async (s) => void shortcuts.push(s);
+    automation.runProcess = async (file, args) => {
+      processes.push([file, args]);
+      return { exitCode: 0, stdout: file === "git" ? "https://example.com/org/repo.git\n" : "" };
+    };
+    const composition = createAskKiroComposition({
+      automation,
+      config,
+      logger,
+      repositoryRoots: { currentRepositoryPath: async () => "/work/repo" },
+    });
+    await expect(composition.runner.run("git.open-repo")).resolves.toEqual({ feedback: "ok" });
+    expect(processes).toEqual([
+      ["git", ["-C", "/work/repo", "remote", "get-url", "origin"]],
+      ["open", ["https://example.com/org/repo"]],
+    ]);
+    expect(shortcuts).toEqual([]);
+  });
+  it("Open Repo without a repository alerts and opens nothing", async () => {
+    const automation = automationFixture();
+    const processes: string[] = [];
+    const notices: string[] = [];
+    automation.runProcess = async (file) => (processes.push(file), { exitCode: 0, stdout: "" });
+    automation.notify = async (_t, message) => void notices.push(message);
+    const composition = createAskKiroComposition({ automation, config, logger });
+    await expect(composition.runner.run("git.open-repo")).resolves.toEqual({ feedback: "alert" });
+    expect(processes).toEqual([]);
+    expect(notices).toEqual(["No safe origin remote found"]);
   });
 });

@@ -259,3 +259,20 @@ describe("hook server", () => {
     expect((await send(port, { path: "/v1/health" })).status).toBe(200);
   });
 });
+describe("hook server cwd forwarding", () => {
+  it("passes an absolute cwd to the callback and ignores relative or control-character values", async () => {
+    const seen: Array<string | undefined> = [];
+    const s = createHookServer({ port: 0, logger: recordingLogger(), onSubmit: (_id, cwd) => void seen.push(cwd), onStop: () => {} });
+    expect(await s.start()).toBe(true);
+    const p = s.port()!;
+    try {
+      for (const cwd of ["/work/repo", "relative/path", "/bad\npath"]) {
+        const r = await send(p, { method: "POST", path: SUBMIT, body: JSON.stringify({ session_id: "sess_abc-1", cwd }) });
+        expect(r.status).toBe(204);
+      }
+    } finally {
+      await s.stop();
+    }
+    expect(seen).toEqual(["/work/repo", undefined, undefined]);
+  });
+});

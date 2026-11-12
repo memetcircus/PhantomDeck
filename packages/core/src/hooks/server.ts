@@ -15,8 +15,9 @@ export interface HookServerOptions {
   /** Port to listen on. 0 picks a free port (tests). */
   port: number;
   logger: Logger;
-  onSubmit: (sessionId: string) => void | Promise<void>;
-  onStop: (sessionId: string) => void | Promise<void>;
+  /** `cwd` is the hook payload working directory, passed only when it is an absolute path. */
+  onSubmit: (sessionId: string, cwd?: string) => void | Promise<void>;
+  onStop: (sessionId: string, cwd?: string) => void | Promise<void>;
 }
 
 export interface HookServer {
@@ -77,7 +78,7 @@ export function createHookServer(options: HookServerOptions): HookServer {
   const { logger } = options;
   let listening = false;
 
-  const stateRoutes: Record<string, (id: string) => void | Promise<void>> = {
+  const stateRoutes: Record<string, (id: string, cwd?: string) => void | Promise<void>> = {
     [PROMPT_SUBMIT_PATH]: options.onSubmit,
     [AGENT_STOP_PATH]: options.onStop,
   };
@@ -167,8 +168,11 @@ export function createHookServer(options: HookServerOptions): HookServer {
       sessionId = candidate;
     }
 
-    // 8. Tracker.
-    await callback(sessionId);
+    // 8. Working directory: kept in memory by the caller, never logged.
+    const rawCwd = typeof parsed === "object" && parsed !== null ? (parsed as Record<string, unknown>).cwd : undefined;
+    const cwd = typeof rawCwd === "string" && rawCwd.startsWith("/") && !/[\u0000-\u001f]/.test(rawCwd) ? rawCwd : undefined;
+    // 9. Tracker.
+    await (cwd === undefined ? callback(sessionId) : callback(sessionId, cwd));
     logger.debug("hook event", pathname, sessionId);
     reply(res, 204);
   }

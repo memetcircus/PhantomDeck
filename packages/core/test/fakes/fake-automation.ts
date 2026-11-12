@@ -1,4 +1,4 @@
-import type { AutomationPort, PasteboardSnapshot, TempDir } from "../../src/automation/port";
+import type { AutomationPort, PasteboardSnapshot, ProcessResult, TempDir } from "../../src/automation/port";
 import type { ResolvedMediaExecutables } from "../../src/automation/executable-resolver";
 import type { Shortcut } from "../../src/automation/shortcut";
 
@@ -51,6 +51,12 @@ export class FakeAutomation implements AutomationPort {
     return this.calls.map((c) => c.method);
   }
 
+  /** Results by `file`; default is exit 0 with empty stdout. */
+  processResults = new Map<string, ProcessResult>();
+  async runProcess(file: string, args: readonly string[]): Promise<ProcessResult> {
+    this.record("runProcess", file, [...args]);
+    return this.processResults.get(file) ?? { exitCode: 0, stdout: "" };
+  }
   async hasAudioInput(): Promise<boolean> {
     this.record("hasAudioInput");
     return this.audioInput;

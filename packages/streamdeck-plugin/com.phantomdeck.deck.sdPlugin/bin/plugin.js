@@ -9329,6 +9329,10 @@ const PROMPT_CATALOGUE = {
     "git.review-changes": prompt("git.review-changes", "Review Changes", "Review the current git changes and summarize what changed, why, and any issues you find.", { verified: false }),
     "git.pr-description": prompt("git.pr-description", "PR Description", "Review the current git changes and write a clear pull request description.", { verified: false }),
     "git.resolve-conflicts": prompt("git.resolve-conflicts", "Resolve Conflicts", "Resolve the current merge conflicts, then explain what you changed.", { verified: false }),
+    // Read-only Git prompts. None asks Kiro to attach or inspect the active editor file.
+    "git.status": prompt("git.status", "Git Status", "Show the working-tree status of this repository: which files are staged, modified or untracked. Do not change anything."),
+    "git.diff": prompt("git.diff", "Git Diff", "Show the raw diff of the current uncommitted changes in this repository. Do not change anything."),
+    "git.log": prompt("git.log", "Git Log", "Show the recent commit history of this repository, newest first. Do not change anything."),
     "specs.start": prompt("specs.start", "Start Spec", "Turn this into a structured spec. Create requirements first, then a technical design, then break it into tasks. Do not execute anything until I review and approve the plan."),
     "specs.understand-workspace": prompt("specs.understand-workspace", "Understand Workspace", "Analyze this workspace. Summarize what this project is, what the key folders and files are, and what context you need before helping me."),
     "specs.next-task": prompt("specs.next-task", "Next Task", "Review the current spec and identify the next task to implement.", { verified: false }),
@@ -9389,6 +9393,10 @@ const ACTION_IDS = [
     "git.review-changes",
     "git.pr-description",
     "git.resolve-conflicts",
+    "git.status",
+    "git.diff",
+    "git.log",
+    "git.open-repo",
     // sessions (phase 2)
     "sessions.new",
     "sessions.previous-tab",
@@ -9496,6 +9504,11 @@ const LAYOUT = {
             action("git.review-changes", "Review Changes", "git.review-changes", { art: "review_changes" }),
             action("git.pr-description", "PR Description", "git.pr-description", { art: "pr_description" }),
             action("git.resolve-conflicts", "Resolve Conflicts", "git.resolve-conflicts", { art: "resolve_conflicts" }),
+            // No art yet: the renderer generates dark-purple text placeholders (R3).
+            action("git.status", "Git Status", "git.status"),
+            action("git.diff", "Git Diff", "git.diff"),
+            action("git.log", "Git Log", "git.log"),
+            action("git.open-repo", "Open Repo", "git.open-repo"),
         ]),
         sessions: drawer("sessions", [
             action("sessions.new", "New Session", "sessions.new", { art: "new_session", ...PHASE_2 }),
@@ -9949,8 +9962,11 @@ function createHookServer(options) {
             }
             sessionId = candidate;
         }
-        // 8. Tracker.
-        await callback(sessionId);
+        // 8. Working directory: kept in memory by the caller, never logged.
+        const rawCwd = typeof parsed === "object" && parsed !== null ? parsed.cwd : undefined;
+        const cwd = typeof rawCwd === "string" && rawCwd.startsWith("/") && !/[\u0000-\u001f]/.test(rawCwd) ? rawCwd : undefined;
+        // 9. Tracker.
+        await (cwd === undefined ? callback(sessionId) : callback(sessionId, cwd));
         logger.debug("hook event", pathname, sessionId);
         reply(res, 204);
     }
@@ -11458,6 +11474,86 @@ class ActionRunner {
         }
         return { feedback: "alert" };
     }
+}
+
+// eslint-disable-next-line no-control-regex
+const UNSAFE_CHARS = /[\u0000-\u0020\u007f-\u009f\\]/;
+/**
+ * Pure check, no network access. Accepts only `https:` with a host, a non-empty
+ * path, no credentials, query or fragment. Removes one trailing `.git`.
+ */
+function validateOrigin(raw) {
+    // Only the final newline is trimmed; any other whitespace is unsafe.
+    const text = raw.endsWith("\n") ? raw.slice(0, -1).replace(/\r$/, "") : raw;
+    if (text === "" || UNSAFE_CHARS.test(text))
+        return undefined;
+    // WHATWG URL repairs "https:///x" into host "x"; require a literal authority.
+    if (!/^https:\/\/[^/]/i.test(text))
+        return undefined;
+    let url;
+    try {
+        url = new URL(text);
+    }
+    catch {
+        return undefined;
+    }
+    if (url.protocol !== "https:" || url.hostname === "")
+        return undefined;
+    if (url.username !== "" || url.password !== "")
+        return undefined;
+    if (url.search !== "" || url.hash !== "" || text.includes("?") || text.includes("#"))
+        return undefined;
+    let path = url.pathname;
+    if (path.endsWith(".git"))
+        path = path.slice(0, -".git".length);
+    path = path.replace(/\/+$/, "");
+    if (path === "" || path === "/")
+        return undefined;
+    return `https://${url.host}${path}`;
+}
+const defaultOriginValidator = { validate: validateOrigin };
+
+/** Fixed notification for every missing, failed or unsafe origin lookup. */
+const NO_SAFE_ORIGIN_MESSAGE = "No safe origin remote found";
+/**
+ * Opens the current repository's validated HTTPS `origin` in the default browser.
+ * Read-only. Never logs the repository path, remote or URL.
+ */
+function createOpenRepoFlow(options) {
+    const { roots, automation, logger } = options;
+    const validator = options.validator ?? defaultOriginValidator;
+    const fail = async () => {
+        await automation.notify("PhantomDeck", NO_SAFE_ORIGIN_MESSAGE);
+        return { feedback: "alert" };
+    };
+    return {
+        run: async () => {
+            const repositoryPath = await roots.currentRepositoryPath();
+            if (repositoryPath === undefined || repositoryPath === "")
+                return fail();
+            let lookup;
+            try {
+                lookup = await automation.runProcess("git", ["-C", repositoryPath, "remote", "get-url", "origin"]);
+            }
+            catch {
+                logger.warn("git remote lookup could not start");
+                return fail();
+            }
+            if (lookup.exitCode !== 0) {
+                logger.warn(`git exited with code ${lookup.exitCode}`);
+                return fail();
+            }
+            const url = validator.validate(lookup.stdout);
+            if (url === undefined)
+                return fail();
+            const opened = await automation.runProcess("open", [url]);
+            if (opened.exitCode !== 0) {
+                logger.warn(`open exited with code ${opened.exitCode}`);
+                return fail();
+            }
+            return { feedback: "ok" };
+        },
+    };
 }
 
 const PASTE$7 = { key: "v", modifiers: ["cmd"] };
@@ -21483,6 +21579,16 @@ class MacAutomation {
     async isKiroFrontmost() {
         return (await this.runScript("frontmost.js", [])) === KIRO_BUNDLE_ID;
     }
+    async runProcess(file, args) {
+        try {
+            const { stdout } = await this.exec(file, [...args]);
+            return { exitCode: 0, stdout };
+        }
+        catch (e) {
+            const code = e?.code;
+            return { exitCode: typeof code === "number" && code !== 0 ? code : 1, stdout: "" };
+        }
+    }
     async notify(title, message) {
         await this.runScript("notify.js", [title, message]);
     }
@@ -21912,13 +22018,18 @@ function createAskKiroComposition(options) {
         focus,
         logger: options.logger,
     });
-    const promptFlows = createPromptSendFlows(options.automation, focus);
-    const gitPromptFlows = new Map([
-        ["git.commit", createPromptSendFlow(PROMPTS["git.commit"], options.automation, mediaFocus)],
-        ["git.review-changes", createPromptSendFlow(PROMPTS["git.review-changes"], options.automation, mediaFocus)],
-        ["git.pr-description", createPromptSendFlow(PROMPTS["git.pr-description"], options.automation, mediaFocus)],
-        ["git.resolve-conflicts", createPromptSendFlow(PROMPTS["git.resolve-conflicts"], options.automation, mediaFocus)],
-    ]);
+    // Git prompts use the activation-only focus strategy; every other prompt uses the configured one.
+    const isGitPrompt = (id) => id.startsWith("git.");
+    const promptFlows = [...createPromptSendFlows(options.automation, focus)].filter(([id]) => !isGitPrompt(id));
+    const gitPromptFlows = Object.keys(PROMPTS)
+        .filter(isGitPrompt)
+        .map((id) => [id, createPromptSendFlow(PROMPTS[id], options.automation, mediaFocus)]);
+    const openRepoFlow = createOpenRepoFlow({
+        roots: options.repositoryRoots ?? { currentRepositoryPath: async () => undefined },
+        automation: options.automation,
+        logger: options.logger,
+        ...(options.originValidator === undefined ? {} : { validator: options.originValidator }),
+    });
     const snippetFlows = createSnippetPasteFlows(options.automation, mediaFocus);
     const phoneReceiver = options.phoneReceiver ?? createPhoneReceiver();
     const catalogue = new Map([
@@ -21934,6 +22045,7 @@ function createAskKiroComposition(options) {
         ...(options.phoneSetupFlow === undefined ? [] : [["rec.phone-setup", options.phoneSetupFlow]]),
         ...promptFlows,
         ...gitPromptFlows,
+        ["git.open-repo", openRepoFlow],
         ["go", createPromptSendFlow(PROMPTS.go, options.automation, mediaFocus)],
         ["struct", createStructFlow(options.automation, mediaFocus)],
         ...snippetFlows,
@@ -22078,8 +22190,12 @@ const phoneSetupFlow = createPhoneSetupFlow({
     }),
     presentation: automation,
 });
+// The latest hook payload working directory is the "current repository" for Open Repo.
+// It stays in memory and is never logged.
+let lastHookCwd;
 const askKiroComposition = createAskKiroComposition({
     automation,
+    repositoryRoots: { currentRepositoryPath: async () => lastHookCwd },
     config,
     logger,
     phoneReceiver,
@@ -22112,8 +22228,16 @@ library.preload(store.getSnapshot().mood);
 const hookServer = createHookServer({
     port: config.httpPort,
     logger,
-    onSubmit: (id) => store.hookEvent({ type: "SUBMIT", id }),
-    onStop: (id) => store.hookEvent({ type: "STOP_HOOK", id }),
+    onSubmit: (id, cwd) => {
+        if (cwd !== undefined)
+            lastHookCwd = cwd;
+        store.hookEvent({ type: "SUBMIT", id });
+    },
+    onStop: (id, cwd) => {
+        if (cwd !== undefined)
+            lastHookCwd = cwd;
+        store.hookEvent({ type: "STOP_HOOK", id });
+    },
 });
 void hookServer.start().then((listening) => {
     if (listening)

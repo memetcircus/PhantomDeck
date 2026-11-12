@@ -3,6 +3,7 @@ import {
   createBasketFlow,
   createChatFocusStrategy,
   createMediaChatFocusStrategy,
+  createOpenRepoFlow,
   createPromptSendFlow,
   createPromptSendFlows,
   createScreenshotFlow,
@@ -20,6 +21,8 @@ import {
   type ChatFocusConfig,
   type Logger,
   type PhoneReceiver,
+  type OriginValidator,
+  type RepositoryRootPort,
   type PhoneRecFlowOptions,
   type VoiceFlowOptions,
 } from "@phantomdeck/core";
@@ -28,6 +31,9 @@ export interface AskKiroCompositionOptions {
   readonly automation: AutomationPort;
   readonly config: ChatFocusConfig & Pick<VoiceFlowOptions, "dictationShortcut">;
   readonly logger: Logger;
+  /** Source of the current repository path for Open Repo. */
+  readonly repositoryRoots?: RepositoryRootPort;
+  readonly originValidator?: OriginValidator;
   readonly phoneReceiver?: PhoneReceiver;
   readonly phoneRecEnvironment?: PhoneRecFlowOptions;
   readonly phoneSetupFlow?: ActionFlow;
@@ -49,13 +55,18 @@ export function createAskKiroComposition(options: AskKiroCompositionOptions): As
     focus,
     logger: options.logger,
   });
-  const promptFlows = createPromptSendFlows(options.automation, focus);
-  const gitPromptFlows = new Map<string, ActionFlow>([
-    ["git.commit", createPromptSendFlow(PROMPTS["git.commit"], options.automation, mediaFocus)],
-    ["git.review-changes", createPromptSendFlow(PROMPTS["git.review-changes"], options.automation, mediaFocus)],
-    ["git.pr-description", createPromptSendFlow(PROMPTS["git.pr-description"], options.automation, mediaFocus)],
-    ["git.resolve-conflicts", createPromptSendFlow(PROMPTS["git.resolve-conflicts"], options.automation, mediaFocus)],
-  ]);
+  // Git prompts use the activation-only focus strategy; every other prompt uses the configured one.
+  const isGitPrompt = (id: string): boolean => id.startsWith("git.");
+  const promptFlows = [...createPromptSendFlows(options.automation, focus)].filter(([id]) => !isGitPrompt(id));
+  const gitPromptFlows = Object.keys(PROMPTS)
+    .filter(isGitPrompt)
+    .map((id) => [id, createPromptSendFlow(PROMPTS[id as keyof typeof PROMPTS], options.automation, mediaFocus)] as const);
+  const openRepoFlow = createOpenRepoFlow({
+    roots: options.repositoryRoots ?? { currentRepositoryPath: async () => undefined },
+    automation: options.automation,
+    logger: options.logger,
+    ...(options.originValidator === undefined ? {} : { validator: options.originValidator }),
+  });
   const snippetFlows = createSnippetPasteFlows(options.automation, mediaFocus);
   const phoneReceiver = options.phoneReceiver ?? createPhoneReceiver();
   const catalogue = new Map<string, ActionFlow>([
@@ -71,6 +82,7 @@ export function createAskKiroComposition(options: AskKiroCompositionOptions): As
     ...(options.phoneSetupFlow === undefined ? [] : [["rec.phone-setup", options.phoneSetupFlow] as const]),
     ...promptFlows,
     ...gitPromptFlows,
+    ["git.open-repo", openRepoFlow],
     ["go", createPromptSendFlow(PROMPTS.go, options.automation, mediaFocus)],
     ["struct", createStructFlow(options.automation, mediaFocus)],
     ...snippetFlows,

@@ -46,6 +46,9 @@ export type PromptActionId =
   | "git.review-changes"
   | "git.pr-description"
   | "git.resolve-conflicts"
+  | "git.status"
+  | "git.diff"
+  | "git.log"
   | "specs.start"
   | "specs.understand-workspace"
   | "specs.next-task"
@@ -144,6 +147,22 @@ export const PROMPT_CATALOGUE: Readonly<Record<PromptActionId, PromptDef>> = {
     "Resolve Conflicts",
     "Resolve the current merge conflicts, then explain what you changed.",
     { verified: false },
+  ),
+  // Read-only Git prompts. None asks Kiro to attach or inspect the active editor file.
+  "git.status": prompt(
+    "git.status",
+    "Git Status",
+    "Show the working-tree status of this repository: which files are staged, modified or untracked. Do not change anything.",
+  ),
+  "git.diff": prompt(
+    "git.diff",
+    "Git Diff",
+    "Show the raw diff of the current uncommitted changes in this repository. Do not change anything.",
+  ),
+  "git.log": prompt(
+    "git.log",
+    "Git Log",
+    "Show the recent commit history of this repository, newest first. Do not change anything.",
   ),
   "specs.start": prompt(
     "specs.start",

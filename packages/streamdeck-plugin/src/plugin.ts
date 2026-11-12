@@ -161,8 +161,12 @@ const phoneSetupFlow = createPhoneSetupFlow({
   }),
   presentation: automation,
 });
+// The latest hook payload working directory is the "current repository" for Open Repo.
+// It stays in memory and is never logged.
+let lastHookCwd: string | undefined;
 const askKiroComposition = createAskKiroComposition({
   automation,
+  repositoryRoots: { currentRepositoryPath: async () => lastHookCwd },
   config,
   logger,
   phoneReceiver,
@@ -199,8 +203,14 @@ library.preload(store.getSnapshot().mood);
 const hookServer = createHookServer({
   port: config.httpPort,
   logger,
-  onSubmit: (id) => store.hookEvent({ type: "SUBMIT", id }),
-  onStop: (id) => store.hookEvent({ type: "STOP_HOOK", id }),
+  onSubmit: (id, cwd) => {
+    if (cwd !== undefined) lastHookCwd = cwd;
+    store.hookEvent({ type: "SUBMIT", id });
+  },
+  onStop: (id, cwd) => {
+    if (cwd !== undefined) lastHookCwd = cwd;
+    store.hookEvent({ type: "STOP_HOOK", id });
+  },
 });
 void hookServer.start().then((listening) => {
   if (listening) logger.info(`Hook server listening on 127.0.0.1:${hookServer.port() ?? config.httpPort}`);
