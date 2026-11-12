@@ -7,21 +7,34 @@ Facts about Kiro IDE and Kiro CLI that PhantomDeck depends on. Check them agains
 - **Stop:** Stop stays on the working screen. For IDE work it only releases the deck to idle and never claims to cancel. For a CLI task it sends a real `session/cancel`. The README documents this.
 - **Hook server security:** bind to `127.0.0.1` only. State-changing routes are POST only. Reject any request that carries an `Origin` header. No token, because hook files are committed to the repo.
 
-## Kiro IDE (observed version: Kiro 1.4.86; facts marked 1.3.0 were verified on 1.3.0 and not rechecked)
+## Installed versions (checked 2026-11-12)
 
-- **Hook format (verified on 1.4.86, spike S1):** use the v1 `.json` format in `.kiro/hooks/` with the triggers `UserPromptSubmit` and `Stop`. The `.kiro.hook` (when/then) format did not fire in Kiro IDE 1.4.86 and must not be relied on. Global hooks in `~/.kiro/hooks/` also fire, for every workspace, so filter on `cwd`. The same hook installed in both places sends each turn twice.
+- **Kiro IDE: 1.4.154.** Command: `defaults read /Applications/Kiro.app/Contents/Info CFBundleShortVersionString` (prints `1.4.154`; `/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" /Applications/Kiro.app/Contents/Info.plist` agrees). Its bundled kiro-agent extension is 1.1.873, read from `/Applications/Kiro.app/Contents/Resources/app/extensions/kiro.kiro-agent/package.json`.
+- **Kiro CLI: 3.2.0** (`kiro-cli --version`). The CLI section below says 3.0.0. Its facts were not rechecked on 3.2.0.
+- **Versions behind the recorded facts:**
+  - 1.4.86 (kiro-agent 1.1.718): spikes S1, S5 and S6, and the first-deck hardware check.
+  - 1.4.154: spike S8a (Cmd+Shift+R), recorded 2026-11-11.
+  - 1.3.0: the older Cmd+L, Cmd+Escape and Ctrl+C results. Not rechecked on any later version.
+- Spike S6 is recorded as 1.4.86 on 2026-11-12, the same day the app on disk reports 1.4.154. When the owner updated the app is unknown.
+- Bullets below without a version tag come from the earlier notes. They were not rechecked on 1.4.154.
+
+## Kiro IDE
+
+- **Hook format (verified on 1.4.86, spike S1):** use the v1 `.json` format in `.kiro/hooks/` with the triggers `UserPromptSubmit` and `Stop`. The `.kiro.hook` (when/then) format did not fire in Kiro IDE 1.4.86 and must not be relied on. S1 did not test whether an IDE restart or a different schema would make it fire. Not retested on 1.4.154. Global hooks in `~/.kiro/hooks/` also fire, for every workspace, so filter on `cwd`. The same hook installed in both places sends each turn twice.
 - The hook stdin payload carries `session_id`, `hook_event_name` and `cwd`, plus `prompt` on `UserPromptSubmit`. `session_id` is the full `sess_<uuid>` directory name.
 
-- Cmd+L focuses the chat input. **Kiro 1.4.86 (kiro-agent 1.1.718), verified by hand in spike S5:** it adds no file chip, so it is a side-effect-free "focus the chat input in the current session". **Kiro 1.3.0:** it also attached the active editor file as context. That older behavior was NOT reproduced on 1.4.86. Whether the file attaches in other cases (editor selection, other file types) is untested. How Kiro Ops gets file context on 1.4.86 is an open question. Until the spec changes, keep Cmd+L out of Struct, New Session, Go!, Git Commit, Ask Kiro and snippets.
-- Cmd+Shift+L opens a **new chat session** on 1.4.86 and adds no file chip. Never use it as a focus helper. This conflicts with Kiro's `package.json`, which lists it as the same command as Cmd+L. The cause is unexplained.
-- Default `chatFocus` strategy for 1.4.86 is `cmdL` (see docs/spikes/S5-chat-focus.md). Cmd+L pressed while the input is already focused is untested.
-- No keyboard shortcut cancels an IDE generation in 1.3.0. Ctrl+C and Cmd+Escape both fail, even when pressed by hand.
+- Cmd+L focuses the chat input of the current session. **Kiro 1.4.86 (kiro-agent 1.1.718), verified by hand in spike S5:** it adds no file chip, so it is a side-effect-free focus step. **Kiro 1.3.0:** it also attached the active editor file as context. That older behavior was NOT reproduced on 1.4.86. Whether the file attaches in other cases (editor selection, other file types) is untested. How Kiro Ops gets file context on 1.4.86 is an open question. Until the spec changes, keep Cmd+L out of Struct, New Session, Go!, Git Commit, Ask Kiro and snippets.
+- Cmd+L on 1.4.154 is declared in the kiro-agent 1.1.873 `package.json` with the argument `ensureSession: true`. This may mean Cmd+L opens a session when none is open. That is untested. Cmd+L with no open session, and with the chat input already focused, are both untested.
+- Cmd+Shift+L opens a **new chat session** on 1.4.86 and adds no file chip (spike S5). Never use it as a focus helper. The 1.1.873 `package.json` on 1.4.154 binds Cmd+Shift+L to the same command id as Cmd+L (`kiroAgent.focusChatInput`) with the argument `newSession: true`. That matches the S5 result, but the behavior on 1.4.154 is not tested.
+- Default `chatFocus` strategy for 1.4.86 is `cmdL` (see docs/spikes/S5-chat-focus.md). S5 said the config does not yet accept `cmdL` (2026-11-06). This was not rechecked.
+- Keyboard shortcuts for cancelling an IDE generation: none is verified. On 1.3.0, Ctrl+C and Cmd+Escape both failed, even when pressed by hand. On 1.4.154 the extension declares Ctrl+C for `workbench.action.chat.cancel` while a chat request is in progress. That declaration is not a test.
 - Kiro IDE does not accept raw clipboard images. Paste a file reference instead.
 - IDE working and idle state is reliable only through Kiro hooks: `UserPromptSubmit` (working) and `Stop` (idle). Do not infer state from keystrokes or timing.
 - The IDE never gets approve or deny keys. Only the CLI does, through ACP `session/request_permission`.
 - `kiro chat` opens a prompt inside the IDE window. It does not print an answer to the terminal.
-- Cmd+Opt+Arrow session switching is unverified. The owner will test it by hand.
-- Cmd+I (inline chat) and Cmd+Shift+R (terminal to chat) are unverified.
+- Cmd+Shift+R (`kiroAgent.sendTerminalToChat`) inserts terminal text into the chat input without sending it. **Verified on Kiro 1.4.154** (S8a, 2026-11-11, `docs/kiro-shortcut-verification.md`).
+- Cmd+I (inline chat) is unverified.
+- Session shortcuts are declared in the 1.1.873 `package.json` on 1.4.154, with the condition `kiroAgent.chatFocus && !kiroAgent.attachedSessionWindow`: Cmd+Opt+Left (`previousSessionTab`), Cmd+Opt+Right (`nextSessionTab`), Cmd+W (`closeSessionTab`), Cmd+F (`openSearch`, `kiroAgent.chatFocus`) and Cmd+T (`newSession`). A declaration is not a test. None of them is verified. The owner will test each one by hand, and each result needs the Kiro version recorded (Requirement 25.3).
 
 ## Kiro CLI (kiro-cli 3.0.0 observed on macOS arm64)
 
@@ -60,6 +73,30 @@ Other:
 - `onApplicationDidLaunch` only fires for apps listed in the manifest's `ApplicationsToMonitor`.
 - Node's `server.listen(port)` with no host binds all interfaces. Always pass `127.0.0.1` for local-only servers.
 - Frame-by-frame sprites are read once and cached. Re-reading a PNG on every tick wastes time.
+
+## Spike results
+
+Source: `docs/spikes/S*.md` and `docs/kiro-shortcut-verification.md`. Checked 2026-11-12.
+
+| Spike | Date | Version | Result | Status |
+| --- | --- | --- | --- | --- |
+| S1 hooks | 2026-11-06 | Kiro 1.4.86 | v1 `.json` hooks fire for `UserPromptSubmit` and `Stop`, global and workspace. `.kiro.hook` did not fire. `session_id` equals the `sess_*` directory name. | Done |
+| S2 render | Prepared 2026-11-10 | Kiro 1.4.86 | Preparation only. No measurement is recorded: frame rate, late frames and placeholder labels are pending owner tests. The 66 ms interval is unchanged. | Pending owner |
+| S3 screencapture | 2026-11-11 | macOS tool, Kiro not involved | `screencapture -i <private path>` writes the image to that path. Escape exits 0 and leaves the folder empty. The floating thumbnail is untested. | Done, one open question |
+| S4 pasteboard | Not run | n/a | Harness exists. Restoring image, Finder file and rich-text content is not yet tested on a real Mac. | Pending owner |
+| S5 chat focus | 2026-11-06 | Kiro 1.4.86 (kiro-agent 1.1.718) | Cmd+L focuses the chat input with no file chip. Cmd+Shift+L opens a new session with no chip. | Done. The spec change it needs is pending |
+| S6 media count | 2026-11-12 | Kiro 1.4.86 (workspace session store) | A Screenshot file-reference attachment added no item to the `images` array. Media mood does not count it. | Done. Owner decision pending |
+| S7 profile format | 2026-11-06 | n/a | Decision: commit a profile exported by hand, not a generated one. Whether the app accepts a generated file is untested. | Decision recorded. Owner export pending |
+| S8a Term to Chat | 2026-11-11 | Kiro 1.4.154 | Cmd+Shift+R inserts terminal text into the chat input and does not send it. | Verified |
+
+Hardware checks in `docs/spikes/phase1-*.md` (owner results only):
+
+- First deck (2026-11-08 to 11-10, Kiro 1.4.86): the agent-stop hook returns the deck home (confirmed 2026-11-10). Stop presses were not wired at the time (task 14.5). Switching the deck when Kiro launches was not answered.
+- Ask Kiro basket (2026-11-10): blocked. The physical Ask Kiro key did nothing on the first add step.
+- Mood (2026-11-10): normal, worried and onfire scenes appear as context usage rises. Kiro version not recorded.
+- Prompt keys: the owner reports the Snippets, Kiro Ops, Git, Specs and Go! keys work as intended. The owner did not report whether Kiro Ops sees the open file.
+- Scene mode (2026-11-07): `cover` crop chosen for the 5:3 frames. This is a build decision, not a Kiro fact.
+- Screenshot (2026-11-11): passed on hardware for a completed capture and for Escape. Kiro version not recorded.
 
 ## Do not repeat
 

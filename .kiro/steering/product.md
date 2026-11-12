@@ -12,14 +12,22 @@ Built for Kiroween 2026, category Costume Contest. Licensed under Apache-2.0.
 ## Screens
 
 - Home page with drawers. A drawer is a group of related actions, for example snippets, sessions or git.
-- While Kiro works, a working screen replaces any open page or drawer. Only the Sessions key and the Stop key stay live.
+- While Kiro works, a working screen replaces any open page or drawer. In Phase 1 only the Stop key stays live. In Phase 2 the Sessions key also stays live.
 - When Kiro finishes, the deck returns to the home page.
 - The ghost mood animation plays as a full-deck scene.
 
+## Phases
+
+The phases follow the "Delivery phases" section of `.kiro/specs/phantomdeck-core/requirements.md`.
+
+- Phase 1: the final layout data and generated profile; icon pipeline and placeholders; drawer engine; minimal router; hook server and hook install; working screen with only Stop live; session health and mood; scene build and scene player; the reference behaviors (clipboard basket, screenshot, screen rec, prompt keys); Voice; profile auto-switch. The Snippets, Kiro Ops, Git, Specs and Rec drawers are live. Keys whose feature belongs to Phase 2 show a dark placeholder tile and ignore presses.
+- Phase 2: the Sessions drawer and its shortcut keys, each gated by a manual check; the Stats drawer; the Kiro CLI stub drawer; the Sessions key live on the working screen, with BACK returning to it; multi-session work tracking; full router property tests.
+- requirements.md still presents the Phase 1 scope as a proposal that needs owner approval (its Open Question 1).
+
 ## Stop
 
-- Stop is one of the two live keys on the working screen.
-- For IDE work, Stop only releases the deck to idle. It never claims to cancel, because Kiro 1.3.0 has no cancel shortcut.
+- Stop is a live key on the working screen.
+- For IDE work, Stop only releases the deck to idle. It never claims to cancel. On Kiro 1.3.0, no keyboard shortcut cancelled an IDE generation: Ctrl+C and Cmd+Escape both failed when pressed by hand. This was not rechecked on 1.4.86 or 1.4.154. See `kiro-gotchas.md`.
 - For a CLI task, Stop sends a real `session/cancel`.
 - The README must describe this behavior honestly. Add it with the next README update.
 
@@ -28,16 +36,20 @@ Built for Kiroween 2026, category Costume Contest. Licensed under Apache-2.0.
 - Approve and Deny exist only for CLI tasks (`phantomdeck-cli`).
 - The IDE never gets approve or deny keys.
 
-## Sessions
+## Sessions (Phase 2)
 
-- Read-only listing for now.
-- Session switching waits until the owner verifies Cmd+Opt+Arrow by hand in Kiro 1.3.0.
+- The Sessions drawer holds shortcut keys only. New Session, Previous Tab, Next Tab and Close Session sit on row 0, columns 1 to 4. Find in Chat sits on row 1, column 0. BACK sits at (0,0). The drawer does not list sessions (Requirement 25.7).
+- Every shortcut is unverified. Each one needs a manual check, with the Kiro version recorded in a repo document, before its key works. Until then the key shows its placeholder and ignores presses (Requirements 25.2 to 25.4).
+- The candidate bindings come from the kiro-agent extension. The extension bundled with Kiro 1.4.154 declares the same bindings as the 1.4.86 list in requirements.md. A declared binding is not a tested one. Details are in `kiro-gotchas.md`.
+- New Session must not attach the active editor file (Requirement 25.5). The requirements table lists Cmd+T as the candidate. On Kiro 1.4.86, Cmd+Shift+L opens a new session with no file chip (spike S5). The choice is left to design.
+- The Sessions drawer opens from home and from the working screen (Requirement 25.6).
 
 ## Ghost mood
 
 - Three moods: normal, worried and onfire. They follow session health (context usage and media count) read from Kiro session logs.
 - Health applies only while Kiro works.
 - Scenes exist for normal, worried and onfire. The approval and error moods have no scenes yet.
+- File-reference attachments do not count as media. Spike S6 (2026-11-12, Kiro 1.4.86) found that a Screenshot attachment added no item to the `images` array. See open question 7.
 
 ## Scope
 
@@ -47,13 +59,19 @@ Built for Kiroween 2026, category Costume Contest. Licensed under Apache-2.0.
 ## Specs
 
 - Two specs: `phantomdeck-core` and `phantomdeck-cli`. Each runs requirements, then design, then tasks, with owner approval between phases.
-- No spec has started.
+- `phantomdeck-core` is in progress. On 2026-11-12, `tasks.md` had 123 checked and 29 unchecked items (counted with grep). Task 22.3 is in progress, and the Phase 1 checkpoint (task 23) is open.
+- `phantomdeck-cli` has no folder yet.
+- Focused spec folders also exist under `.kiro/specs/`: `ask-kiro-physical-button`, `phone-rec-video-paste` and `stop-working-animation`.
 
 ## Open questions
 
 1. Scenes for the CLI waiting-approval and error moods.
-2. Whether drawers are in-app overlays (proposed) or Stream Deck profile pages.
+2. Whether drawers are in-app overlays (proposed) or Stream Deck profile pages. requirements.md treats them as overlays.
 3. Whether media keys are refused near the media limit. The old code defined a block at 90 segments but never enforced it.
-4. Result of the Cmd+Opt+Arrow test.
+4. Results of the Sessions shortcut checks: Cmd+Opt+Left, Cmd+Opt+Right, Cmd+W, Cmd+F and Cmd+T. None is verified. Each result needs the Kiro version recorded (Requirement 25.3).
 5. Node.js version and Stream Deck SDK patch version (see tech.md).
 6. v2 or v3 engine for the CLI.
+7. How media mood treats file-reference attachments (spike S6). Options: keep the current behavior and document it; add a verified attachment signal if Kiro exposes one; or change the mood design in an approved spec phase.
+8. Phase 1 scope: approve the proposal in requirements.md (its Open Question 1), which puts the drawer engine into Phase 1.
+9. Sessions content: add a session listing in the free slots, or keep the drawer shortcut-only (requirements.md Open Question 9). Also: should Close Session ask for a second press, because Cmd+W outside the chat may close an editor tab or a window?
+10. New Session key: Cmd+T or Cmd+Shift+L. Left to design (Requirement 25 table).
