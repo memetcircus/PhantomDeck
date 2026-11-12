@@ -72,7 +72,7 @@ export function createAskKiroComposition(options: AskKiroCompositionOptions): As
     ...promptFlows,
     ...gitPromptFlows,
     ["go", createPromptSendFlow(PROMPTS.go, options.automation, mediaFocus)],
-    ["struct", createStructFlow(options.automation, focus)],
+    ["struct", createStructFlow(options.automation, mediaFocus)],
     ...snippetFlows,
     ...(options.additionalFlows === undefined ? [] : [...options.additionalFlows.entries()]),
   ]);

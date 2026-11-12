@@ -8,7 +8,7 @@ import {
 import { FakeAutomation } from "./fakes/fake-automation";
 
 describe("Struct flow", () => {
-  it("selects, copies, rewrites, pastes, and restores the clipboard without submitting", async () => {
+  it("selects, copies, rewrites, pastes, submits, and restores the clipboard", async () => {
     const automation = new FakeAutomation({
       clipboardText: "clipboard before",
       selectedText: "rough request",
@@ -27,12 +27,14 @@ describe("Struct flow", () => {
       "pasteboard.readText",
       "pasteboard.writeText",
       "pressShortcut",
+      "pressShortcut",
       "pasteboard.restore",
     ]);
     expect(automation.calls.filter((call) => call.method === "pressShortcut").map((call) => call.args[0])).toEqual([
       { key: "a", modifiers: ["cmd"] },
       { key: "c", modifiers: ["cmd"] },
       { key: "v", modifiers: ["cmd"] },
+      { key: "return", modifiers: [] },
     ]);
     expect(automation.calls.find((call) => call.method === "pasteboard.writeText")).toEqual({
       method: "pasteboard.writeText",
@@ -41,11 +43,11 @@ describe("Struct flow", () => {
     expect(automation.clipboardText).toBe("clipboard before");
   });
 
-  it("does not submit the rewritten prompt", async () => {
+  it("marks the rewritten prompt as submitted for the prompt guard", async () => {
     const automation = new FakeAutomation({ selectedText: "rough request" });
     const focus = createChatFocusStrategy(automation, { chatFocus: "assumeFocused" });
 
-    expect(createStructFlow(automation, focus).submitsPrompt).toBe(false);
+    expect(createStructFlow(automation, focus).submitsPrompt).toBe(true);
   });
 
   it("returns alert for empty input without pasting", async () => {

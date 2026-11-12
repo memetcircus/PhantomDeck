@@ -11461,7 +11461,7 @@ class ActionRunner {
 }
 
 const PASTE$6 = { key: "v", modifiers: ["cmd"] };
-const RETURN = { key: "return", modifiers: [] };
+const RETURN$1 = { key: "return", modifiers: [] };
 /**
  * Create the flow for one complete prompt.
  *
@@ -11477,7 +11477,7 @@ function createPromptSendFlow(prompt, automation, focus) {
                 await focus.ensure();
                 await automation.pasteboard.writeText(prompt.text);
                 await automation.pressShortcut(PASTE$6);
-                await automation.pressShortcut(RETURN);
+                await automation.pressShortcut(RETURN$1);
             });
             return { feedback: "ok" };
         },
@@ -11495,14 +11495,15 @@ const STRUCT_REWRITE_INSTRUCTION = "Rewrite the following rough chat input into 
 const SELECT_ALL = { key: "a", modifiers: ["cmd"] };
 const COPY$1 = { key: "c", modifiers: ["cmd"] };
 const PASTE$5 = { key: "v", modifiers: ["cmd"] };
+const RETURN = { key: "return", modifiers: [] };
 /** Build the fixed Struct instruction without logging or otherwise exposing the input. */
 function buildStructInstruction(text) {
     return `${STRUCT_REWRITE_INSTRUCTION}${JSON.stringify(text)}`;
 }
-/** Rewrite the current Kiro chat input without submitting the resulting prompt. */
+/** Rewrite and submit the current Kiro chat input. */
 function createStructFlow(automation, focus) {
     return {
-        submitsPrompt: false,
+        submitsPrompt: true,
         run: async () => {
             if (!(await automation.isKiroFrontmost())) {
                 await automation.notify("Struct", "Switch to Kiro first");
@@ -11518,6 +11519,7 @@ function createStructFlow(automation, focus) {
                 }
                 await automation.pasteboard.writeText(buildStructInstruction(text));
                 await automation.pressShortcut(PASTE$5);
+                await automation.pressShortcut(RETURN);
                 return { feedback: "ok" };
             });
         },
@@ -21906,7 +21908,7 @@ function createAskKiroComposition(options) {
         ...promptFlows,
         ...gitPromptFlows,
         ["go", createPromptSendFlow(PROMPTS.go, options.automation, mediaFocus)],
-        ["struct", createStructFlow(options.automation, focus)],
+        ["struct", createStructFlow(options.automation, mediaFocus)],
         ...snippetFlows,
         ...(options.additionalFlows === undefined ? [] : [...options.additionalFlows.entries()]),
     ]);

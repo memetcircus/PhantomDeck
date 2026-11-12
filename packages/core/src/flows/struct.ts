@@ -16,19 +16,20 @@ export const STRUCT_REWRITE_INSTRUCTION =
 const SELECT_ALL: Shortcut = { key: "a", modifiers: ["cmd"] };
 const COPY: Shortcut = { key: "c", modifiers: ["cmd"] };
 const PASTE: Shortcut = { key: "v", modifiers: ["cmd"] };
+const RETURN: Shortcut = { key: "return", modifiers: [] };
 
 /** Build the fixed Struct instruction without logging or otherwise exposing the input. */
 export function buildStructInstruction(text: string): string {
   return `${STRUCT_REWRITE_INSTRUCTION}${JSON.stringify(text)}`;
 }
 
-/** Rewrite the current Kiro chat input without submitting the resulting prompt. */
+/** Rewrite and submit the current Kiro chat input. */
 export function createStructFlow(
   automation: StructAutomation,
   focus: StructFocus,
 ): ActionFlow {
   return {
-    submitsPrompt: false,
+    submitsPrompt: true,
     run: async (): Promise<FlowResult> => {
       if (!(await automation.isKiroFrontmost())) {
         await automation.notify("Struct", "Switch to Kiro first");
@@ -47,6 +48,7 @@ export function createStructFlow(
 
         await automation.pasteboard.writeText(buildStructInstruction(text));
         await automation.pressShortcut(PASTE);
+        await automation.pressShortcut(RETURN);
         return { feedback: "ok" };
       });
     },

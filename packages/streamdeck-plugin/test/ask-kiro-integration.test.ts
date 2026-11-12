@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   ActionRunner,
+  buildStructInstruction,
   DeckStore,
   DrawerRegistry,
   LAYOUT,
@@ -143,9 +144,11 @@ describe("live Ask Kiro integration", () => {
   it("routes the physical Struct key to the registered Struct flow", async () => {
     const fixture = automationFixture();
     fixture.selectedText = "rough request";
+    const pressShortcut = vi.spyOn(fixture.automation, "pressShortcut");
+    const writeText = vi.spyOn(fixture.automation.pasteboard, "writeText");
     const composition = createAskKiroComposition({
       automation: fixture.automation,
-      config,
+      config: { ...config, chatFocus: "cmdL" },
       logger,
     });
     const feedback = { ok: 0, alert: 0 };
@@ -162,6 +165,14 @@ describe("live Ask Kiro integration", () => {
     expect(composition.catalogue.get("struct")).toBeDefined();
     expect(runner.run).toHaveBeenCalledWith("struct");
     expect(feedback).toEqual({ ok: 1, alert: 0 });
+    expect(pressShortcut).toHaveBeenCalledTimes(4);
+    expect(pressShortcut.mock.calls.map(([shortcut]) => shortcut)).toEqual([
+      { key: "a", modifiers: ["cmd"] },
+      { key: "c", modifiers: ["cmd"] },
+      { key: "v", modifiers: ["cmd"] },
+      { key: "return", modifiers: [] },
+    ]);
+    expect(writeText).toHaveBeenCalledWith(buildStructInstruction("rough request"));
     expect(fixture.clipboardText).toBe("original clipboard");
   });
 
