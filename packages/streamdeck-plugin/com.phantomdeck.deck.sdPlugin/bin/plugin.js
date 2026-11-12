@@ -1,7 +1,7 @@
 import { homedir, tmpdir, hostname, networkInterfaces } from 'node:os';
 import path, { join as join$1, dirname, extname, normalize, delimiter, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import fs, { existsSync, readFileSync, mkdirSync, chmodSync, writeFileSync, renameSync, createWriteStream, openSync, readSync, closeSync, readdirSync, statSync } from 'node:fs';
+import fs, { existsSync, readFileSync, mkdirSync, chmodSync, writeFileSync, renameSync, unlinkSync, createWriteStream, openSync, readSync, closeSync, readdirSync, statSync } from 'node:fs';
 import require$$0$5 from 'events';
 import require$$1$1 from 'https';
 import require$$0 from 'http';
@@ -10660,6 +10660,7 @@ const DEFAULTS = Object.freeze({
     httpPort: 9958,
     wsPort: 9957,
     receiverPort: 9959,
+    dictationShortcut: "ctrl+opt+d",
     chatFocus: "cmdL",
     sceneFrameIntervalMs: SCENE_FRAME_INTERVAL_MS,
     workTimeoutMs: 600000,
@@ -10974,6 +10975,78 @@ function createHealthReader(fs, maxReadBytes = MAX_READ_BYTES) {
     };
 }
 
+const MODIFIERS = ["ctrl", "opt", "shift", "cmd"];
+/** Named keys are sent by key code. Any other key is a single character sent as a keystroke. */
+const NAMED_KEYS = [
+    "up",
+    "down",
+    "left",
+    "right",
+    "return",
+    "escape",
+    "tab",
+    "space",
+    "delete",
+    "f1",
+    "f2",
+    "f3",
+    "f4",
+    "f5",
+    "f6",
+    "f7",
+    "f8",
+    "f9",
+    "f10",
+    "f11",
+    "f12",
+];
+const CHAR_KEY = /^[a-z0-9]$/;
+const MODIFIER_ALIASES = {
+    ctrl: "ctrl",
+    control: "ctrl",
+    opt: "opt",
+    option: "opt",
+    alt: "opt",
+    shift: "shift",
+    cmd: "cmd",
+    command: "cmd",
+};
+function isValidKey(key) {
+    return CHAR_KEY.test(key) || NAMED_KEYS.includes(key);
+}
+/**
+ * Parses text such as "ctrl+opt+d". Case-insensitive, whitespace around parts is ignored.
+ * At least one modifier is required. The result has modifiers in canonical order.
+ */
+function parseShortcut(text) {
+    if (typeof text !== "string" || text.trim() === "") {
+        return { ok: false, message: "Shortcut is empty." };
+    }
+    const parts = text.split("+").map((p) => p.trim().toLowerCase());
+    if (parts.some((p) => p === "")) {
+        return { ok: false, message: `Shortcut "${text}" has an empty part.` };
+    }
+    const key = parts[parts.length - 1];
+    const seen = new Set();
+    for (const part of parts.slice(0, -1)) {
+        const mod = MODIFIER_ALIASES[part];
+        if (mod === undefined) {
+            return { ok: false, message: `Unknown modifier "${part}" in shortcut "${text}".` };
+        }
+        if (seen.has(mod)) {
+            return { ok: false, message: `Duplicate modifier "${mod}" in shortcut "${text}".` };
+        }
+        seen.add(mod);
+    }
+    if (seen.size === 0) {
+        return { ok: false, message: `Shortcut "${text}" needs at least one modifier.` };
+    }
+    if (!isValidKey(key)) {
+        return { ok: false, message: `Unknown key "${key}" in shortcut "${text}".` };
+    }
+    return { ok: true, shortcut: { key, modifiers: MODIFIERS.filter((m) => seen.has(m)) } };
+}
+
 function defaultConfigPath() {
     return join$1(homedir(), ".config", "phantomdeck", "config.json");
 }
@@ -10982,6 +11055,9 @@ const isPort = (v) => typeof v === "number" && Number.isInteger(v) && v >= 1 && 
 const isPositiveInt = (v) => typeof v === "number" && Number.isInteger(v) && v > 0;
 const isPercent = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 100;
 const isNonEmptyString = (v) => typeof v === "string" && v.trim() !== "";
+const isValidDictationShortcut = (v) => isNonEmptyString(v) && parseShortcut(v).ok;
+const CONFIG_MODE$1 = 0o600;
+const CONFIG_DIRECTORY_MODE$1 = 0o700;
 function defaultsOnly() {
     return { ...DEFAULTS, thresholds: { ...DEFAULT_THRESHOLDS } };
 }
@@ -11032,10 +11108,18 @@ function loadConfig(path = defaultConfigPath()) {
         if (!present(key))
             continue;
         const v = raw[key];
-        if (isNonEmptyString(v))
-            config[key] = v;
-        else
+        if (key === "dictationShortcut") {
+            if (isValidDictationShortcut(v))
+                config.dictationShortcut = v;
+            else
+                fellBack.push(key);
+        }
+        else if (isNonEmptyString(v)) {
+            config.receiverToken = v;
+        }
+        else {
             fellBack.push(key);
+        }
     }
     if (present("chatFocus")) {
         const v = raw.chatFocus;
@@ -11069,6 +11153,52 @@ function loadConfig(path = defaultConfigPath()) {
         }
     }
     return { config, fellBack };
+}
+/**
+ * Persists the default Voice shortcut when the config omits or rejects it.
+ * Unknown fields are copied unchanged. Invalid JSON is left untouched because
+ * it cannot be preserved safely.
+ */
+function ensureDictationShortcut(path = defaultConfigPath()) {
+    let raw;
+    try {
+        const parsed = JSON.parse(readFileSync(path, "utf8"));
+        if (!isPlainObject$1(parsed))
+            throw new Error("Config must be a JSON object");
+        raw = parsed;
+    }
+    catch (error) {
+        if (error.code === "ENOENT")
+            raw = {};
+        else if (error instanceof SyntaxError)
+            throw new Error("Cannot persist Voice shortcut in malformed config");
+        else
+            throw error;
+    }
+    if (isValidDictationShortcut(raw.dictationShortcut))
+        return;
+    const directory = dirname(path);
+    mkdirSync(directory, { recursive: true, mode: CONFIG_DIRECTORY_MODE$1 });
+    chmodSync(directory, CONFIG_DIRECTORY_MODE$1);
+    const temporary = join$1(directory, `.phantomdeck-config-${randomUUID()}.tmp`);
+    let renamed = false;
+    try {
+        writeFileSync(temporary, `${JSON.stringify({ ...raw, dictationShortcut: DEFAULTS.dictationShortcut }, null, 2)}
+`, { encoding: "utf8", mode: CONFIG_MODE$1, flag: "wx" });
+        chmodSync(temporary, CONFIG_MODE$1);
+        renameSync(temporary, path);
+        renamed = true;
+    }
+    finally {
+        if (!renamed) {
+            try {
+                unlinkSync(temporary);
+            }
+            catch {
+                // Best effort cleanup; do not hide the original persistence error.
+            }
+        }
+    }
 }
 
 class PermissionError extends Error {
@@ -11175,78 +11305,6 @@ function shortcutFor(strategy) {
         default:
             return CMD_L;
     }
-}
-
-const MODIFIERS = ["ctrl", "opt", "shift", "cmd"];
-/** Named keys are sent by key code. Any other key is a single character sent as a keystroke. */
-const NAMED_KEYS = [
-    "up",
-    "down",
-    "left",
-    "right",
-    "return",
-    "escape",
-    "tab",
-    "space",
-    "delete",
-    "f1",
-    "f2",
-    "f3",
-    "f4",
-    "f5",
-    "f6",
-    "f7",
-    "f8",
-    "f9",
-    "f10",
-    "f11",
-    "f12",
-];
-const CHAR_KEY = /^[a-z0-9]$/;
-const MODIFIER_ALIASES = {
-    ctrl: "ctrl",
-    control: "ctrl",
-    opt: "opt",
-    option: "opt",
-    alt: "opt",
-    shift: "shift",
-    cmd: "cmd",
-    command: "cmd",
-};
-function isValidKey(key) {
-    return CHAR_KEY.test(key) || NAMED_KEYS.includes(key);
-}
-/**
- * Parses text such as "ctrl+opt+d". Case-insensitive, whitespace around parts is ignored.
- * At least one modifier is required. The result has modifiers in canonical order.
- */
-function parseShortcut(text) {
-    if (typeof text !== "string" || text.trim() === "") {
-        return { ok: false, message: "Shortcut is empty." };
-    }
-    const parts = text.split("+").map((p) => p.trim().toLowerCase());
-    if (parts.some((p) => p === "")) {
-        return { ok: false, message: `Shortcut "${text}" has an empty part.` };
-    }
-    const key = parts[parts.length - 1];
-    const seen = new Set();
-    for (const part of parts.slice(0, -1)) {
-        const mod = MODIFIER_ALIASES[part];
-        if (mod === undefined) {
-            return { ok: false, message: `Unknown modifier "${part}" in shortcut "${text}".` };
-        }
-        if (seen.has(mod)) {
-            return { ok: false, message: `Duplicate modifier "${mod}" in shortcut "${text}".` };
-        }
-        seen.add(mod);
-    }
-    if (seen.size === 0) {
-        return { ok: false, message: `Shortcut "${text}" needs at least one modifier.` };
-    }
-    if (!isValidKey(key)) {
-        return { ok: false, message: `Unknown key "${key}" in shortcut "${text}".` };
-    }
-    return { ok: true, shortcut: { key, modifiers: MODIFIERS.filter((m) => seen.has(m)) } };
 }
 
 /** Raised when a clipboard flow is already using the system pasteboard. */
@@ -11492,7 +11550,7 @@ function createStopFlow(optionsOrStore, positionalHandlers, positionalSource) {
 }
 
 const VOICE_SETUP_NOTIFICATION_TITLE = "Voice setup";
-const VOICE_SETUP_NOTIFICATION_MESSAGE = "Assign a Dictation shortcut in macOS Keyboard settings, then enter it in PhantomDeck.";
+const VOICE_SETUP_NOTIFICATION_MESSAGE = "PhantomDeck uses Control+Option+D. Set the same shortcut once in macOS Keyboard > Dictation settings.";
 const VOICE_NO_MICROPHONE_NOTIFICATION_TITLE = "Voice";
 const VOICE_NO_MICROPHONE_NOTIFICATION_MESSAGE = "No microphone was found. Connect a microphone and try again.";
 function createVoiceFlow(optionsOrAutomation, shortcutOrConfig) {
@@ -11502,6 +11560,9 @@ function createVoiceFlow(optionsOrAutomation, shortcutOrConfig) {
     const configuredShortcut = "automation" in optionsOrAutomation
         ? optionsOrAutomation.dictationShortcut
         : shortcutOrConfig?.dictationShortcut;
+    const focus = "automation" in optionsOrAutomation && optionsOrAutomation.focus !== undefined
+        ? optionsOrAutomation.focus
+        : new ChatFocusStrategy(automation, { chatFocus: "cmdL" });
     const parsed = configuredShortcut === undefined
         ? undefined
         : parseShortcut(configuredShortcut);
@@ -11513,6 +11574,7 @@ function createVoiceFlow(optionsOrAutomation, shortcutOrConfig) {
                 await automation.notify(VOICE_SETUP_NOTIFICATION_TITLE, VOICE_SETUP_NOTIFICATION_MESSAGE);
                 return { feedback: "alert" };
             }
+            await focus.ensure();
             // Only a confirmed absence blocks Voice. Check failures are treated as available
             // so a transient system_profiler problem cannot prevent the configured shortcut.
             if (!(await automation.hasAudioInput())) {
@@ -21796,6 +21858,7 @@ function createAskKiroComposition(options) {
         ["rec.phone", createPhoneRecFlow(options.automation, mediaFocus, phoneReceiver, options.phoneRecEnvironment)],
         ["voice", createVoiceFlow({
                 automation: options.automation,
+                focus: mediaFocus,
                 dictationShortcut: options.config.dictationShortcut,
             })],
         ...(options.phoneSetupFlow === undefined ? [] : [["rec.phone-setup", options.phoneSetupFlow]]),
@@ -21842,7 +21905,14 @@ void sweepQrArtifacts().then((removed) => {
     if (removed.length > 0)
         logger.info(`Removed ${removed.length} stale PhantomDeck QR artifact ${removed.length === 1 ? "directory" : "directories"}`);
 }).catch(() => logger.warn("Could not sweep stale PhantomDeck QR artifacts"));
-const { config, fellBack } = loadConfig();
+const configPath = defaultConfigPath();
+const { config, fellBack } = loadConfig(configPath);
+try {
+    ensureDictationShortcut(configPath);
+}
+catch {
+    logger.warn("Could not persist the default Voice shortcut");
+}
 if (fellBack.length > 0)
     logger.warn(`Invalid config fields fell back to defaults: ${fellBack.join(", ")}`);
 // Owned here for the flows of later tasks; the stub is documented in mac-automation.ts.
@@ -21928,7 +21998,7 @@ const phoneReceiver = createPhoneReceiver({
 const phoneSetupFlow = createPhoneSetupFlow({
     receiverPort: config.receiverPort,
     receiverToken: config.receiverToken,
-    configPath: defaultConfigPath(),
+    configPath,
     getIdentity: async () => ({
         localHostName: await automation.localHostName(),
         lanIpv4Addresses: lanIpv4Addresses(networkInterfaces()),

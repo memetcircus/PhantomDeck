@@ -152,11 +152,9 @@ describe("live Ask Kiro integration", () => {
 
     expect(composition.catalogue.get("voice")).toBeDefined();
     await expect(composition.runner.run("voice")).resolves.toEqual({ feedback: "ok" });
-    expect(pressShortcut).toHaveBeenCalledTimes(2);
-    expect(pressShortcut.mock.calls[0]?.[0]).toEqual({ key: "l", modifiers: ["cmd"] });
-    expect(pressShortcut.mock.calls[1]?.[0]).toEqual({ key: "d", modifiers: ["ctrl", "opt"] });
+    expect(pressShortcut).toHaveBeenCalledTimes(1);
+    expect(pressShortcut).toHaveBeenCalledWith({ key: "d", modifiers: ["ctrl", "opt"] });
     expect(activateKiro.mock.invocationCallOrder[0]).toBeLessThan(pressShortcut.mock.invocationCallOrder[0] ?? Infinity);
-    expect(pressShortcut.mock.invocationCallOrder[0]).toBeLessThan(pressShortcut.mock.invocationCallOrder[1] ?? Infinity);
     expect(fixture.notifications).toEqual([]);
     expect(fixture.clipboardText).toBe("original clipboard");
   });
@@ -176,6 +174,26 @@ describe("live Ask Kiro integration", () => {
     expect(fixture.notifications).toEqual([{
       title: "Kiro unavailable",
       message: "Kiro is not running",
+    }]);
+  });
+
+  it("preserves the live Voice microphone gate without sending dictation", async () => {
+    const fixture = automationFixture();
+    fixture.hasAudioInput = false;
+    const pressShortcut = vi.spyOn(fixture.automation, "pressShortcut");
+    const activateKiro = vi.spyOn(fixture.automation, "activateKiro");
+    const composition = createAskKiroComposition({
+      automation: fixture.automation,
+      config: { ...config, chatFocus: "cmdL", dictationShortcut: "ctrl+opt+d" },
+      logger,
+    });
+
+    await expect(composition.runner.run("voice")).resolves.toEqual({ feedback: "alert" });
+    expect(activateKiro).toHaveBeenCalledTimes(1);
+    expect(pressShortcut).not.toHaveBeenCalled();
+    expect(fixture.notifications).toEqual([{
+      title: "Voice",
+      message: "No microphone was found. Connect a microphone and try again.",
     }]);
   });
 

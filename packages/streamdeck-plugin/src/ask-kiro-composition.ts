@@ -56,7 +56,7 @@ export function createAskKiroComposition(options: AskKiroCompositionOptions): As
     ["rec.phone", createPhoneRecFlow(options.automation, mediaFocus, phoneReceiver, options.phoneRecEnvironment)],
     ["voice", createVoiceFlow({
       automation: options.automation,
-      focus,
+      focus: mediaFocus,
       dictationShortcut: options.config.dictationShortcut,
     })],
     ...(options.phoneSetupFlow === undefined ? [] : [["rec.phone-setup", options.phoneSetupFlow] as const]),
