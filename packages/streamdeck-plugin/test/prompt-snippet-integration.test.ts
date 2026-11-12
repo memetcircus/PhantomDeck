@@ -153,7 +153,7 @@ describe("live prompt and snippet integration", () => {
       phoneReceiver: phoneReceiverFixture(),
     });
 
-    await expect(composition.runner.run("rec.phone")).resolves.toEqual({ feedback: "ignored" });
+    await expect(composition.runner.run("rec.phone")).resolves.toEqual({ feedback: "alert" });
   });
 
   it("reaches every phase-1 prompt and snippet through SlotAction once", async () => {

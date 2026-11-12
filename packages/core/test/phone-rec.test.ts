@@ -14,17 +14,18 @@ import { FakeAutomation } from "./fakes/fake-automation";
 
 class FakeReceiver implements PhoneReceiver {
   private resolve!: (result: ReceiverResult) => void;
-  private readonly resultPromise: Promise<ReceiverResult>;
+  private resultPromise!: Promise<ReceiverResult>;
   listening = false;
+  starts = 0;
   readonly cleanup = vi.fn(async () => {});
 
-  constructor(private readonly result: ReceiverResult) {
+  constructor(private readonly result: ReceiverResult) {}
+
+  start(): Promise<ReceiverResult> {
+    this.starts += 1;
     this.resultPromise = new Promise((resolve) => {
       this.resolve = resolve;
     });
-  }
-
-  start(): Promise<ReceiverResult> {
     this.listening = true;
     return this.resultPromise;
   }
@@ -232,6 +233,72 @@ describe("Phone Rec flow", () => {
     expect(automation.clipboardText).toBe("clipboard before");
   });
 
+  it("rejects a second run while waiting without replacing the receiver", async () => {
+    const automation = flowAutomation();
+    const receiver = new FakeReceiver(mediaResult("image/jpeg", async () => {}));
+    const flow = createPhoneRecFlow(automation, { ensure: async () => {} }, receiver, { pasteDelayMs: 0 });
+
+    const first = flow.run();
+    await Promise.resolve();
+    await expect(flow.run()).resolves.toEqual({ feedback: "alert" });
+    expect(receiver.starts).toBe(1);
+    expect(automation.calls.at(-1)?.args).toEqual([
+      "Phone Rec",
+      "Phone Rec is already waiting for your iPhone. Run “PhantomDeck Record” or wait for the timeout.",
+    ]);
+
+    receiver.upload();
+    await expect(first).resolves.toEqual({ feedback: "ok" });
+  });
+
+  it("rejects a second run while processing the previous video", async () => {
+    const automation = flowAutomation({ frames: ["/frames/0.jpg"] });
+    let processing = false;
+    automation.extractFrames = async () => {
+      processing = true;
+      return ["/frames/0.jpg"];
+    };
+    let releasePaste!: () => void;
+    const paste = new Promise<void>((resolve) => { releasePaste = resolve; });
+    automation.delay = async () => paste;
+    const receiver = new FakeReceiver(mediaResult("video/mp4", async () => {}));
+    const flow = createPhoneRecFlow(automation, { ensure: async () => {} }, receiver, { pasteDelayMs: 0 });
+
+    const first = flow.run();
+    await Promise.resolve();
+    receiver.upload();
+    await vi.waitFor(() => expect(processing).toBe(true));
+
+    await expect(flow.run()).resolves.toEqual({ feedback: "alert" });
+    expect(automation.calls.at(-1)?.args).toEqual([
+      "Phone Rec",
+      "Phone Rec is still processing the previous video.",
+    ]);
+
+    releasePaste();
+    await expect(first).resolves.toEqual({ feedback: "ok" });
+  });
+
+  it("reports timeout feedback and resets so the next press can start", async () => {
+    const automation = flowAutomation();
+    const receiver = new FakeReceiver({ success: false, status: "timeout" });
+    const flow = createPhoneRecFlow(automation, { ensure: async () => {} }, receiver);
+
+    const first = flow.run();
+    await Promise.resolve();
+    receiver.finish();
+    await expect(first).resolves.toEqual({ feedback: "alert" });
+    expect(automation.calls.at(-1)?.args).toEqual([
+      "Phone Rec",
+      "No media was received from the iPhone within 60 seconds. Open Shortcuts and run “PhantomDeck Record”, then try again.",
+    ]);
+
+    const second = flow.run();
+    await Promise.resolve();
+    expect(receiver.starts).toBe(2);
+    receiver.finish();
+    await expect(second).resolves.toEqual({ feedback: "alert" });
+  });
   it("does not touch the clipboard when the receiver times out", async () => {
     const automation = flowAutomation();
     const receiver = new FakeReceiver({ success: false, status: "timeout" });
@@ -240,9 +307,13 @@ describe("Phone Rec flow", () => {
     await Promise.resolve();
     receiver.finish();
 
-    await expect(run).resolves.toEqual({ feedback: "ignored" });
+    await expect(run).resolves.toEqual({ feedback: "alert" });
     expect(focus.ensure).not.toHaveBeenCalled();
-    expect(automation.methodNames).toEqual(["notify"]);
+    expect(automation.methodNames).toEqual(["notify", "notify"]);
+    expect(automation.calls.at(-1)?.args).toEqual([
+      "Phone Rec",
+      "No media was received from the iPhone within 60 seconds. Open Shortcuts and run “PhantomDeck Record”, then try again.",
+    ]);
     expect(automation.clipboardText).toBe("clipboard before");
   });
 

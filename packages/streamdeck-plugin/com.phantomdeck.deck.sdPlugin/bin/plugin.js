@@ -10855,6 +10855,10 @@ function createSessionLocator(opts) {
     };
 }
 
+/*
+ * Attribution: adapted from kirocan-streamdeck (Apache-2.0, Copyright 2026 Mehmet Akif Acar).
+ * Source: packages/core/src/session-health.ts, parseSessionJsonl. Modified for PhantomDeck. See NOTICE.
+ */
 /**
  * Pure parser for `messages.jsonl` chunks (R11.1, R11.2).
  * Lines have the form {"payload": ...}. Blank, malformed and partial lines are skipped.
@@ -11461,6 +11465,10 @@ function createScreenshotFlow(automation, focus, options = {}) {
     };
 }
 
+/*
+ * Attribution: adapted from kirocan-streamdeck (Apache-2.0, Copyright 2026 Mehmet Akif Acar).
+ * Source: packages/core/src/kiro-automation.ts, screenRecordToChat. Modified for PhantomDeck. See NOTICE.
+ */
 const PASTE$2 = { key: "v", modifiers: ["cmd"] };
 const SCREEN_RECORD_CLEANUP_DELAY_MS = 30_000;
 const SCREEN_RECORD_PASTE_DELAY_MS = 250;
@@ -14114,6 +14122,9 @@ function resolveReceiverUrl(input) {
 const PASTE$1 = { key: "v", modifiers: ["cmd"] };
 const PHONE_REC_PASTE_DELAY_MS = 250;
 const PHONE_REC_STARTUP_TIMEOUT_MS = 5_000;
+const PHONE_REC_WAITING_MESSAGE = "Phone Rec is already waiting for your iPhone. Run “PhantomDeck Record” or wait for the timeout.";
+const PHONE_REC_PROCESSING_MESSAGE = "Phone Rec is still processing the previous video.";
+const PHONE_REC_TIMEOUT_MESSAGE = "No media was received from the iPhone within 60 seconds. Open Shortcuts and run “PhantomDeck Record”, then try again.";
 /** Selects no more than `limit` frames at deterministic, evenly spaced indices. */
 function selectEvenlySpreadFrames(frames, limit = 8) {
     if (limit <= 0 || frames.length === 0)
@@ -14203,11 +14214,22 @@ function createPhoneRecFlow(automation, focus, receiver, options = {}) {
     const getHostName = options.hostName ?? hostname;
     const getLocalHostName = options.localHostName;
     const getInterfaces = options.networkInterfaces ?? networkInterfaces;
+    let phase = "idle";
     return {
         submitsPrompt: false,
         run: async () => {
-            const resultPromise = receiver.start();
+            if (phase === "waiting") {
+                await automation.notify("Phone Rec", PHONE_REC_WAITING_MESSAGE);
+                return { feedback: "alert" };
+            }
+            if (phase === "processing") {
+                await automation.notify("Phone Rec", PHONE_REC_PROCESSING_MESSAGE);
+                return { feedback: "alert" };
+            }
+            phase = "waiting";
+            let resultPromise;
             try {
+                resultPromise = receiver.start();
                 await waitForReceiver(receiver, startupTimeoutMs, yieldToServer);
                 const port = receiver.port();
                 const uploadPath = receiver.uploadPath();
@@ -14232,14 +14254,22 @@ function createPhoneRecFlow(automation, focus, receiver, options = {}) {
                 await automation.notify("Phone Rec", notification.message);
                 const result = await resultPromise;
                 if (!result.success || result.status !== "uploaded" || result.filePath === undefined) {
+                    if (result.status === "timeout") {
+                        await automation.notify("Phone Rec", PHONE_REC_TIMEOUT_MESSAGE);
+                        return { feedback: "alert" };
+                    }
                     return { feedback: "ignored" };
                 }
+                phase = "processing";
                 return await processUpload(automation, focus, result, pasteDelayMs, options.executableResolver);
             }
             catch (error) {
                 await stopQuietly(receiver);
-                await resultPromise.catch(() => { });
+                await resultPromise?.catch(() => { });
                 throw error;
+            }
+            finally {
+                phase = "idle";
             }
         },
     };
@@ -14282,6 +14312,10 @@ async function processUpload(automation, focus, result, pasteDelayMs, executable
     }
 }
 
+/*
+ * Attribution: adapted from kirocan-streamdeck (Apache-2.0, Copyright 2026 Mehmet Akif Acar).
+ * Source: packages/core/src/clipboard-basket.ts. Modified for PhantomDeck. See NOTICE.
+ */
 const COPY = { key: "c", modifiers: ["cmd"] };
 const PASTE = { key: "v", modifiers: ["cmd"] };
 const COPY_DELAY_MS = 150;

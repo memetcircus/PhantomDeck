@@ -18,6 +18,12 @@ const PASTE: Shortcut = { key: "v", modifiers: ["cmd"] };
 export const PHONE_REC_PASTE_DELAY_MS = 250;
 export const PHONE_REC_STARTUP_TIMEOUT_MS = 5_000;
 
+const PHONE_REC_WAITING_MESSAGE = "Phone Rec is already waiting for your iPhone. Run “PhantomDeck Record” or wait for the timeout.";
+const PHONE_REC_PROCESSING_MESSAGE = "Phone Rec is still processing the previous video.";
+const PHONE_REC_TIMEOUT_MESSAGE = "No media was received from the iPhone within 60 seconds. Open Shortcuts and run “PhantomDeck Record”, then try again.";
+
+type PhoneRecPhase = "idle" | "waiting" | "processing";
+
 export type PhoneRecAutomation = Pick<AutomationPort, "pressShortcut" | "tempDir" | "delay"> & {
   readonly extractFrames: (
     video: string,
@@ -176,12 +182,24 @@ export function createPhoneRecFlow(
   const getHostName = options.hostName ?? hostname;
   const getLocalHostName = options.localHostName;
   const getInterfaces = options.networkInterfaces ?? networkInterfaces;
+  let phase: PhoneRecPhase = "idle";
 
   return {
     submitsPrompt: false,
     run: async (): Promise<FlowResult> => {
-      const resultPromise = receiver.start();
+      if (phase === "waiting") {
+        await automation.notify("Phone Rec", PHONE_REC_WAITING_MESSAGE);
+        return { feedback: "alert" };
+      }
+      if (phase === "processing") {
+        await automation.notify("Phone Rec", PHONE_REC_PROCESSING_MESSAGE);
+        return { feedback: "alert" };
+      }
+
+      phase = "waiting";
+      let resultPromise: Promise<ReceiverResult> | undefined;
       try {
+        resultPromise = receiver.start();
         await waitForReceiver(receiver, startupTimeoutMs, yieldToServer);
         const port = receiver.port();
         const uploadPath = receiver.uploadPath();
@@ -214,10 +232,15 @@ export function createPhoneRecFlow(
         );
         await automation.notify("Phone Rec", notification.message);
 
-        const result = await resultPromise;
+        const result = await resultPromise!;
         if (!result.success || result.status !== "uploaded" || result.filePath === undefined) {
+          if (result.status === "timeout") {
+            await automation.notify("Phone Rec", PHONE_REC_TIMEOUT_MESSAGE);
+            return { feedback: "alert" };
+          }
           return { feedback: "ignored" };
         }
+        phase = "processing";
         return await processUpload(
           automation,
           focus,
@@ -227,8 +250,10 @@ export function createPhoneRecFlow(
         );
       } catch (error) {
         await stopQuietly(receiver);
-        await resultPromise.catch(() => {});
+        await resultPromise?.catch(() => {});
         throw error;
+      } finally {
+        phase = "idle";
       }
     },
   };
