@@ -1,3 +1,9 @@
+/*
+ * Attribution: adapted from kirocan-streamdeck (Apache-2.0, Copyright 2026 Mehmet Akif Acar).
+ * Source: packages/core/src/prompts.ts. Prompt and snippet texts are reused. Modified for PhantomDeck. See NOTICE.
+ * Attribution: adapted from musedeck (Apache-2.0, Copyright 2026 MuseDeck Contributors).
+ * Source: src/plugin/src/ui/snippets-submenu.ts. Snippet texts are reused. Modified for PhantomDeck. See NOTICE.
+ */
 /**
  * Prompt and snippet text used by the IDE actions.
  *

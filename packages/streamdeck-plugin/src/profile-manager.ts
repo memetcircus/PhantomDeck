@@ -1,3 +1,7 @@
+/*
+ * Attribution: adapted from kirocan-streamdeck (Apache-2.0, Copyright 2026 Mehmet Akif Acar).
+ * Source: packages/streamdeck-plugin/src/profile-manager.ts. Modified for PhantomDeck. See NOTICE.
+ */
 import type { Logger } from "@phantomdeck/core";
 
 /** Name of the profile distributed with the plugin (must match the manifest). */

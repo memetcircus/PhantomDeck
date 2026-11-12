@@ -1,3 +1,7 @@
+/*
+ * Attribution: adapted from kirocan-streamdeck (Apache-2.0, Copyright 2026 Mehmet Akif Acar).
+ * Source: packages/core/src/session-health.ts, parseSessionJsonl. Modified for PhantomDeck. See NOTICE.
+ */
 /**
  * Pure parser for `messages.jsonl` chunks (R11.1, R11.2).
  * Lines have the form {"payload": ...}. Blank, malformed and partial lines are skipped.

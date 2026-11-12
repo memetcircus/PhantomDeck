@@ -1,3 +1,7 @@
+/*
+ * Attribution: adapted from kirocan-streamdeck (Apache-2.0, Copyright 2026 Mehmet Akif Acar).
+ * Source: packages/core/src/kiro-automation.ts, screenRecordToChat. Modified for PhantomDeck. See NOTICE.
+ */
 import { join } from "node:path";
 import { withClipboard } from "../automation/clipboard-session";
 import type { ChatFocusStrategy } from "../automation/chat-focus";

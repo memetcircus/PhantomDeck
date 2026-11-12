@@ -1,3 +1,7 @@
+/*
+ * Attribution: adapted from kirocan-streamdeck (Apache-2.0, Copyright 2026 Mehmet Akif Acar).
+ * Source: packages/core/src/clipboard-basket.ts. Modified for PhantomDeck. See NOTICE.
+ */
 import { BusyError, withClipboard } from "../automation/clipboard-session";
 import type { ChatFocusStrategy } from "../automation/chat-focus";
 import type { AutomationPort, Pasteboard } from "../automation/port";
