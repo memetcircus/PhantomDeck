@@ -34,9 +34,24 @@ export function createOpenRepoFlow(options: OpenRepoFlowOptions): ActionFlow {
         return fail();
       }
       if (repositoryPath === undefined || repositoryPath === "") return fail();
+      let rootLookup;
+      try {
+        rootLookup = await automation.runProcess("git", ["-C", repositoryPath, "rev-parse", "--show-toplevel"]);
+      } catch {
+        logger.warn("git repository lookup could not start");
+        return fail();
+      }
+      if (rootLookup.exitCode !== 0) {
+        logger.warn(`git exited with code ${rootLookup.exitCode}`);
+        return fail();
+      }
+      const repositoryRoot = rootLookup.stdout.endsWith("\n")
+        ? rootLookup.stdout.slice(0, -1).replace(/\r$/, "")
+        : rootLookup.stdout;
+      if (repositoryRoot === "" || !repositoryRoot.startsWith("/") || /[\u0000-\u001f\u007f-\u009f]/.test(repositoryRoot)) return fail();
       let lookup;
       try {
-        lookup = await automation.runProcess("git", ["-C", repositoryPath, "remote", "get-url", "origin"]);
+        lookup = await automation.runProcess("git", ["-C", repositoryRoot, "remote", "get-url", "origin"]);
       } catch {
         logger.warn("git remote lookup could not start");
         return fail();

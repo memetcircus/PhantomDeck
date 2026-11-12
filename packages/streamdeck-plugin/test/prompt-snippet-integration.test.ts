@@ -362,6 +362,7 @@ describe("live Git drawer expansion", () => {
     automation.pressShortcut = async (s) => void shortcuts.push(s);
     automation.runProcess = async (file, args) => {
       processes.push([file, args]);
+      if (file === "git" && args.includes("rev-parse")) return { exitCode: 0, stdout: "/work/repo\n" };
       return { exitCode: 0, stdout: file === "git" ? "https://example.com/org/repo.git\n" : "" };
     };
     const composition = createAskKiroComposition({
@@ -372,6 +373,7 @@ describe("live Git drawer expansion", () => {
     });
     await expect(composition.runner.run("git.open-repo")).resolves.toEqual({ feedback: "ok" });
     expect(processes).toEqual([
+      ["git", ["-C", "/work/repo", "rev-parse", "--show-toplevel"]],
       ["git", ["-C", "/work/repo", "remote", "get-url", "origin"]],
       ["open", ["https://example.com/org/repo"]],
     ]);

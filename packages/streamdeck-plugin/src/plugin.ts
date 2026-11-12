@@ -34,6 +34,7 @@ import { ProfileManager } from "./profile-manager";
 import { SlotAction, applyFlowFeedback } from "./slot-action";
 import { PhoneRecGesture } from "./phone-rec-gesture";
 import { createAskKiroComposition } from "./ask-kiro-composition";
+import { createRepositoryRootProvider } from "./repository-roots";
 import { createStopComposition } from "./stop-composition";
 
 /** Interval of the work-state clock tick (R7.6). */
@@ -166,7 +167,7 @@ const phoneSetupFlow = createPhoneSetupFlow({
 let lastHookCwd: string | undefined;
 const askKiroComposition = createAskKiroComposition({
   automation,
-  repositoryRoots: { currentRepositoryPath: async () => lastHookCwd },
+  repositoryRoots: createRepositoryRootProvider(() => lastHookCwd),
   config,
   logger,
   phoneReceiver,

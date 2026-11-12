@@ -12,6 +12,14 @@ function setup(path: string | undefined, git: { exitCode: number; stdout: string
   const automation = new FakeAutomation();
   automation.processResults.set("git", git);
   automation.processResults.set("open", open);
+  const runProcess = automation.runProcess.bind(automation);
+  automation.runProcess = async (file, args) => {
+    if (file === "git" && args.includes("rev-parse")) {
+      automation.calls.push({ method: "runProcess", args: [file, [...args]] });
+      return { exitCode: 0, stdout: `${path ?? ""}\n` };
+    }
+    return runProcess(file, args);
+  };
   const { logger, lines } = recordingLogger();
   const flow = createOpenRepoFlow({ roots: { currentRepositoryPath: async () => path }, automation, logger });
   return { automation, flow, lines };
@@ -22,6 +30,7 @@ describe("OpenRepoFlow", () => {
     const { automation, flow } = setup(REPO, { exitCode: 0, stdout: "https://github.com/org/repo.git\n" });
     await expect(flow.run()).resolves.toEqual({ feedback: "ok" });
     expect(processCalls(automation)).toEqual([
+      ["git", ["-C", REPO, "rev-parse", "--show-toplevel"]],
       ["git", ["-C", REPO, "remote", "get-url", "origin"]],
       ["open", ["https://github.com/org/repo"]],
     ]);

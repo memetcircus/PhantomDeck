@@ -11538,9 +11538,26 @@ function createOpenRepoFlow(options) {
             }
             if (repositoryPath === undefined || repositoryPath === "")
                 return fail();
+            let rootLookup;
+            try {
+                rootLookup = await automation.runProcess("git", ["-C", repositoryPath, "rev-parse", "--show-toplevel"]);
+            }
+            catch {
+                logger.warn("git repository lookup could not start");
+                return fail();
+            }
+            if (rootLookup.exitCode !== 0) {
+                logger.warn(`git exited with code ${rootLookup.exitCode}`);
+                return fail();
+            }
+            const repositoryRoot = rootLookup.stdout.endsWith("\n")
+                ? rootLookup.stdout.slice(0, -1).replace(/\r$/, "")
+                : rootLookup.stdout;
+            if (repositoryRoot === "" || /[\u0000-\u001f\u007f-\u009f]/.test(repositoryRoot))
+                return fail();
             let lookup;
             try {
-                lookup = await automation.runProcess("git", ["-C", repositoryPath, "remote", "get-url", "origin"]);
+                lookup = await automation.runProcess("git", ["-C", repositoryRoot, "remote", "get-url", "origin"]);
             }
             catch {
                 logger.warn("git remote lookup could not start");
@@ -22074,6 +22091,13 @@ function createAskKiroComposition(options) {
     return { basket, catalogue, runner };
 }
 
+/** Supplies the latest validated hook directory, falling back to the plugin process directory. */
+function createRepositoryRootProvider(getHookCwd, getProcessCwd = process.cwd) {
+    return {
+        currentRepositoryPath: async () => getHookCwd() ?? getProcessCwd(),
+    };
+}
+
 /**
  * Connects the source-neutral renderer boundary to the core Stop flow.
  *
@@ -22209,7 +22233,7 @@ const phoneSetupFlow = createPhoneSetupFlow({
 let lastHookCwd;
 const askKiroComposition = createAskKiroComposition({
     automation,
-    repositoryRoots: { currentRepositoryPath: async () => lastHookCwd },
+    repositoryRoots: createRepositoryRootProvider(() => lastHookCwd),
     config,
     logger,
     phoneReceiver,
