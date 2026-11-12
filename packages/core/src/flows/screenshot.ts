@@ -46,8 +46,8 @@ export function createScreenshotFlow(
           await automation.pasteboard.writeFileRefs([jpegPath]);
           await focus.ensure();
           await automation.pressShortcut(PASTE);
-          await automation.delay(cleanupDelayMs);
         });
+        await automation.delay(cleanupDelayMs);
         return { feedback: "ok" };
       } finally {
         await temp.dispose();

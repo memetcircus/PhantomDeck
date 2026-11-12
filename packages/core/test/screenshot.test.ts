@@ -1,9 +1,43 @@
 import { describe, expect, it, vi } from "vitest";
 import { createMediaChatFocusStrategy } from "../src/automation/chat-focus";
 import { createScreenshotFlow } from "../src/flows/screenshot";
+import { createSnippetPasteFlow } from "../src/flows/paste-snippet";
+import { SNIPPETS } from "../src/catalogue/prompts";
 import { FakeAutomation } from "./fakes/fake-automation";
 
 describe("Screenshot flow", () => {
+  it("releases the clipboard flow before screenshot cleanup so a snippet press can complete", async () => {
+    const automation = new FakeAutomation({ clipboardText: "clipboard before" });
+    const focus = createMediaChatFocusStrategy(automation);
+    let releaseCleanup!: () => void;
+    let cleanupStarted!: () => void;
+    const cleanup = new Promise<void>((resolve) => {
+      releaseCleanup = resolve;
+    });
+    const cleanupObserved = new Promise<void>((resolve) => {
+      cleanupStarted = resolve;
+    });
+    automation.delay = async () => {
+      cleanupStarted();
+      await cleanup;
+    };
+
+    const screenshot = createScreenshotFlow(automation, focus, { cleanupDelayMs: 30_000 });
+    const snippet = createSnippetPasteFlow(SNIPPETS["snippet.be-honest"]!, automation, focus);
+    const screenshotRun = screenshot.run();
+    await cleanupObserved;
+
+    try {
+      const snippetRun = await snippet.run();
+      expect(snippetRun).toEqual({ feedback: "ok" });
+      expect(automation.clipboardText).toBe("clipboard before");
+    } finally {
+      releaseCleanup();
+      await screenshotRun;
+    }
+    expect(automation.tempDirs[0]).toMatchObject({ disposed: true });
+  });
+
   it("captures to a private path, converts, pastes a file reference, waits, cleans up, and restores the clipboard", async () => {
     const automation = new FakeAutomation({ clipboardText: "clipboard before" });
     const focus = createMediaChatFocusStrategy(automation);

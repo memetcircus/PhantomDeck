@@ -11630,8 +11630,8 @@ function createScreenshotFlow(automation, focus, options = {}) {
                     await automation.pasteboard.writeFileRefs([jpegPath]);
                     await focus.ensure();
                     await automation.pressShortcut(PASTE$3);
-                    await automation.delay(cleanupDelayMs);
                 });
+                await automation.delay(cleanupDelayMs);
                 return { feedback: "ok" };
             }
             finally {
