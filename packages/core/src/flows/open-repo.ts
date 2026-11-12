@@ -26,7 +26,13 @@ export function createOpenRepoFlow(options: OpenRepoFlowOptions): ActionFlow {
   };
   return {
     run: async (): Promise<FlowResult> => {
-      const repositoryPath = await roots.currentRepositoryPath();
+      let repositoryPath: string | undefined;
+      try {
+        repositoryPath = await roots.currentRepositoryPath();
+      } catch {
+        logger.warn("repository root lookup failed");
+        return fail();
+      }
       if (repositoryPath === undefined || repositoryPath === "") return fail();
       let lookup;
       try {
@@ -41,7 +47,13 @@ export function createOpenRepoFlow(options: OpenRepoFlowOptions): ActionFlow {
       }
       const url = validator.validate(lookup.stdout);
       if (url === undefined) return fail();
-      const opened = await automation.runProcess("open", [url]);
+      let opened;
+      try {
+        opened = await automation.runProcess("open", [url]);
+      } catch {
+        logger.warn("open command could not start");
+        return fail();
+      }
       if (opened.exitCode !== 0) {
         logger.warn(`open exited with code ${opened.exitCode}`);
         return fail();

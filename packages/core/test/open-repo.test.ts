@@ -48,4 +48,32 @@ describe("OpenRepoFlow", () => {
     expect(automation.calls.filter((c) => c.method === "notify")).toHaveLength(1);
     expect(lines.join("\n")).not.toMatch(/secret-project|github/);
   });
+  it("shows the fixed notification when repository-root lookup rejects", async () => {
+    const automation = new FakeAutomation();
+    const { logger } = recordingLogger();
+    const flow = createOpenRepoFlow({
+      roots: { currentRepositoryPath: async () => { throw new Error("lookup failed"); } },
+      automation,
+      logger,
+    });
+    await expect(flow.run()).resolves.toEqual({ feedback: "alert" });
+    expect(automation.calls.filter((c) => c.method === "notify").map((c) => c.args[1])).toEqual([NO_SAFE_ORIGIN_MESSAGE]);
+  });
+  it("shows the fixed notification when opening the remote rejects", async () => {
+    const automation = new FakeAutomation();
+    automation.processResults.set("git", { exitCode: 0, stdout: "https://github.com/o/r" });
+    automation.runProcess = async (file, args) => {
+      automation.calls.push({ method: "runProcess", args: [file, [...args]] });
+      if (file === "open") throw new Error("open failed");
+      return { exitCode: 0, stdout: "https://github.com/o/r" };
+    };
+    const { logger } = recordingLogger();
+    const flow = createOpenRepoFlow({
+      roots: { currentRepositoryPath: async () => REPO },
+      automation,
+      logger,
+    });
+    await expect(flow.run()).resolves.toEqual({ feedback: "alert" });
+    expect(automation.calls.filter((c) => c.method === "notify").map((c) => c.args[1])).toEqual([NO_SAFE_ORIGIN_MESSAGE]);
+  });
 });

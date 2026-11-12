@@ -11528,7 +11528,14 @@ function createOpenRepoFlow(options) {
     };
     return {
         run: async () => {
-            const repositoryPath = await roots.currentRepositoryPath();
+            let repositoryPath;
+            try {
+                repositoryPath = await roots.currentRepositoryPath();
+            }
+            catch {
+                logger.warn("repository root lookup failed");
+                return fail();
+            }
             if (repositoryPath === undefined || repositoryPath === "")
                 return fail();
             let lookup;
@@ -11546,7 +11553,14 @@ function createOpenRepoFlow(options) {
             const url = validator.validate(lookup.stdout);
             if (url === undefined)
                 return fail();
-            const opened = await automation.runProcess("open", [url]);
+            let opened;
+            try {
+                opened = await automation.runProcess("open", [url]);
+            }
+            catch {
+                logger.warn("open command could not start");
+                return fail();
+            }
             if (opened.exitCode !== 0) {
                 logger.warn(`open exited with code ${opened.exitCode}`);
                 return fail();
