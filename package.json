@@ -11,6 +11,7 @@
     "test": "vitest run",
     "test:fast": "vitest run --exclude '**/build-scenes.test.ts' --exclude '**/motion.test.ts' --exclude '**/scale.test.ts'",
     "build": "npm run build -w packages/streamdeck-plugin",
+    "check:docs": "vite-node scripts/run-check-docs.ts",
     "typecheck": "tsc -p packages/core/tsconfig.json --noEmit && tsc -p packages/streamdeck-plugin/tsconfig.json --noEmit"
   },
   "devDependencies": {
