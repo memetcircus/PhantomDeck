@@ -140,6 +140,31 @@ describe("live Ask Kiro integration", () => {
     expect(basketPress).toHaveBeenCalledTimes(1);
   });
 
+  it("routes the physical Struct key to the registered Struct flow", async () => {
+    const fixture = automationFixture();
+    fixture.selectedText = "rough request";
+    const composition = createAskKiroComposition({
+      automation: fixture.automation,
+      config,
+      logger,
+    });
+    const feedback = { ok: 0, alert: 0 };
+    const store = createStore();
+    const runner = {
+      run: vi.fn((actionId: string) => composition.runner.run(actionId)),
+    };
+    const slot = createSlot(store, runner);
+
+    slot.onWillAppear(slotEvent("struct", { row: 1, column: 0 }, feedback) as never);
+    slot.onKeyDown(slotEvent("struct", { row: 1, column: 0 }, feedback) as never);
+    await settleAction();
+
+    expect(composition.catalogue.get("struct")).toBeDefined();
+    expect(runner.run).toHaveBeenCalledWith("struct");
+    expect(feedback).toEqual({ ok: 1, alert: 0 });
+    expect(fixture.clipboardText).toBe("original clipboard");
+  });
+
   it("runs the live Voice flow with the configured dictation shortcut", async () => {
     const fixture = automationFixture();
     const pressShortcut = vi.spyOn(fixture.automation, "pressShortcut");

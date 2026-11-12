@@ -8,6 +8,7 @@ import {
   createScreenshotFlow,
   createScreenRecordFlow,
   createPhoneRecFlow,
+  createStructFlow,
   createSnippetPasteFlows,
   createVoiceFlow,
   createPhoneReceiver,
@@ -71,6 +72,7 @@ export function createAskKiroComposition(options: AskKiroCompositionOptions): As
     ...promptFlows,
     ...gitPromptFlows,
     ["go", createPromptSendFlow(PROMPTS.go, options.automation, mediaFocus)],
+    ["struct", createStructFlow(options.automation, focus)],
     ...snippetFlows,
     ...(options.additionalFlows === undefined ? [] : [...options.additionalFlows.entries()]),
   ]);

@@ -9493,9 +9493,9 @@ const LAYOUT = {
         ]),
         git: drawer("git", [
             action("git.commit", "Commit", "git.commit", { art: "commit" }),
-            action("git.review-changes", "Review Changes", "git.review-changes"),
-            action("git.pr-description", "PR Description", "git.pr-description"),
-            action("git.resolve-conflicts", "Resolve Conflicts", "git.resolve-conflicts"),
+            action("git.review-changes", "Review Changes", "git.review-changes", { art: "review_changes" }),
+            action("git.pr-description", "PR Description", "git.pr-description", { art: "pr_description" }),
+            action("git.resolve-conflicts", "Resolve Conflicts", "git.resolve-conflicts", { art: "resolve_conflicts" }),
         ]),
         sessions: drawer("sessions", [
             action("sessions.new", "New Session", "sessions.new", { art: "new_session", ...PHASE_2 }),
@@ -9507,8 +9507,8 @@ const LAYOUT = {
         specs: drawer("specs", [
             action("specs.start", "Start Spec", "specs.start", { art: "start_spec" }),
             action("specs.understand-workspace", "Understand Workspace", "specs.understand-workspace", { art: "understand" }),
-            action("specs.next-task", "Next Task", "specs.next-task"),
-            action("specs.update", "Update Spec", "specs.update"),
+            action("specs.next-task", "Next Task", "specs.next-task", { art: "next_task" }),
+            action("specs.update", "Update Spec", "specs.update", { art: "update_spec" }),
         ]),
         stats: drawer("stats", [
             stat("stats.context", "Context %", "stats.context", PHASE_2),
@@ -11460,7 +11460,7 @@ class ActionRunner {
     }
 }
 
-const PASTE$5 = { key: "v", modifiers: ["cmd"] };
+const PASTE$6 = { key: "v", modifiers: ["cmd"] };
 const RETURN = { key: "return", modifiers: [] };
 /**
  * Create the flow for one complete prompt.
@@ -11476,7 +11476,7 @@ function createPromptSendFlow(prompt, automation, focus) {
             await withClipboard(automation, async () => {
                 await focus.ensure();
                 await automation.pasteboard.writeText(prompt.text);
-                await automation.pressShortcut(PASTE$5);
+                await automation.pressShortcut(PASTE$6);
                 await automation.pressShortcut(RETURN);
             });
             return { feedback: "ok" };
@@ -11489,6 +11489,39 @@ function createPromptSendFlows(automation, focus, catalogue = PROMPTS) {
         id,
         createPromptSendFlow(catalogue[id], automation, focus),
     ]));
+}
+
+const STRUCT_REWRITE_INSTRUCTION = "Rewrite the following rough chat input into a clear, structured prompt. Preserve the original intent and all important details. Return only the rewritten prompt:\n\n";
+const SELECT_ALL = { key: "a", modifiers: ["cmd"] };
+const COPY$1 = { key: "c", modifiers: ["cmd"] };
+const PASTE$5 = { key: "v", modifiers: ["cmd"] };
+/** Build the fixed Struct instruction without logging or otherwise exposing the input. */
+function buildStructInstruction(text) {
+    return `${STRUCT_REWRITE_INSTRUCTION}${JSON.stringify(text)}`;
+}
+/** Rewrite the current Kiro chat input without submitting the resulting prompt. */
+function createStructFlow(automation, focus) {
+    return {
+        submitsPrompt: false,
+        run: async () => {
+            if (!(await automation.isKiroFrontmost())) {
+                await automation.notify("Struct", "Switch to Kiro first");
+                return { feedback: "alert" };
+            }
+            return withClipboard(automation, async () => {
+                await focus.ensure();
+                await automation.pressShortcut(SELECT_ALL);
+                await automation.pressShortcut(COPY$1);
+                const text = await automation.pasteboard.readText();
+                if (text.trim() === "") {
+                    return { feedback: "alert" };
+                }
+                await automation.pasteboard.writeText(buildStructInstruction(text));
+                await automation.pressShortcut(PASTE$5);
+                return { feedback: "ok" };
+            });
+        },
+    };
 }
 
 const PASTE$4 = { key: "v", modifiers: ["cmd"] };
@@ -21873,6 +21906,7 @@ function createAskKiroComposition(options) {
         ...promptFlows,
         ...gitPromptFlows,
         ["go", createPromptSendFlow(PROMPTS.go, options.automation, mediaFocus)],
+        ["struct", createStructFlow(options.automation, focus)],
         ...snippetFlows,
         ...(options.additionalFlows === undefined ? [] : [...options.additionalFlows.entries()]),
     ]);

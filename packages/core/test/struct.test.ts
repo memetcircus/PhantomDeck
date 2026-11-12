@@ -8,7 +8,7 @@ import {
 import { FakeAutomation } from "./fakes/fake-automation";
 
 describe("Struct flow", () => {
-  it("selects, copies, rewrites, submits, and restores the clipboard in order", async () => {
+  it("selects, copies, rewrites, pastes, and restores the clipboard without submitting", async () => {
     const automation = new FakeAutomation({
       clipboardText: "clipboard before",
       selectedText: "rough request",
@@ -27,20 +27,25 @@ describe("Struct flow", () => {
       "pasteboard.readText",
       "pasteboard.writeText",
       "pressShortcut",
-      "pressShortcut",
       "pasteboard.restore",
     ]);
     expect(automation.calls.filter((call) => call.method === "pressShortcut").map((call) => call.args[0])).toEqual([
       { key: "a", modifiers: ["cmd"] },
       { key: "c", modifiers: ["cmd"] },
       { key: "v", modifiers: ["cmd"] },
-      { key: "return", modifiers: [] },
     ]);
     expect(automation.calls.find((call) => call.method === "pasteboard.writeText")).toEqual({
       method: "pasteboard.writeText",
       args: [buildStructInstruction("rough request")],
     });
     expect(automation.clipboardText).toBe("clipboard before");
+  });
+
+  it("does not submit the rewritten prompt", async () => {
+    const automation = new FakeAutomation({ selectedText: "rough request" });
+    const focus = createChatFocusStrategy(automation, { chatFocus: "assumeFocused" });
+
+    expect(createStructFlow(automation, focus).submitsPrompt).toBe(false);
   });
 
   it("returns alert for empty input without pasting", async () => {
@@ -83,11 +88,11 @@ describe("Struct flow", () => {
     const focus = createChatFocusStrategy(automation, { chatFocus: "assumeFocused" });
     const originalPressShortcut = automation.pressShortcut.bind(automation);
     automation.pressShortcut = async (shortcut) => {
-      if (shortcut.key === "return") throw new Error("return failed");
+      if (shortcut.key === "v") throw new Error("paste failed");
       await originalPressShortcut(shortcut);
     };
 
-    await expect(createStructFlow(automation, focus).run()).rejects.toThrow("return failed");
+    await expect(createStructFlow(automation, focus).run()).rejects.toThrow("paste failed");
 
     expect(automation.clipboardText).toBe("clipboard before");
     expect(automation.methodNames.at(-1)).toBe("pasteboard.restore");
