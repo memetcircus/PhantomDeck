@@ -513,27 +513,3 @@ describe("MacAutomation screenshot capture", () => {
     }
   });
 });
-describe("MacAutomation.runProcess", () => {
-  it("passes the file and argument array to exec without a shell", async () => {
-    const { auto, calls } = setup(ok("out"));
-    await expect(auto.runProcess("git", ["-C", "/a b", "remote", "get-url", "origin"])).resolves.toEqual({
-      exitCode: 0,
-      stdout: "out",
-    });
-    expect(calls).toEqual([{ file: "git", args: ["-C", "/a b", "remote", "get-url", "origin"] }]);
-  });
-  it("maps a failing process to its exit code and drops stdout", async () => {
-    const { auto } = setup(fail(128, "fatal: secret detail"));
-    await expect(auto.runProcess("git", [])).resolves.toEqual({ exitCode: 128, stdout: "" });
-  });
-  it("maps a non-numeric failure code to exit code 1", async () => {
-    const { auto } = setup(fail("ENOENT" as unknown as number, ""));
-    await expect(auto.runProcess("git", [])).resolves.toEqual({ exitCode: 1, stdout: "" });
-  });
-  it("integration: real execFile keeps shell metacharacters literal", async () => {
-    const auto = new MacAutomation();
-    const arg = "$(echo pwned);`id`|x";
-    await expect(auto.runProcess("/bin/echo", [arg])).resolves.toEqual({ exitCode: 0, stdout: `${arg}\n` });
-    await expect((await auto.runProcess("/usr/bin/false", [])).exitCode).toBe(1);
-  });
-});

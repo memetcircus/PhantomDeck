@@ -63,7 +63,6 @@ function automationFixture(): AutomationFixture {
     },
     activateKiro: async () => fixture.kiroRunning ? "ok" : "not-running",
     isKiroFrontmost: async () => fixture.kiroFrontmost,
-    runProcess: async () => ({ exitCode: 0, stdout: "" }),
     hasAudioInput: async () => fixture.hasAudioInput,
     notify: async (title, message) => {
       fixture.notifications.push({ title, message });

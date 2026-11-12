@@ -41,10 +41,10 @@ describe("read-only Git prompts", () => {
 });
 describe("Git drawer contents", () => {
   const labels = LAYOUT.drawers.git.map((k) => k.label);
-  it("keeps the existing entries and adds the four read-only ones", () => {
-    expect(labels.slice(0, 9)).toEqual([
+  it("keeps the existing entries and adds the three read-only ones", () => {
+    expect(labels.slice(0, 8)).toEqual([
       "Back", "Commit", "Review Changes", "PR Description", "Resolve Conflicts",
-      "Git Status", "Git Diff", "Git Log", "Open Repo",
+      "Git Status", "Git Diff", "Git Log",
     ]);
   });
   it("has no mutating Git action anywhere", () => {

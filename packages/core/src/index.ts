@@ -72,7 +72,7 @@ export { loadConfig, defaultConfigPath, ensureDictationShortcut } from "./config
 export { SHIPPED_PHASE, DEFAULT_THRESHOLDS } from "./config/defaults";
 export type { Thresholds } from "./config/defaults";
 export type { LoadedConfig } from "./config/config";
-export type { AutomationPort, ProcessResult, Pasteboard, PasteboardSnapshot, ScreenCapturePort, ScreenRecordChoice, TempDir } from "./automation/port";
+export type { AutomationPort, Pasteboard, PasteboardSnapshot, ScreenCapturePort, ScreenRecordChoice, TempDir } from "./automation/port";
 export type {
   ExecutableResolver,
   ExecutableResolution,
@@ -87,10 +87,6 @@ export { classifyOsaError, PermissionError, KiroNotRunning, MissingToolError, Un
 export type { MissingToolReason } from "./automation/osa-error";
 export type { OsaError, PermissionKind } from "./automation/osa-error";
 export { ActionRunner, missingToolNotification, PHONE_REC_TOOL_GUIDANCE } from "./flows/action-runner";
-export { createOpenRepoFlow, NO_SAFE_ORIGIN_MESSAGE } from "./flows/open-repo";
-export type { OpenRepoFlowOptions, RepositoryRootPort } from "./flows/open-repo";
-export { validateOrigin, defaultOriginValidator } from "./flows/origin-validator";
-export type { OriginValidator } from "./flows/origin-validator";
 export { createPromptSendFlow, createPromptSendFlows, createPromptFlows } from "./flows/send-prompt";
 export type {
   PromptSendActionId,

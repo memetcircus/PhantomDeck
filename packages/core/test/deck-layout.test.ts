@@ -53,7 +53,7 @@ describe("positions match the requirement tables (R1.5)", () => {
     snippets: [[B, "Be Honest", "Don't Code Yet", "Show Options", "Explain Why"], ["Keep Short", "No Tests", ".", ".", "."], [".", ".", ".", ".", "."]],
     ops: [[B, "Criticize", "Refactor", "Write Tests", "Explain"], ["Fix Bug", "Optimize", "Review", "Document", "Simplify"], [".", ".", ".", ".", "."]],
     rec: [[B, "Screen Rec", "Phone Rec", ".", "."], [".", ".", ".", ".", "."], [".", ".", ".", ".", "."]],
-    git: [[B, "Commit", "Review Changes", "PR Description", "Resolve Conflicts"], ["Git Status", "Git Diff", "Git Log", "Open Repo", "."], [".", ".", ".", ".", "."]],
+    git: [[B, "Commit", "Review Changes", "PR Description", "Resolve Conflicts"], ["Git Status", "Git Diff", "Git Log", ".", "."], [".", ".", ".", ".", "."]],
     sessions: [[B, "New Session", "Previous Tab", "Next Tab", "Close Session"], ["Find in Chat", ".", ".", ".", "."], [".", ".", ".", ".", "."]],
     specs: [[B, "Start Spec", "Understand Workspace", "Next Task", "Update Spec"], [".", ".", ".", ".", "."], [".", ".", ".", ".", "."]],
     stats: [[B, "Context %", "Media count", "Credits this session", "Model"], [".", ".", ".", ".", "."], [".", ".", ".", ".", "."]],
@@ -116,7 +116,7 @@ describe("art versus placeholders match R3 (R3.7)", () => {
       [
         "sessions:Previous Tab", "sessions:Next Tab", "sessions:Close Session", "sessions:Find in Chat",
         "kiro-cli:Kiro CLI",
-        "git:Git Status", "git:Git Diff", "git:Git Log", "git:Open Repo",
+        "git:Git Status", "git:Git Diff", "git:Git Log",
       ].sort(),
     );
   });

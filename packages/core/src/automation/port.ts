@@ -30,14 +30,7 @@ export interface ScreenCapturePort {
   chooseScreenRecordMode(): Promise<ScreenRecordChoice>;
 }
 
-/** Result of a finished child process. A non-zero exit is a result, not an exception. */
-export interface ProcessResult {
-  readonly exitCode: number;
-  readonly stdout: string;
-}
 export interface AutomationPort extends ScreenCapturePort {
-  /** Runs `file` with an argument array. Never a shell. Rejects only when the process cannot be started. */
-  runProcess(file: string, args: readonly string[]): Promise<ProcessResult>;
   /** Returns whether macOS reports an available audio input. */
   hasAudioInput(): Promise<boolean>;
   pressShortcut(s: Shortcut): Promise<void>;

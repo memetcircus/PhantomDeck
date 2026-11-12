@@ -66,7 +66,6 @@ export const ACTION_IDS = [
   "git.status",
   "git.diff",
   "git.log",
-  "git.open-repo",
   // sessions (phase 2)
   "sessions.new",
   "sessions.previous-tab",

@@ -3,7 +3,6 @@ import {
   createBasketFlow,
   createChatFocusStrategy,
   createMediaChatFocusStrategy,
-  createOpenRepoFlow,
   createPromptSendFlow,
   createPromptSendFlows,
   createScreenshotFlow,
@@ -21,8 +20,6 @@ import {
   type ChatFocusConfig,
   type Logger,
   type PhoneReceiver,
-  type OriginValidator,
-  type RepositoryRootPort,
   type PhoneRecFlowOptions,
   type VoiceFlowOptions,
 } from "@phantomdeck/core";
@@ -31,9 +28,6 @@ export interface AskKiroCompositionOptions {
   readonly automation: AutomationPort;
   readonly config: ChatFocusConfig & Pick<VoiceFlowOptions, "dictationShortcut">;
   readonly logger: Logger;
-  /** Source of the current repository path for Open Repo. */
-  readonly repositoryRoots?: RepositoryRootPort;
-  readonly originValidator?: OriginValidator;
   readonly phoneReceiver?: PhoneReceiver;
   readonly phoneRecEnvironment?: PhoneRecFlowOptions;
   readonly phoneSetupFlow?: ActionFlow;
@@ -61,12 +55,6 @@ export function createAskKiroComposition(options: AskKiroCompositionOptions): As
   const gitPromptFlows = Object.keys(PROMPTS)
     .filter(isGitPrompt)
     .map((id) => [id, createPromptSendFlow(PROMPTS[id as keyof typeof PROMPTS], options.automation, mediaFocus)] as const);
-  const openRepoFlow = createOpenRepoFlow({
-    roots: options.repositoryRoots ?? { currentRepositoryPath: async () => undefined },
-    automation: options.automation,
-    logger: options.logger,
-    ...(options.originValidator === undefined ? {} : { validator: options.originValidator }),
-  });
   const snippetFlows = createSnippetPasteFlows(options.automation, mediaFocus);
   const phoneReceiver = options.phoneReceiver ?? createPhoneReceiver();
   const catalogue = new Map<string, ActionFlow>([
@@ -82,7 +70,6 @@ export function createAskKiroComposition(options: AskKiroCompositionOptions): As
     ...(options.phoneSetupFlow === undefined ? [] : [["rec.phone-setup", options.phoneSetupFlow] as const]),
     ...promptFlows,
     ...gitPromptFlows,
-    ["git.open-repo", openRepoFlow],
     ["go", createPromptSendFlow(PROMPTS.go, options.automation, mediaFocus)],
     ["struct", createStructFlow(options.automation, mediaFocus)],
     ...snippetFlows,

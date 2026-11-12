@@ -70,7 +70,6 @@ export const LAYOUT: Layout = {
       action("git.status", "Git Status", "git.status"),
       action("git.diff", "Git Diff", "git.diff"),
       action("git.log", "Git Log", "git.log"),
-      action("git.open-repo", "Open Repo", "git.open-repo"),
     ]),
     sessions: drawer("sessions", [
       action("sessions.new", "New Session", "sessions.new", { art: "new_session", ...PHASE_2 }),

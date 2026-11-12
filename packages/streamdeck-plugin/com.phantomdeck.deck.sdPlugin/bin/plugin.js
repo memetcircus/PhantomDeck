@@ -9396,7 +9396,6 @@ const ACTION_IDS = [
     "git.status",
     "git.diff",
     "git.log",
-    "git.open-repo",
     // sessions (phase 2)
     "sessions.new",
     "sessions.previous-tab",
@@ -9508,7 +9507,6 @@ const LAYOUT = {
             action("git.status", "Git Status", "git.status"),
             action("git.diff", "Git Diff", "git.diff"),
             action("git.log", "Git Log", "git.log"),
-            action("git.open-repo", "Open Repo", "git.open-repo"),
         ]),
         sessions: drawer("sessions", [
             action("sessions.new", "New Session", "sessions.new", { art: "new_session", ...PHASE_2 }),
@@ -11474,119 +11472,6 @@ class ActionRunner {
         }
         return { feedback: "alert" };
     }
-}
-
-// eslint-disable-next-line no-control-regex
-const UNSAFE_CHARS = /[\u0000-\u0020\u007f-\u009f\\]/;
-/**
- * Pure check, no network access. Accepts only `https:` with a host, a non-empty
- * path, no credentials, query or fragment. Removes one trailing `.git`.
- */
-function validateOrigin(raw) {
-    // Only the final newline is trimmed; any other whitespace is unsafe.
-    const text = raw.endsWith("\n") ? raw.slice(0, -1).replace(/\r$/, "") : raw;
-    if (text === "" || UNSAFE_CHARS.test(text))
-        return undefined;
-    // WHATWG URL repairs "https:///x" into host "x"; require a literal authority.
-    if (!/^https:\/\/[^/]/i.test(text))
-        return undefined;
-    let url;
-    try {
-        url = new URL(text);
-    }
-    catch {
-        return undefined;
-    }
-    if (url.protocol !== "https:" || url.hostname === "")
-        return undefined;
-    if (url.username !== "" || url.password !== "")
-        return undefined;
-    if (url.search !== "" || url.hash !== "" || text.includes("?") || text.includes("#"))
-        return undefined;
-    let path = url.pathname;
-    if (path.endsWith(".git"))
-        path = path.slice(0, -".git".length);
-    path = path.replace(/\/+$/, "");
-    if (path === "" || path === "/")
-        return undefined;
-    return `https://${url.host}${path}`;
-}
-const defaultOriginValidator = { validate: validateOrigin };
-
-/** Fixed notification when no current Kiro workspace signal is available. */
-const NO_CURRENT_WORKSPACE_MESSAGE = "Open Repo needs a recent Kiro workspace signal";
-/** Fixed notification for failed or unsafe origin lookup. */
-const NO_SAFE_ORIGIN_MESSAGE = "No safe origin remote found";
-/**
- * Opens the current repository's validated HTTPS `origin` in the default browser.
- * Read-only. Never logs the repository path, remote or URL.
- */
-function createOpenRepoFlow(options) {
-    const { roots, automation, logger } = options;
-    const validator = options.validator ?? defaultOriginValidator;
-    const fail = async (message = NO_SAFE_ORIGIN_MESSAGE) => {
-        await automation.notify("PhantomDeck", message);
-        return { feedback: "alert" };
-    };
-    return {
-        run: async () => {
-            let repositoryPath;
-            try {
-                repositoryPath = await roots.currentRepositoryPath();
-            }
-            catch {
-                logger.warn("repository root lookup failed");
-                return fail();
-            }
-            if (repositoryPath === undefined || repositoryPath === "")
-                return fail(NO_CURRENT_WORKSPACE_MESSAGE);
-            let rootLookup;
-            try {
-                rootLookup = await automation.runProcess("git", ["-C", repositoryPath, "rev-parse", "--show-toplevel"]);
-            }
-            catch {
-                logger.warn("git repository lookup could not start");
-                return fail();
-            }
-            if (rootLookup.exitCode !== 0) {
-                logger.warn(`git exited with code ${rootLookup.exitCode}`);
-                return fail();
-            }
-            const repositoryRoot = rootLookup.stdout.endsWith("\n")
-                ? rootLookup.stdout.slice(0, -1).replace(/\r$/, "")
-                : rootLookup.stdout;
-            if (repositoryRoot === "" || !repositoryRoot.startsWith("/") || /[\u0000-\u001f\u007f-\u009f]/.test(repositoryRoot))
-                return fail();
-            let lookup;
-            try {
-                lookup = await automation.runProcess("git", ["-C", repositoryRoot, "remote", "get-url", "origin"]);
-            }
-            catch {
-                logger.warn("git remote lookup could not start");
-                return fail();
-            }
-            if (lookup.exitCode !== 0) {
-                logger.warn(`git exited with code ${lookup.exitCode}`);
-                return fail();
-            }
-            const url = validator.validate(lookup.stdout);
-            if (url === undefined)
-                return fail();
-            let opened;
-            try {
-                opened = await automation.runProcess("open", [url]);
-            }
-            catch {
-                logger.warn("open command could not start");
-                return fail();
-            }
-            if (opened.exitCode !== 0) {
-                logger.warn(`open exited with code ${opened.exitCode}`);
-                return fail();
-            }
-            return { feedback: "ok" };
-        },
-    };
 }
 
 const PASTE$7 = { key: "v", modifiers: ["cmd"] };
@@ -21612,16 +21497,6 @@ class MacAutomation {
     async isKiroFrontmost() {
         return (await this.runScript("frontmost.js", [])) === KIRO_BUNDLE_ID;
     }
-    async runProcess(file, args) {
-        try {
-            const { stdout } = await this.exec(file, [...args]);
-            return { exitCode: 0, stdout };
-        }
-        catch (e) {
-            const code = e?.code;
-            return { exitCode: typeof code === "number" && code !== 0 ? code : 1, stdout: "" };
-        }
-    }
     async notify(title, message) {
         await this.runScript("notify.js", [title, message]);
     }
@@ -22057,12 +21932,6 @@ function createAskKiroComposition(options) {
     const gitPromptFlows = Object.keys(PROMPTS)
         .filter(isGitPrompt)
         .map((id) => [id, createPromptSendFlow(PROMPTS[id], options.automation, mediaFocus)]);
-    const openRepoFlow = createOpenRepoFlow({
-        roots: options.repositoryRoots ?? { currentRepositoryPath: async () => undefined },
-        automation: options.automation,
-        logger: options.logger,
-        ...(options.originValidator === undefined ? {} : { validator: options.originValidator }),
-    });
     const snippetFlows = createSnippetPasteFlows(options.automation, mediaFocus);
     const phoneReceiver = options.phoneReceiver ?? createPhoneReceiver();
     const catalogue = new Map([
@@ -22078,7 +21947,6 @@ function createAskKiroComposition(options) {
         ...(options.phoneSetupFlow === undefined ? [] : [["rec.phone-setup", options.phoneSetupFlow]]),
         ...promptFlows,
         ...gitPromptFlows,
-        ["git.open-repo", openRepoFlow],
         ["go", createPromptSendFlow(PROMPTS.go, options.automation, mediaFocus)],
         ["struct", createStructFlow(options.automation, mediaFocus)],
         ...snippetFlows,
@@ -22091,26 +21959,6 @@ function createAskKiroComposition(options) {
         logger: options.logger,
     });
     return { basket, catalogue, runner };
-}
-
-/** Tracks only the current hook signal. It never invents a workspace path. */
-function createHookCwdTracker() {
-    let cwd;
-    return {
-        current: () => cwd,
-        update: (next) => {
-            cwd = next;
-        },
-        clear: () => {
-            cwd = undefined;
-        },
-    };
-}
-/** Supplies the latest validated hook directory without guessing when no signal exists. */
-function createRepositoryRootProvider(getHookCwd, getProcessCwd) {
-    return {
-        currentRepositoryPath: async () => getHookCwd() ?? getProcessCwd?.(),
-    };
 }
 
 /**
@@ -22243,12 +22091,8 @@ const phoneSetupFlow = createPhoneSetupFlow({
     }),
     presentation: automation,
 });
-// The latest prompt hook working directory is usable only while its signal is current.
-// It stays in memory and is never logged. Stop clears it because focus alone emits no hook.
-const hookCwd = createHookCwdTracker();
 const askKiroComposition = createAskKiroComposition({
     automation,
-    repositoryRoots: createRepositoryRootProvider(hookCwd.current),
     config,
     logger,
     phoneReceiver,
@@ -22281,12 +22125,10 @@ library.preload(store.getSnapshot().mood);
 const hookServer = createHookServer({
     port: config.httpPort,
     logger,
-    onSubmit: (id, cwd) => {
-        hookCwd.update(cwd);
+    onSubmit: (id) => {
         store.hookEvent({ type: "SUBMIT", id });
     },
     onStop: (id) => {
-        hookCwd.clear();
         store.hookEvent({ type: "STOP_HOOK", id });
     },
 });

@@ -111,6 +111,6 @@ describe("pre-rendered placeholder tiles (the app does not draw SVG text)", () =
 describe("Git drawer placeholders", () => {
   it("requires a placeholder tile for each new Git key", () => {
     const labels = requiredTiles(LAYOUT).filter((t) => t.kind === "placeholder").map((t) => t.label);
-    for (const label of ["Git Status", "Git Diff", "Git Log", "Open Repo"]) expect(labels).toContain(label);
+    for (const label of ["Git Status", "Git Diff", "Git Log"]) expect(labels).toContain(label);
   });
 });

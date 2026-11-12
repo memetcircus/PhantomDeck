@@ -15,7 +15,6 @@ import {
   type ExecutableResolver,
   type ResolvedMediaExecutables,
   type Pasteboard,
-  type ProcessResult,
   type Shortcut,
   type TempDir,
 } from "@phantomdeck/core";
@@ -188,15 +187,6 @@ export class MacAutomation implements AutomationPort {
     return (await this.runScript("frontmost.js", [])) === KIRO_BUNDLE_ID;
   }
 
-  async runProcess(file: string, args: readonly string[]): Promise<ProcessResult> {
-    try {
-      const { stdout } = await this.exec(file, [...args]);
-      return { exitCode: 0, stdout };
-    } catch (e) {
-      const code = (e as { code?: unknown } | null)?.code;
-      return { exitCode: typeof code === "number" && code !== 0 ? code : 1, stdout: "" };
-    }
-  }
   async notify(title: string, message: string): Promise<void> {
     await this.runScript("notify.js", [title, message]);
   }

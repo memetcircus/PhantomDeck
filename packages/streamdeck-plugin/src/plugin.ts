@@ -34,7 +34,6 @@ import { ProfileManager } from "./profile-manager";
 import { SlotAction, applyFlowFeedback } from "./slot-action";
 import { PhoneRecGesture } from "./phone-rec-gesture";
 import { createAskKiroComposition } from "./ask-kiro-composition";
-import { createRepositoryRootProvider, createHookCwdTracker } from "./repository-roots";
 import { createStopComposition } from "./stop-composition";
 
 /** Interval of the work-state clock tick (R7.6). */
@@ -162,12 +161,8 @@ const phoneSetupFlow = createPhoneSetupFlow({
   }),
   presentation: automation,
 });
-// The latest prompt hook working directory is usable only while its signal is current.
-// It stays in memory and is never logged. Stop clears it because focus alone emits no hook.
-const hookCwd = createHookCwdTracker();
 const askKiroComposition = createAskKiroComposition({
   automation,
-  repositoryRoots: createRepositoryRootProvider(hookCwd.current),
   config,
   logger,
   phoneReceiver,
@@ -204,12 +199,10 @@ library.preload(store.getSnapshot().mood);
 const hookServer = createHookServer({
   port: config.httpPort,
   logger,
-  onSubmit: (id, cwd) => {
-    hookCwd.update(cwd);
+  onSubmit: (id) => {
     store.hookEvent({ type: "SUBMIT", id });
   },
   onStop: (id) => {
-    hookCwd.clear();
     store.hookEvent({ type: "STOP_HOOK", id });
   },
 });
