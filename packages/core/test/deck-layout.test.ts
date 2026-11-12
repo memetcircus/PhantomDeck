@@ -104,7 +104,7 @@ describe("art versus placeholders match R3 (R3.7)", () => {
       "ops:Optimize=optimize", "ops:Review=review", "ops:Document=document", "ops:Simplify=simplify",
       "rec:Screen Rec=screen_rec", "rec:Phone Rec=phone_rec",
       "git:Commit=commit", "git:Review Changes=review_changes", "git:PR Description=pr_description", "git:Resolve Conflicts=resolve_conflicts",
-      "specs:Start Spec=start_spec", "specs:Understand Workspace=understand",
+      "specs:Start Spec=start_spec", "specs:Understand Workspace=understand", "specs:Next Task=next_task", "specs:Update Spec=update_spec",
       "sessions:New Session=new_session",
     ];
     expect([...withArt].sort()).toEqual([...backs, ...rest].sort());
@@ -114,7 +114,6 @@ describe("art versus placeholders match R3 (R3.7)", () => {
     const placeholders = named((k) => k.art === undefined && k.kind !== "stat" && (k.kind !== "empty" || k.label !== ""));
     expect([...placeholders].sort()).toEqual(
       [
-        "specs:Next Task", "specs:Update Spec",
         "sessions:Previous Tab", "sessions:Next Tab", "sessions:Close Session", "sessions:Find in Chat",
         "kiro-cli:Kiro CLI",
       ].sort(),

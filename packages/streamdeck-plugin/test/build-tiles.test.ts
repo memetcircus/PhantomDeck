@@ -24,9 +24,9 @@ afterEach(async () => {
 describe("pre-rendered placeholder tiles (the app does not draw SVG text)", () => {
   it("lists a placeholder for every key without art (not for keys that have art), the Phase 2 dimmed variants and the blank tile", () => {
     const names = requiredTiles(LAYOUT).map((t) => t.fileName);
-    for (const wanted of ["Next Task", "Update Spec", "Kiro CLI"]) {
-      expect(names).toContain(keyTileFileName("placeholder", wanted));
-    }
+    expect(names).toContain(keyTileFileName("placeholder", "Kiro CLI"));
+    expect(names).not.toContain(keyTileFileName("placeholder", "Next Task"));
+    expect(names).not.toContain(keyTileFileName("placeholder", "Update Spec"));
     for (const art of ["sessions", "stats", "kiro_cli"]) {
       expect(names).toContain(keyTileFileName("unavailable", "x", art));
     }
@@ -41,14 +41,14 @@ describe("pre-rendered placeholder tiles (the app does not draw SVG text)", () =
     const out = await tmp();
     const written = await buildPlaceholderTiles({ layout: LAYOUT, iconsDir, outDir: out });
     expect(written.length).toBe(requiredTiles(LAYOUT).length);
-    const git = sharp(await readFile(path.join(out, keyTileFileName("placeholder", "Next Task"))));
+    const git = sharp(await readFile(path.join(out, keyTileFileName("placeholder", "Kiro CLI"))));
     expect((await git.metadata()).width).toBe(144);
     expect((await git.metadata()).height).toBe(144);
     // The tile fill is dark (red channel below 70). The label colour is #f3e6ff, so a drawn label
     // puts light pixels into the centre of the tile.
     const centre = async (file: string) =>
       (await sharp(await readFile(path.join(out, file))).extract({ left: 40, top: 50, width: 64, height: 44 }).stats()).channels[0]!.max;
-    expect(await centre(keyTileFileName("placeholder", "Next Task"))).toBeGreaterThan(200);
+    expect(await centre(keyTileFileName("placeholder", "Kiro CLI"))).toBeGreaterThan(200);
     expect(await centre("tile-empty.png")).toBeLessThan(100);
   });
 
