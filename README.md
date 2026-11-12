@@ -81,18 +81,20 @@ PhantomDeck reads `~/.config/phantomdeck/config.json` when the plugin starts. A 
 | --- | --- | --- |
 | `httpPort` | 9958 | Port of the local hook server. The installer uses it for the hook commands. |
 | `receiverPort` | 9959 | Port of the Phone Rec receiver. |
-| `dictationShortcut` | none | Shortcut that the Voice key sends. See [Dictation shortcut](#dictation-shortcut-voice-key). |
+| `dictationShortcut` | `ctrl+opt+d` | Shortcut that the Voice key sends. PhantomDeck creates this field automatically if it is missing or invalid. See [Dictation shortcut](#dictation-shortcut-voice-key). |
 | `chatFocus` | `cmdL` | How PhantomDeck focuses Kiro's chat input. See [Chat focus](#chat-focus). |
 
 `wsPort` is reserved and not used yet. PhantomDeck writes `receiverToken` itself on first Phone Rec use. Do not share that token. The file is written with mode 0600.
 
 ### Dictation shortcut (Voice key)
 
-1. In macOS, open System Settings, go to Keyboard, then Dictation, and set a shortcut for Dictation.
-2. Enter the same shortcut as `dictationShortcut` in the config file. The format is at least one modifier (`ctrl`, `opt`, `shift` or `cmd`), then `+`, then one key. The key is a letter, a digit, or one of `up`, `down`, `left`, `right`, `return`, `escape`, `tab`, `space`, `delete` or `f1` to `f12`. The example `ctrl+opt+d` is illustrative. Use the shortcut you set in macOS.
-3. Click into Kiro's chat input, then press Voice. PhantomDeck sends the shortcut to the frontmost app.
+PhantomDeck uses **Control+Option+D** for Voice by default. On first start, PhantomDeck writes `dictationShortcut: "ctrl+opt+d"` to its own `~/.config/phantomdeck/config.json` automatically. It preserves an existing valid shortcut and does not change macOS settings.
 
-If `dictationShortcut` is not set, Voice shows a setup message and sends no keystroke.
+1. In macOS, open **System Settings > Keyboard > Dictation** and set Dictation to **Control+Option+D** once.
+2. Make sure a microphone is connected and available to macOS.
+3. Click into Kiro's chat input, then press Voice. PhantomDeck checks for a microphone and sends Control+Option+D to the frontmost app.
+
+If you choose a different valid shortcut, set the same value in macOS Dictation and in `dictationShortcut`. The config format is at least one modifier (`ctrl`, `opt`, `shift` or `cmd`), then `+`, then one key. The key is a letter, a digit, or one of `up`, `down`, `left`, `right`, `return`, `escape`, `tab`, `space`, `delete` or `f1` to `f12`.
 
 ### macOS permissions
 

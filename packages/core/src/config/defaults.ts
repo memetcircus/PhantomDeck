@@ -41,6 +41,7 @@ export const DEFAULTS = Object.freeze({
   httpPort: 9958,
   wsPort: 9957,
   receiverPort: 9959,
+  dictationShortcut: "ctrl+opt+d",
   chatFocus: "cmdL" as ChatFocusStrategyName,
   sceneFrameIntervalMs: SCENE_FRAME_INTERVAL_MS,
   workTimeoutMs: 600000,

@@ -1,6 +1,8 @@
-import { readFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { parseShortcut } from "../automation/shortcut";
 import {
   CHAT_FOCUS_VALUES,
   DEFAULTS,
@@ -38,6 +40,11 @@ const isPercent = (v: unknown): v is number =>
   typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 100;
 
 const isNonEmptyString = (v: unknown): v is string => typeof v === "string" && v.trim() !== "";
+const isValidDictationShortcut = (v: unknown): v is string =>
+  isNonEmptyString(v) && parseShortcut(v).ok;
+
+const CONFIG_MODE = 0o600;
+const CONFIG_DIRECTORY_MODE = 0o700;
 
 function defaultsOnly(): PhantomDeckConfig {
   return { ...DEFAULTS, thresholds: { ...DEFAULT_THRESHOLDS } };
@@ -90,8 +97,14 @@ export function loadConfig(path: string = defaultConfigPath()): LoadedConfig {
   for (const key of ["receiverToken", "dictationShortcut"] as const) {
     if (!present(key)) continue;
     const v = raw[key];
-    if (isNonEmptyString(v)) config[key] = v;
-    else fellBack.push(key);
+    if (key === "dictationShortcut") {
+      if (isValidDictationShortcut(v)) config.dictationShortcut = v;
+      else fellBack.push(key);
+    } else if (isNonEmptyString(v)) {
+      config.receiverToken = v;
+    } else {
+      fellBack.push(key);
+    }
   }
 
   if (present("chatFocus")) {
@@ -122,4 +135,50 @@ export function loadConfig(path: string = defaultConfigPath()): LoadedConfig {
   }
 
   return { config, fellBack };
+}
+
+/**
+ * Persists the default Voice shortcut when the config omits or rejects it.
+ * Unknown fields are copied unchanged. Invalid JSON is left untouched because
+ * it cannot be preserved safely.
+ */
+export function ensureDictationShortcut(path: string = defaultConfigPath()): void {
+  let raw: Record<string, unknown>;
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
+    if (!isPlainObject(parsed)) throw new Error("Config must be a JSON object");
+    raw = parsed;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") raw = {};
+    else if (error instanceof SyntaxError) throw new Error("Cannot persist Voice shortcut in malformed config");
+    else throw error;
+  }
+
+  if (isValidDictationShortcut(raw.dictationShortcut)) return;
+
+  const directory = dirname(path);
+  mkdirSync(directory, { recursive: true, mode: CONFIG_DIRECTORY_MODE });
+  chmodSync(directory, CONFIG_DIRECTORY_MODE);
+
+  const temporary = join(directory, `.phantomdeck-config-${randomUUID()}.tmp`);
+  let renamed = false;
+  try {
+    writeFileSync(
+      temporary,
+      `${JSON.stringify({ ...raw, dictationShortcut: DEFAULTS.dictationShortcut }, null, 2)}
+`,
+      { encoding: "utf8", mode: CONFIG_MODE, flag: "wx" },
+    );
+    chmodSync(temporary, CONFIG_MODE);
+    renameSync(temporary, path);
+    renamed = true;
+  } finally {
+    if (!renamed) {
+      try {
+        unlinkSync(temporary);
+      } catch {
+        // Best effort cleanup; do not hide the original persistence error.
+      }
+    }
+  }
 }

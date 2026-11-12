@@ -94,31 +94,36 @@ describe("SlotAction", () => {
     const results: FlowResult[] = [{ feedback: "ok" }, { feedback: "alert" }];
     const runner = { run: vi.fn(async (): Promise<FlowResult> => results.shift()!) };
     const slot = new SlotAction({ store, registry, deck, runner });
-    const event = (id: string, pos: Pos): SlotEvent => ({
-      action: {
-        id,
-        setImage: async () => {},
-        setTitle: async () => {},
-        showOk: async () => {
-          feedback.ok += 1;
+    function event(id: string, pos: Pos, type: "willAppear"): WillAppearEvent;
+    function event(id: string, pos: Pos, type: "keyDown"): KeyDownEvent;
+    function event(id: string, pos: Pos, type: "willAppear" | "keyDown"): WillAppearEvent | KeyDownEvent {
+      return {
+        type,
+        action: {
+          id,
+          setImage: async () => {},
+          setTitle: async () => {},
+          showOk: async () => {
+            feedback.ok += 1;
+          },
+          showAlert: async () => {
+            feedback.alert += 1;
+          },
         },
-        showAlert: async () => {
-          feedback.alert += 1;
-        },
-      },
-      payload: { coordinates: { row: pos.row, column: pos.col } },
-    });
+        payload: { coordinates: { row: pos.row, column: pos.col } },
+      } as unknown as WillAppearEvent | KeyDownEvent;
+    }
 
-    slot.onWillAppear(event("opener", posOfIndex(2)));
-    slot.onKeyDown(event("opener", posOfIndex(2)));
-    slot.onKeyDown(event("back", posOfIndex(0)));
+    slot.onWillAppear(event("opener", posOfIndex(2), "willAppear"));
+    slot.onKeyDown(event("opener", posOfIndex(2), "keyDown"));
+    slot.onKeyDown(event("back", posOfIndex(0), "keyDown"));
     expect(runner.run).not.toHaveBeenCalled();
     expect(feedback).toEqual({ ok: 0, alert: 0 });
 
-    slot.onKeyDown(event("opener", posOfIndex(2)));
-    slot.onWillAppear(event("action", posOfIndex(1)));
-    slot.onKeyDown(event("action", posOfIndex(1)));
-    slot.onKeyDown(event("action", posOfIndex(1)));
+    slot.onKeyDown(event("opener", posOfIndex(2), "keyDown"));
+    slot.onWillAppear(event("action", posOfIndex(1), "willAppear"));
+    slot.onKeyDown(event("action", posOfIndex(1), "keyDown"));
+    slot.onKeyDown(event("action", posOfIndex(1), "keyDown"));
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
     expect(runner.run).toHaveBeenCalledTimes(2);
     expect(feedback).toEqual({ ok: 1, alert: 1 });

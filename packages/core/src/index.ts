@@ -68,7 +68,7 @@ export { createSessionLocator } from "./health/locator";
 export type { LocatorFs, SessionLocator } from "./health/locator";
 export { createHealthReader } from "./health/reader";
 export type { FileStat, HealthFs, HealthReader } from "./health/reader";
-export { loadConfig, defaultConfigPath } from "./config/config";
+export { loadConfig, defaultConfigPath, ensureDictationShortcut } from "./config/config";
 export { SHIPPED_PHASE, DEFAULT_THRESHOLDS } from "./config/defaults";
 export type { Thresholds } from "./config/defaults";
 export type { LoadedConfig } from "./config/config";

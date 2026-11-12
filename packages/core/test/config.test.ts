@@ -2,7 +2,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { isPhaseShipped, loadConfig } from "../src/config/config";
+import { isPhaseShipped, ensureDictationShortcut, loadConfig } from "../src/config/config";
 import { SCENE_FRAME_INTERVAL_MS } from "../src/scene/constants";
 import { DEFAULTS, DEFAULT_THRESHOLDS, SHIPPED_PHASE } from "../src/config/defaults";
 
@@ -21,7 +21,7 @@ describe("loadConfig", () => {
     const { config, fellBack } = loadConfig(file);
     expect(fellBack).toEqual([]);
     expect(config).toEqual({ ...DEFAULTS, thresholds: DEFAULT_THRESHOLDS });
-    expect(config.dictationShortcut).toBeUndefined();
+    expect(config.dictationShortcut).toBe("ctrl+opt+d");
     expect(config.receiverToken).toBeUndefined();
     expect(SHIPPED_PHASE).toBe(1);
     expect(isPhaseShipped(1)).toBe(true);
@@ -102,7 +102,8 @@ describe("loadConfig", () => {
     if (field === "workTimeoutMs") expect(config.workTimeoutMs).toBe(ref.workTimeoutMs);
     else expect(config.workTimeoutMs).toBe(1000);
     if (field.startsWith("thresholds")) expect(config.thresholds).toEqual(DEFAULT_THRESHOLDS);
-    else if (field === "receiverToken" || field === "dictationShortcut") expect(config[field]).toBeUndefined();
+    else if (field === "receiverToken") expect(config[field]).toBeUndefined();
+    else if (field === "dictationShortcut") expect(config[field]).toBe("ctrl+opt+d");
     else expect((config as unknown as Record<string, unknown>)[field]).toBe(
       (ref as unknown as Record<string, unknown>)[field],
     );
@@ -121,6 +122,58 @@ describe("loadConfig", () => {
     const { config, fellBack } = loadConfig(file);
     expect(fellBack).toEqual(["file"]);
     expect(config.httpPort).toBe(9958);
+  });
+
+  it("creates a missing config securely with the default Voice shortcut", () => {
+    const missing = join(dir, "nested", "config.json");
+
+    ensureDictationShortcut(missing);
+
+    expect(JSON.parse(readFileSync(missing, "utf8"))).toEqual({ dictationShortcut: "ctrl+opt+d" });
+    expect(statSync(join(dir, "nested")).mode & 0o777).toBe(0o700);
+    expect(statSync(missing).mode & 0o777).toBe(0o600);
+  });
+
+  it("persists the default Voice shortcut with private permissions and preserves fields", () => {
+    write({ httpPort: 1234, unknownField: { keep: true } });
+
+    ensureDictationShortcut(file);
+
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({
+      httpPort: 1234,
+      unknownField: { keep: true },
+      dictationShortcut: "ctrl+opt+d",
+    });
+    expect(statSync(dir).mode & 0o777).toBe(0o700);
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+  });
+
+  it("replaces an invalid Voice shortcut without changing valid config fields", () => {
+    write({ dictationShortcut: "not-a-shortcut", wsPort: 9957, extra: "preserve" });
+
+    ensureDictationShortcut(file);
+
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({
+      dictationShortcut: "ctrl+opt+d",
+      wsPort: 9957,
+      extra: "preserve",
+    });
+  });
+
+  it("keeps an existing valid Voice shortcut unchanged", () => {
+    write({ dictationShortcut: "shift+f1", extra: true });
+    const before = readFileSync(file, "utf8");
+
+    ensureDictationShortcut(file);
+
+    expect(readFileSync(file, "utf8")).toBe(before);
+  });
+
+  it("leaves malformed JSON untouched when it cannot preserve fields safely", () => {
+    write("{not json");
+
+    expect(() => ensureDictationShortcut(file)).toThrow("malformed config");
+    expect(readFileSync(file, "utf8")).toBe("{not json");
   });
 
   it("never writes the file", () => {

@@ -169,7 +169,7 @@ describe("live Ask Kiro integration", () => {
     expect(pressShortcut).not.toHaveBeenCalled();
     expect(fixture.notifications).toEqual([{
       title: "Voice setup",
-      message: "Assign a Dictation shortcut in macOS Keyboard settings, then enter it in PhantomDeck.",
+      message: "PhantomDeck uses Control+Option+D. Set the same shortcut once in macOS Keyboard > Dictation settings.",
     }]);
   });
 

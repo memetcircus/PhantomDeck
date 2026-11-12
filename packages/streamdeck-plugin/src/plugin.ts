@@ -14,6 +14,7 @@ import {
   createPhoneReceiver,
   createPhoneSetupFlow,
   defaultConfigPath,
+  ensureDictationShortcut,
   lanIpv4Addresses,
   sweepQrArtifacts,
   createKeyImageResolver,
@@ -51,7 +52,13 @@ void sweepQrArtifacts().then((removed) => {
   if (removed.length > 0) logger.info(`Removed ${removed.length} stale PhantomDeck QR artifact ${removed.length === 1 ? "directory" : "directories"}`);
 }).catch(() => logger.warn("Could not sweep stale PhantomDeck QR artifacts"));
 
-const { config, fellBack } = loadConfig();
+const configPath = defaultConfigPath();
+const { config, fellBack } = loadConfig(configPath);
+try {
+  ensureDictationShortcut(configPath);
+} catch {
+  logger.warn("Could not persist the default Voice shortcut");
+}
 if (fellBack.length > 0) logger.warn(`Invalid config fields fell back to defaults: ${fellBack.join(", ")}`);
 
 // Owned here for the flows of later tasks; the stub is documented in mac-automation.ts.
@@ -147,7 +154,7 @@ const phoneReceiver = createPhoneReceiver({
 const phoneSetupFlow = createPhoneSetupFlow({
   receiverPort: config.receiverPort,
   receiverToken: config.receiverToken,
-  configPath: defaultConfigPath(),
+  configPath,
   getIdentity: async () => ({
     localHostName: await automation.localHostName(),
     lanIpv4Addresses: lanIpv4Addresses(networkInterfaces()),

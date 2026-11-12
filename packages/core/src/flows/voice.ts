@@ -11,7 +11,7 @@ export interface VoiceFlowOptions {
 
 export const VOICE_SETUP_NOTIFICATION_TITLE = "Voice setup";
 export const VOICE_SETUP_NOTIFICATION_MESSAGE =
-  "Assign a Dictation shortcut in macOS Keyboard settings, then enter it in PhantomDeck.";
+  "PhantomDeck uses Control+Option+D. Set the same shortcut once in macOS Keyboard > Dictation settings.";
 export const VOICE_NO_MICROPHONE_NOTIFICATION_TITLE = "Voice";
 export const VOICE_NO_MICROPHONE_NOTIFICATION_MESSAGE =
   "No microphone was found. Connect a microphone and try again.";
