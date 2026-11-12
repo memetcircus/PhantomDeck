@@ -1,10 +1,149 @@
 # PhantomDeck
 
-A Halloween-themed Elgato Stream Deck plugin for macOS that turns the Stream Deck into a haunted physical control panel for Kiro IDE and Kiro CLI.
+A Halloween-themed Elgato Stream Deck plugin for macOS. It turns a classic 15-key Stream Deck (MK.2) into a haunted control panel for Kiro IDE and Kiro CLI. A ghost runs across the keys while Kiro works.
 
 Built for Kiroween 2026, category Costume Contest.
 
-> Work in progress. Specs, steering and hooks live in [`.kiro/`](.kiro/).
+> Work in progress. Phase 1 (Kiro IDE) is being built. Phase 2 (Sessions drawer, Stats drawer and Kiro CLI) has not started. Open checks are marked where they apply.
+
+## Requirements
+
+- macOS 13 or newer. PhantomDeck runs on macOS only. Windows is not supported.
+- Elgato Stream Deck app and a classic 15-key Stream Deck MK.2. No other device is supported.
+- Kiro IDE. The Cmd+L focus step was verified on Kiro 1.4.86 only (see [Chat focus](#chat-focus)).
+- Node.js to build the plugin. The manifest declares Node.js 24 for the plugin runtime. The Node.js version for building is still open in the spec.
+- ffmpeg, only if you use Phone Rec for videos.
+
+## Stop
+
+Stop stays live while Kiro works. What it does depends on where the work comes from.
+
+- **Kiro IDE work (the only source in this release):** Stop returns the deck to the home page and marks the work as idle. It does not cancel Kiro. PhantomDeck sends no keystroke, so Kiro carries on with its current turn. No keyboard shortcut that cancels an IDE generation has been verified. The check was made on Kiro 1.3.0 and has not been repeated on Kiro 1.4.86.
+- **Kiro CLI task (planned, not in this release):** Stop sends a real `session/cancel` to the Kiro CLI over ACP.
+- **Stop while the deck is idle:** the key shows an alert and does nothing else.
+- For 5 seconds after Stop, new prompts do not switch the deck to the working screen.
+
+## Install
+
+### 1. Build the plugin
+
+Run these commands in the repository root:
+
+```sh
+npm install
+npm run build:keys -w @phantomdeck/streamdeck-plugin
+npm run build
+```
+
+`build:keys` writes the key icons and scene frames into `imgs/generated/` inside the plugin folder. That folder is not committed. `build` writes the plugin bundle to `bin/plugin.js`. Run `build` after each source change, and run `build:keys` again when files in `assets/` change.
+
+### 2. Install the plugin in Stream Deck
+
+1. Quit the Stream Deck app.
+2. Replace the folder `com.phantomdeck.deck.sdPlugin` in `~/Library/Application Support/com.elgato.StreamDeck/Plugins/` with the built folder from `packages/streamdeck-plugin/`.
+3. Start the Stream Deck app.
+
+Repeat these steps after each build. The Stream Deck app may ask you to install the bundled PhantomDeck profile. Accept it. PhantomDeck switches to that profile when Kiro IDE starts.
+
+### 3. Install the hooks
+
+Kiro reports the start and end of each turn through hooks. PhantomDeck ships its hook definitions in [`.kiro/hooks/phantomdeck-hooks.json`](.kiro/hooks/phantomdeck-hooks.json), in the v1 JSON format. The installer copies them to `~/.kiro/hooks/phantomdeck-hooks.json` and writes the HTTP port from your config into the copy.
+
+```sh
+npm run install-hooks -w @phantomdeck/streamdeck-plugin -- --dry-run
+npm run install-hooks -w @phantomdeck/streamdeck-plugin
+npm run install-hooks -w @phantomdeck/streamdeck-plugin -- --uninstall
+```
+
+- `--dry-run` prints what would change and writes nothing.
+- Running the install again is safe. When the file is already up to date, the installer reports `unchanged`.
+- `--uninstall` removes only `~/.kiro/hooks/phantomdeck-hooks.json`.
+- The installer touches only that one file. If that file exists and contains hooks not named `phantomdeck-*`, the installer refuses to change it and exits with status 1.
+- The global hook runs in every Kiro workspace, not only this repository.
+- The copy in this repository keeps the `__PORT__` placeholder, so its requests cannot reach PhantomDeck. Use the installer instead of copying the file by hand.
+- The hook commands call `127.0.0.1` only. They exit with status 0 even when PhantomDeck is not running, so Kiro is never blocked.
+- PhantomDeck uses the v1 `.json` hook format. The `.kiro.hook` format did not fire on Kiro 1.4.86.
+
+### 4. Configuration
+
+PhantomDeck reads `~/.config/phantomdeck/config.json` when the plugin starts. A missing file means defaults. Restart the plugin after you edit the file. Each invalid field falls back to its default by itself, and the plugin log names that field.
+
+```json
+{
+  "httpPort": 9958,
+  "receiverPort": 9959,
+  "dictationShortcut": "ctrl+opt+d",
+  "chatFocus": "cmdL"
+}
+```
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `httpPort` | 9958 | Port of the local hook server. The installer uses it for the hook commands. |
+| `receiverPort` | 9959 | Port of the Phone Rec receiver. |
+| `dictationShortcut` | none | Shortcut that the Voice key sends. See [Dictation shortcut](#dictation-shortcut-voice-key). |
+| `chatFocus` | `cmdL` | How PhantomDeck focuses Kiro's chat input. See [Chat focus](#chat-focus). |
+
+`wsPort` is reserved and not used yet. PhantomDeck writes `receiverToken` itself on first Phone Rec use. Do not share that token. The file is written with mode 0600.
+
+### Dictation shortcut (Voice key)
+
+1. In macOS, open System Settings, go to Keyboard, then Dictation, and set a shortcut for Dictation.
+2. Enter the same shortcut as `dictationShortcut` in the config file. The format is at least one modifier (`ctrl`, `opt`, `shift` or `cmd`), then `+`, then one key. The key is a letter, a digit, or one of `up`, `down`, `left`, `right`, `return`, `escape`, `tab`, `space`, `delete` or `f1` to `f12`. The example `ctrl+opt+d` is illustrative. Use the shortcut you set in macOS.
+3. Click into Kiro's chat input, then press Voice. PhantomDeck sends the shortcut to the frontmost app.
+
+If `dictationShortcut` is not set, Voice shows a setup message and sends no keystroke.
+
+### macOS permissions
+
+macOS asks for most permissions the first time a key needs them. You can also set them in System Settings, under Privacy & Security.
+
+- **Accessibility:** PhantomDeck sends keystrokes, such as Cmd+L, paste and the Voice shortcut.
+- **Automation:** PhantomDeck runs scripts that control System Events and Kiro.
+- **Screen Recording:** Screenshot and Screen Rec capture the screen.
+- **Notifications:** PhantomDeck shows setup and error messages.
+
+If a key shows a permission message, check that the permission is on. The app that macOS lists can differ by setup. This has not been checked on every macOS version.
+
+### ffmpeg (Phone Rec videos)
+
+Phone Rec reads frames from a video with `ffmpeg` and `ffprobe`. Both come from one Homebrew package:
+
+```sh
+brew install ffmpeg
+```
+
+Restart the Stream Deck app after you install it, so the plugin can find the tools.
+
+### iPhone Shortcut for Phone Rec
+
+> Not yet verified on hardware. The Phone Rec check with an iPhone (task 20.3) is still pending. Check each step on your own iPhone.
+
+1. On the deck, hold the Phone Rec key for 750 ms. PhantomDeck shows a QR code with the Upload URL. The URL contains a secret token, so do not share the code or the URL. The URL uses your Mac's `.local` name when one is available, and a LAN address otherwise.
+2. On the iPhone, scan the QR code and copy the Upload URL into a Shortcut.
+3. In the Shortcuts app, create a Shortcut named exactly `PhantomDeck Record`. Phone Rec asks for this name.
+4. Add a Record Video step. Then add a web request step that sends the recording to the Upload URL with POST, as a file upload.
+5. On the Mac, press Phone Rec. Run the Shortcut on the iPhone and record a short clip. PhantomDeck then pastes the frames into Kiro.
+
+The receiver listens only while Phone Rec waits for an upload. It stops after the first valid upload or after 60 seconds. It is the only PhantomDeck listener that accepts connections from the network, because the iPhone must reach it over the LAN. The iPhone and the Mac must be on the same network.
+
+### Chat focus
+
+Some keys paste into or send to Kiro's chat. Every value of `chatFocus` first activates Kiro. Then it does one of the following.
+
+| Value | What PhantomDeck presses after activating Kiro | Notes |
+| --- | --- | --- |
+| `cmdL` (default) | Cmd+L | Verified on Kiro 1.4.86 only (spike S5, see [docs/spikes/S5-chat-focus.md](docs/spikes/S5-chat-focus.md)). It focused the chat input of the current session and added no file to the chat. Pressing Cmd+L while the input already has focus is untested. Other Kiro versions are untested. |
+| `assumeFocused` | Nothing | The chat input must already have focus. Click into it yourself before you use a key that pastes or sends. |
+| `cmdShiftL` | Cmd+Shift+L | Opens a new Kiro chat session on every press, so the current chat is not focused. |
+
+## Known limits
+
+- PhantomDeck runs on macOS only.
+- Phase 2 features (Sessions drawer, Stats drawer and Kiro CLI) are not in this release.
+- The iPhone Shortcut for Phone Rec is not yet verified on hardware.
+- The QR long-press time is 750 ms in the code. The Phone Rec notification says "1 second". This mismatch is still open.
+- Stop does not cancel Kiro IDE work. See [Stop](#stop).
 
 ## Development tools
 
@@ -30,4 +169,4 @@ PhantomDeck is a new project, built during the Kiroween 2026 Submission Period f
 
 ## License
 
-Apache License 2.0, see [LICENSE](LICENSE).
+Apache License 2.0, see [LICENSE](LICENSE). Third-party attribution is listed in [NOTICE](NOTICE).
