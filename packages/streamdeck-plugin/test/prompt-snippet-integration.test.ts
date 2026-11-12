@@ -193,6 +193,54 @@ describe("live prompt and snippet integration", () => {
     ]);
   });
 
+  it("runs Git prompts with activation-only focus and restores the clipboard", async () => {
+    const automation = automationFixture();
+    const calls: Array<{ method: string; args?: unknown[] }> = [];
+    const snapshot = { kind: "pasteboard-snapshot", data: "clipboard before" } as const;
+    automation.activateKiro = async () => {
+      calls.push({ method: "activateKiro" });
+      return "ok";
+    };
+    automation.pasteboard.snapshot = async () => {
+      calls.push({ method: "pasteboard.snapshot" });
+      return snapshot;
+    };
+    automation.pasteboard.restore = async (value) => {
+      calls.push({ method: "pasteboard.restore", args: [value] });
+    };
+    automation.pasteboard.writeText = async (text) => {
+      calls.push({ method: "pasteboard.writeText", args: [text] });
+    };
+    automation.pressShortcut = async (shortcut) => {
+      calls.push({ method: "pressShortcut", args: [shortcut] });
+    };
+    const composition = createAskKiroComposition({
+      automation,
+      config: { chatFocus: "cmdL" },
+      logger,
+    });
+
+    for (const actionId of [
+      "git.commit",
+      "git.review-changes",
+      "git.pr-description",
+      "git.resolve-conflicts",
+    ] as const) {
+      calls.length = 0;
+      composition.runner.onSubmit();
+      await expect(composition.runner.run(actionId)).resolves.toEqual({ feedback: "ok" });
+
+      expect(calls).toEqual([
+        { method: "pasteboard.snapshot" },
+        { method: "activateKiro" },
+        { method: "pasteboard.writeText", args: [PROMPTS[actionId].text] },
+        { method: "pressShortcut", args: [{ key: "v", modifiers: ["cmd"] }] },
+        { method: "pressShortcut", args: [{ key: "return", modifiers: [] }] },
+        { method: "pasteboard.restore", args: [snapshot] },
+      ]);
+    }
+  });
+
   it("runs the registered screenshot flow through the live composition", async () => {
     const composition = createAskKiroComposition({
       automation: automationFixture(),

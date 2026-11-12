@@ -21851,6 +21851,12 @@ function createAskKiroComposition(options) {
         logger: options.logger,
     });
     const promptFlows = createPromptSendFlows(options.automation, focus);
+    const gitPromptFlows = new Map([
+        ["git.commit", createPromptSendFlow(PROMPTS["git.commit"], options.automation, mediaFocus)],
+        ["git.review-changes", createPromptSendFlow(PROMPTS["git.review-changes"], options.automation, mediaFocus)],
+        ["git.pr-description", createPromptSendFlow(PROMPTS["git.pr-description"], options.automation, mediaFocus)],
+        ["git.resolve-conflicts", createPromptSendFlow(PROMPTS["git.resolve-conflicts"], options.automation, mediaFocus)],
+    ]);
     const snippetFlows = createSnippetPasteFlows(options.automation, mediaFocus);
     const phoneReceiver = options.phoneReceiver ?? createPhoneReceiver();
     const catalogue = new Map([
@@ -21865,6 +21871,7 @@ function createAskKiroComposition(options) {
             })],
         ...(options.phoneSetupFlow === undefined ? [] : [["rec.phone-setup", options.phoneSetupFlow]]),
         ...promptFlows,
+        ...gitPromptFlows,
         ["go", createPromptSendFlow(PROMPTS.go, options.automation, mediaFocus)],
         ...snippetFlows,
         ...(options.additionalFlows === undefined ? [] : [...options.additionalFlows.entries()]),
