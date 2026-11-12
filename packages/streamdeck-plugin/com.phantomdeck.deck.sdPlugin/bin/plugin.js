@@ -21273,7 +21273,9 @@ function reportHasAudioInput(value) {
         return false;
     const record = value;
     const input = record.coreaudio_device_input;
-    if (input === true || (typeof input === "string" && input.toLowerCase() === "yes"))
+    if (input === true
+        || (typeof input === "string" && input.toLowerCase() === "yes")
+        || (typeof input === "number" && input > 0))
         return true;
     return Object.values(record).some(reportHasAudioInput);
 }

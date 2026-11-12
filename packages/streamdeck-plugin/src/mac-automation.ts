@@ -88,7 +88,11 @@ function reportHasAudioInput(value: unknown): boolean {
 
   const record = value as Record<string, unknown>;
   const input = record.coreaudio_device_input;
-  if (input === true || (typeof input === "string" && input.toLowerCase() === "yes")) return true;
+  if (
+    input === true
+    || (typeof input === "string" && input.toLowerCase() === "yes")
+    || (typeof input === "number" && input > 0)
+  ) return true;
   return Object.values(record).some(reportHasAudioInput);
 }
 

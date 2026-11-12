@@ -58,14 +58,25 @@ describe("MacAutomation", () => {
     expect(calls[0]!.args.slice(3)).toEqual(["code", "123", "command", "option"]);
   });
 
-  it("checks audio input through system_profiler and detects a reported input device", async () => {
+  it("detects the numeric input flag emitted by macOS system_profiler", async () => {
     const { auto, calls } = setup(async () => ({
-      stdout: JSON.stringify({ SPAudioDataType: [{ _items: [{ coreaudio_device_input: "Yes" }] }] }),
+      stdout: JSON.stringify({
+        SPAudioDataType: [{ _items: [{ coreaudio_device_input: 1 }] }],
+      }),
       stderr: "",
     }));
 
     await expect(auto.hasAudioInput()).resolves.toBe(true);
     expect(calls).toEqual([{ file: "/usr/sbin/system_profiler", args: ["SPAudioDataType", "-json"] }]);
+  });
+
+  it("also detects the legacy textual input flag", async () => {
+    const { auto } = setup(async () => ({
+      stdout: JSON.stringify({ SPAudioDataType: [{ _items: [{ coreaudio_device_input: "Yes" }] }] }),
+      stderr: "",
+    }));
+
+    await expect(auto.hasAudioInput()).resolves.toBe(true);
   });
 
   it("reports no audio input only for a valid report with no input device", async () => {
