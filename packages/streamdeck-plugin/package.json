@@ -5,6 +5,7 @@
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
+    "prebuild": "npm run build:keys",
     "build": "rollup -c rollup.config.mjs",
     "build:keys": "vite-node scripts/run-build-assets.ts",
     "build:plugin-icons": "vite-node scripts/make-plugin-icons.ts",
