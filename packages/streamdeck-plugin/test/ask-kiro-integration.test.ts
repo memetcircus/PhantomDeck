@@ -27,6 +27,7 @@ interface AutomationFixture {
   automation: AutomationPort;
   selectedText: string;
   kiroFrontmost: boolean;
+  kiroRunning: boolean;
   clipboardText: string;
   hasAudioInput: boolean;
   notifications: Array<{ title: string; message: string }>;
@@ -36,6 +37,7 @@ function automationFixture(): AutomationFixture {
   const fixture = {} as AutomationFixture;
   fixture.selectedText = "";
   fixture.kiroFrontmost = true;
+  fixture.kiroRunning = true;
   fixture.hasAudioInput = true;
   fixture.clipboardText = "original clipboard";
   fixture.notifications = [];
@@ -58,7 +60,7 @@ function automationFixture(): AutomationFixture {
     pressShortcut: async (shortcut) => {
       if (shortcut.key === "c") fixture.clipboardText = fixture.selectedText;
     },
-    activateKiro: async () => "ok",
+    activateKiro: async () => fixture.kiroRunning ? "ok" : "not-running",
     isKiroFrontmost: async () => fixture.kiroFrontmost,
     hasAudioInput: async () => fixture.hasAudioInput,
     notify: async (title, message) => {
@@ -141,18 +143,40 @@ describe("live Ask Kiro integration", () => {
   it("runs the live Voice flow with the configured dictation shortcut", async () => {
     const fixture = automationFixture();
     const pressShortcut = vi.spyOn(fixture.automation, "pressShortcut");
+    const activateKiro = vi.spyOn(fixture.automation, "activateKiro");
+    const composition = createAskKiroComposition({
+      automation: fixture.automation,
+      config: { ...config, chatFocus: "cmdL", dictationShortcut: "ctrl+opt+d" },
+      logger,
+    });
+
+    expect(composition.catalogue.get("voice")).toBeDefined();
+    await expect(composition.runner.run("voice")).resolves.toEqual({ feedback: "ok" });
+    expect(pressShortcut).toHaveBeenCalledTimes(2);
+    expect(pressShortcut.mock.calls[0]?.[0]).toEqual({ key: "l", modifiers: ["cmd"] });
+    expect(pressShortcut.mock.calls[1]?.[0]).toEqual({ key: "d", modifiers: ["ctrl", "opt"] });
+    expect(activateKiro.mock.invocationCallOrder[0]).toBeLessThan(pressShortcut.mock.invocationCallOrder[0] ?? Infinity);
+    expect(pressShortcut.mock.invocationCallOrder[0]).toBeLessThan(pressShortcut.mock.invocationCallOrder[1] ?? Infinity);
+    expect(fixture.notifications).toEqual([]);
+    expect(fixture.clipboardText).toBe("original clipboard");
+  });
+
+  it("uses the live Kiro-not-running notification path without dictation", async () => {
+    const fixture = automationFixture();
+    fixture.kiroRunning = false;
+    const pressShortcut = vi.spyOn(fixture.automation, "pressShortcut");
     const composition = createAskKiroComposition({
       automation: fixture.automation,
       config: { ...config, dictationShortcut: "ctrl+opt+d" },
       logger,
     });
 
-    expect(composition.catalogue.get("voice")).toBeDefined();
-    await expect(composition.runner.run("voice")).resolves.toEqual({ feedback: "ok" });
-    expect(pressShortcut).toHaveBeenCalledTimes(1);
-    expect(pressShortcut).toHaveBeenCalledWith({ key: "d", modifiers: ["ctrl", "opt"] });
-    expect(fixture.notifications).toEqual([]);
-    expect(fixture.clipboardText).toBe("original clipboard");
+    await expect(composition.runner.run("voice")).resolves.toEqual({ feedback: "alert" });
+    expect(pressShortcut).not.toHaveBeenCalled();
+    expect(fixture.notifications).toEqual([{
+      title: "Kiro unavailable",
+      message: "Kiro is not running",
+    }]);
   });
 
   it("runs the live Voice setup alert without a configured shortcut", async () => {

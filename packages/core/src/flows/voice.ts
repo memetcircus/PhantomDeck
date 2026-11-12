@@ -1,12 +1,16 @@
+import { ChatFocusStrategy, type ChatFocusStrategy as ChatFocusStrategyType } from "../automation/chat-focus";
 import type { AutomationPort } from "../automation/port";
 import { parseShortcut, type Shortcut } from "../automation/shortcut";
 import type { ActionFlow, FlowResult } from "./action-runner";
 
-export type VoiceAutomation = Pick<AutomationPort, "notify" | "pressShortcut" | "hasAudioInput">;
+export type VoiceAutomation = Pick<AutomationPort, "notify" | "pressShortcut" | "hasAudioInput" | "activateKiro">;
+export type VoiceFocus = Pick<ChatFocusStrategyType, "ensure">;
 
 export interface VoiceFlowOptions {
   readonly automation: VoiceAutomation;
   readonly dictationShortcut?: string;
+  /** Focuses the current Kiro chat session before dictation. */
+  readonly focus?: VoiceFocus;
 }
 
 export const VOICE_SETUP_NOTIFICATION_TITLE = "Voice setup";
@@ -19,8 +23,8 @@ export const VOICE_NO_MICROPHONE_NOTIFICATION_MESSAGE =
 type VoiceConfig = Pick<VoiceFlowOptions, "dictationShortcut">;
 
 /**
- * Create the Voice flow. It sends the configured shortcut to the current
- * frontmost application and does not activate Kiro or touch the clipboard.
+ * Create the Voice flow. It activates Kiro, focuses the current chat session,
+ * and sends the configured dictation shortcut without touching the clipboard.
  */
 export function createVoiceFlow(options: VoiceFlowOptions): ActionFlow;
 export function createVoiceFlow(automation: VoiceAutomation, dictationShortcut?: string): ActionFlow;
@@ -37,6 +41,9 @@ export function createVoiceFlow(
     : typeof shortcutOrConfig === "string"
       ? shortcutOrConfig
       : shortcutOrConfig?.dictationShortcut;
+  const focus = "automation" in optionsOrAutomation && optionsOrAutomation.focus !== undefined
+    ? optionsOrAutomation.focus
+    : new ChatFocusStrategy(automation, { chatFocus: "cmdL" });
 
   const parsed = configuredShortcut === undefined
     ? undefined
@@ -53,6 +60,8 @@ export function createVoiceFlow(
         );
         return { feedback: "alert" };
       }
+
+      await focus.ensure();
 
       // Only a confirmed absence blocks Voice. Check failures are treated as available
       // so a transient system_profiler problem cannot prevent the configured shortcut.

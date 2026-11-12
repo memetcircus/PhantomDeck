@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { KiroNotRunning } from "../src/automation/osa-error";
+import { createChatFocusStrategy } from "../src/automation/chat-focus";
 import {
   createVoiceFlow,
   VOICE_NO_MICROPHONE_NOTIFICATION_MESSAGE,
@@ -17,11 +19,24 @@ describe("Voice flow", () => {
     await expect(flow.run()).resolves.toEqual({ feedback: "ok" });
 
     expect(automation.calls).toEqual([
+      { method: "activateKiro", args: [] },
+      { method: "pressShortcut", args: [{ key: "l", modifiers: ["cmd"] }] },
       { method: "hasAudioInput", args: [] },
       {
         method: "pressShortcut",
         args: [{ key: "d", modifiers: ["ctrl", "opt"] }],
       },
+    ]);
+  });
+
+  it("does not send dictation when Kiro is not running", async () => {
+    const automation = new FakeAutomation({ kiroRunning: false });
+    const focus = createChatFocusStrategy(automation, { chatFocus: "cmdL" });
+    const flow = createVoiceFlow({ automation, focus, dictationShortcut: "ctrl+opt+d" });
+
+    await expect(flow.run()).rejects.toBeInstanceOf(KiroNotRunning);
+    expect(automation.calls).toEqual([
+      { method: "activateKiro", args: [] },
     ]);
   });
 
@@ -31,6 +46,8 @@ describe("Voice flow", () => {
 
     await expect(flow.run()).resolves.toEqual({ feedback: "alert" });
     expect(automation.calls).toEqual([
+      { method: "activateKiro", args: [] },
+      { method: "pressShortcut", args: [{ key: "l", modifiers: ["cmd"] }] },
       { method: "hasAudioInput", args: [] },
       {
         method: "notify",
