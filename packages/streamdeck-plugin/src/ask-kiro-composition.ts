@@ -3,6 +3,7 @@ import {
   createBasketFlow,
   createChatFocusStrategy,
   createMediaChatFocusStrategy,
+  createPromptSendFlow,
   createPromptSendFlows,
   createScreenshotFlow,
   createScreenRecordFlow,
@@ -10,6 +11,7 @@ import {
   createSnippetPasteFlows,
   createVoiceFlow,
   createPhoneReceiver,
+  PROMPTS,
   type ActionFlow,
   type ActionNotificationPort,
   type AutomationPort,
@@ -61,6 +63,7 @@ export function createAskKiroComposition(options: AskKiroCompositionOptions): As
     })],
     ...(options.phoneSetupFlow === undefined ? [] : [["rec.phone-setup", options.phoneSetupFlow] as const]),
     ...promptFlows,
+    ["go", createPromptSendFlow(PROMPTS.go, options.automation, mediaFocus)],
     ...snippetFlows,
     ...(options.additionalFlows === undefined ? [] : [...options.additionalFlows.entries()]),
   ]);

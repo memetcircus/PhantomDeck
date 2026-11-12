@@ -21865,6 +21865,7 @@ function createAskKiroComposition(options) {
             })],
         ...(options.phoneSetupFlow === undefined ? [] : [["rec.phone-setup", options.phoneSetupFlow]]),
         ...promptFlows,
+        ["go", createPromptSendFlow(PROMPTS.go, options.automation, mediaFocus)],
         ...snippetFlows,
         ...(options.additionalFlows === undefined ? [] : [...options.additionalFlows.entries()]),
     ]);
