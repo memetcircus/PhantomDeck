@@ -11460,7 +11460,7 @@ class ActionRunner {
     }
 }
 
-const PASTE$6 = { key: "v", modifiers: ["cmd"] };
+const PASTE$7 = { key: "v", modifiers: ["cmd"] };
 const RETURN$1 = { key: "return", modifiers: [] };
 /**
  * Create the flow for one complete prompt.
@@ -11476,7 +11476,7 @@ function createPromptSendFlow(prompt, automation, focus) {
             await withClipboard(automation, async () => {
                 await focus.ensure();
                 await automation.pasteboard.writeText(prompt.text);
-                await automation.pressShortcut(PASTE$6);
+                await automation.pressShortcut(PASTE$7);
                 await automation.pressShortcut(RETURN$1);
             });
             return { feedback: "ok" };
@@ -11492,9 +11492,9 @@ function createPromptSendFlows(automation, focus, catalogue = PROMPTS) {
 }
 
 const STRUCT_REWRITE_INSTRUCTION = "Rewrite the following rough chat input into a clear, structured prompt. Preserve the original intent and all important details. Return only the rewritten prompt:\n\n";
-const SELECT_ALL = { key: "a", modifiers: ["cmd"] };
-const COPY$1 = { key: "c", modifiers: ["cmd"] };
-const PASTE$5 = { key: "v", modifiers: ["cmd"] };
+const SELECT_ALL$1 = { key: "a", modifiers: ["cmd"] };
+const COPY$2 = { key: "c", modifiers: ["cmd"] };
+const PASTE$6 = { key: "v", modifiers: ["cmd"] };
 const RETURN = { key: "return", modifiers: [] };
 /** Build the fixed Struct instruction without logging or otherwise exposing the input. */
 function buildStructInstruction(text) {
@@ -11511,14 +11511,14 @@ function createStructFlow(automation, focus) {
             }
             return withClipboard(automation, async () => {
                 await focus.ensure();
-                await automation.pressShortcut(SELECT_ALL);
-                await automation.pressShortcut(COPY$1);
+                await automation.pressShortcut(SELECT_ALL$1);
+                await automation.pressShortcut(COPY$2);
                 const text = await automation.pasteboard.readText();
                 if (text.trim() === "") {
                     return { feedback: "alert" };
                 }
                 await automation.pasteboard.writeText(buildStructInstruction(text));
-                await automation.pressShortcut(PASTE$5);
+                await automation.pressShortcut(PASTE$6);
                 await automation.pressShortcut(RETURN);
                 return { feedback: "ok" };
             });
@@ -11526,7 +11526,7 @@ function createStructFlow(automation, focus) {
     };
 }
 
-const PASTE$4 = { key: "v", modifiers: ["cmd"] };
+const PASTE$5 = { key: "v", modifiers: ["cmd"] };
 /**
  * Create a flow that inserts a snippet into Kiro without submitting it.
  *
@@ -11541,7 +11541,7 @@ function createSnippetPasteFlow(snippet, automation, focus) {
             await withClipboard(automation, async () => {
                 await focus.ensure();
                 await automation.pasteboard.writeText(` ${snippet.text}`);
-                await automation.pressShortcut(PASTE$4);
+                await automation.pressShortcut(PASTE$5);
             });
             return { feedback: "ok" };
         },
@@ -11629,17 +11629,44 @@ const TERM_TO_CHAT_SHORTCUT = {
     key: "r",
     modifiers: ["shift", "cmd"],
 };
+const SELECT_ALL = { key: "a", modifiers: ["cmd"] };
+const COPY$1 = { key: "c", modifiers: ["cmd"] };
+const PASTE$4 = { key: "v", modifiers: ["cmd"] };
+const KIRO_TERMINAL_PHRASE = "Help me with this terminal output";
+const KIRO_TERMINAL_BLOCK = "#[[terminal]]";
+const INSERTION_DELAY_MS = 100;
 /**
- * Create the Term to Chat flow. Kiro owns the terminal selection and inserts it
- * into the chat input, so this flow must not focus the chat or touch the clipboard.
+ * Remove only Kiro's generated leading phrase when the terminal block is present.
+ * Undefined means the input is not safe to rewrite.
+ */
+function removeTermToChatInstruction(input) {
+    if (!input.startsWith(KIRO_TERMINAL_PHRASE))
+        return undefined;
+    const rest = input.slice(KIRO_TERMINAL_PHRASE.length).replace(/^[ \t\r\n]*/, "");
+    return rest.startsWith(KIRO_TERMINAL_BLOCK) ? rest : undefined;
+}
+/**
+ * Send Kiro's terminal-to-chat shortcut, then remove its explanatory phrase
+ * without submitting the resulting chat input.
  */
 function createTermToChatFlow(automation) {
     return {
         submitsPrompt: false,
-        run: async () => {
+        run: async () => withClipboard(automation, async () => {
             await automation.pressShortcut(TERM_TO_CHAT_SHORTCUT);
+            await automation.delay(INSERTION_DELAY_MS);
+            await automation.pressShortcut(SELECT_ALL);
+            await automation.pressShortcut(COPY$1);
+            const currentInput = await automation.pasteboard.readText();
+            const cleanedInput = removeTermToChatInstruction(currentInput);
+            if (cleanedInput === undefined) {
+                await automation.notify("Term to Chat", "Kiro terminal text was not found");
+                return { feedback: "alert" };
+            }
+            await automation.pasteboard.writeText(cleanedInput);
+            await automation.pressShortcut(PASTE$4);
             return { feedback: "ok" };
-        },
+        }),
     };
 }
 
