@@ -1,5 +1,26 @@
 PhantomDeck
-
 Copyright 2026 akif
-
 This product is licensed under the Apache License, Version 2.0.
+
+Third-party attribution
+
+PhantomDeck adapts code and text from the reference projects below. Each adapted file has an "Attribution: adapted from" header that names its project. The adapted files were modified for PhantomDeck. A check script (scripts/check-attribution.ts) fails the test suite when a header names a project that has no entry here.
+
+Project: kirocan-streamdeck
+License: Apache License, Version 2.0 (the reference project's LICENSE file)
+Copyright 2026 Mehmet Akif Acar
+Adapted files:
+- packages/core/src/catalogue/prompts.ts (prompt and snippet texts)
+- packages/core/src/flows/basket.ts (Ask Kiro clipboard basket)
+- packages/core/src/flows/screen-rec.ts (screen recording modes and frame steps)
+- packages/core/src/health/parser.ts (messages.jsonl parsing rules)
+- packages/streamdeck-plugin/src/profile-manager.ts (profile switch on application launch)
+
+Project: musedeck
+License: Apache License, Version 2.0 (the reference project's LICENSE file)
+Copyright 2026 MuseDeck Contributors
+Adapted files:
+- packages/core/src/catalogue/prompts.ts (snippet texts)
+
+Notes source (no code adapted, no third-party license):
+- docs/kiro-cli-probe.md, verified notes on the Kiro CLI. It lives in this repository and was used as a source of facts for the CLI design.
