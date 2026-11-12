@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { ChatFocusStrategy, createChatFocusStrategy } from "../src/automation/chat-focus";
+import {
+  ChatFocusStrategy,
+  createChatFocusStrategy,
+  createMediaChatFocusStrategy,
+} from "../src/automation/chat-focus";
 import { KiroNotRunning } from "../src/automation/osa-error";
 import { FakeAutomation } from "./fakes/fake-automation";
 
@@ -34,6 +38,14 @@ describe("ChatFocusStrategy", () => {
     const automation = new FakeAutomation();
 
     await createChatFocusStrategy(automation, { chatFocus: "assumeFocused" }).ensure();
+
+    expect(automation.calls).toEqual([{ method: "activateKiro", args: [] }]);
+  });
+
+  it("media focus activates Kiro without sending a focus shortcut", async () => {
+    const automation = new FakeAutomation();
+
+    await createMediaChatFocusStrategy(automation).ensure();
 
     expect(automation.calls).toEqual([{ method: "activateKiro", args: [] }]);
   });

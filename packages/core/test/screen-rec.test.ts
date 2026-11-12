@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { createMediaChatFocusStrategy } from "../src/automation/chat-focus";
 import { ActionRunner } from "../src/flows/action-runner";
 import { PermissionError } from "../src/automation/osa-error";
 import { createScreenRecordFlow } from "../src/flows/screen-rec";
@@ -11,7 +12,7 @@ describe("Screen Rec flow", () => {
     ["long", 10, 800],
   ] as const)("captures %s frames at the specified interval before converting", async (mode, count, interval) => {
     const automation = new FakeAutomation({ screenRecordMode: mode, clipboardText: "clipboard before" });
-    const focus = { ensure: vi.fn(async () => {}) };
+    const focus = createMediaChatFocusStrategy(automation);
     const cleanup: Array<{ callback: () => void; delayMs: number }> = [];
 
     const result = await createScreenRecordFlow(automation, focus, {
@@ -32,7 +33,8 @@ describe("Screen Rec flow", () => {
     expect(automation.calls.filter((call) => call.method === "pasteboard.writeFileRefs").map((call) => call.args[0])).toEqual(
       Array.from({ length: count }, (_, index) => [`/fake/tmp/0/frame-${String(index + 1).padStart(2, "0")}.jpg`]),
     );
-    expect(focus.ensure).toHaveBeenCalledOnce();
+    expect(automation.calls).toContainEqual({ method: "activateKiro", args: [] });
+    expect(automation.calls.filter((call) => call.method === "pressShortcut")).toHaveLength(count);
     expect(automation.calls.filter((call) => call.method === "pasteboard.restore")).toHaveLength(1);
     expect(automation.tempDirs[0]).toMatchObject({ disposed: false });
     expect(cleanup).toEqual([{ callback: expect.any(Function), delayMs: 30_000 }]);

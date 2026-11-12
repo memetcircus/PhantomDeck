@@ -45,6 +45,17 @@ export function createChatFocusStrategy(
   return new ChatFocusStrategy(automation, config);
 }
 
+/**
+ * Creates the focus policy for media attachments. Kiro activation restores the
+ * chat surface without invoking the focus shortcut that can attach the editor's
+ * active file as context.
+ */
+export function createMediaChatFocusStrategy(
+  automation: ChatFocusAutomation,
+): ChatFocusStrategy {
+  return new ChatFocusStrategy(automation, { chatFocus: "assumeFocused" });
+}
+
 function shortcutFor(strategy: ChatFocusStrategyName): Shortcut | undefined {
   switch (strategy) {
     case "assumeFocused":

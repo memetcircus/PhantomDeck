@@ -79,7 +79,7 @@ export type {
   MediaExecutableName,
   ResolvedMediaExecutables,
 } from "./automation/executable-resolver";
-export { ChatFocusStrategy, createChatFocusStrategy } from "./automation/chat-focus";
+export { ChatFocusStrategy, createChatFocusStrategy, createMediaChatFocusStrategy } from "./automation/chat-focus";
 export type { ChatFocusAutomation, ChatFocusConfig } from "./automation/chat-focus";
 export { parseShortcut, formatShortcut, MODIFIERS, NAMED_KEYS } from "./automation/shortcut";
 export type { Shortcut, Modifier, ShortcutParseResult } from "./automation/shortcut";

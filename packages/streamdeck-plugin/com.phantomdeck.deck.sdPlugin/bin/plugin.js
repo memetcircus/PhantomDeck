@@ -11157,6 +11157,14 @@ class ChatFocusStrategy {
 function createChatFocusStrategy(automation, config = DEFAULTS) {
     return new ChatFocusStrategy(automation, config);
 }
+/**
+ * Creates the focus policy for media attachments. Kiro activation restores the
+ * chat surface without invoking the focus shortcut that can attach the editor's
+ * active file as context.
+ */
+function createMediaChatFocusStrategy(automation) {
+    return new ChatFocusStrategy(automation, { chatFocus: "assumeFocused" });
+}
 function shortcutFor(strategy) {
     switch (strategy) {
         case "assumeFocused":
@@ -21639,6 +21647,7 @@ function samePos(left, right) {
 /** Creates the live prompt, snippet and Ask Kiro ActionRunner catalogue. */
 function createAskKiroComposition(options) {
     const focus = createChatFocusStrategy(options.automation, options.config);
+    const mediaFocus = createMediaChatFocusStrategy(options.automation);
     const basket = createBasketFlow({
         automation: options.automation,
         focus,
@@ -21649,9 +21658,9 @@ function createAskKiroComposition(options) {
     const phoneReceiver = options.phoneReceiver ?? createPhoneReceiver();
     const catalogue = new Map([
         ["ask-kiro", basket],
-        ["screenshot", createScreenshotFlow(options.automation, focus)],
-        ["rec.screen", createScreenRecordFlow(options.automation, focus)],
-        ["rec.phone", createPhoneRecFlow(options.automation, focus, phoneReceiver, options.phoneRecEnvironment)],
+        ["screenshot", createScreenshotFlow(options.automation, mediaFocus)],
+        ["rec.screen", createScreenRecordFlow(options.automation, mediaFocus)],
+        ["rec.phone", createPhoneRecFlow(options.automation, mediaFocus, phoneReceiver, options.phoneRecEnvironment)],
         ...(options.phoneSetupFlow === undefined ? [] : [["rec.phone-setup", options.phoneSetupFlow]]),
         ...promptFlows,
         ...snippetFlows,

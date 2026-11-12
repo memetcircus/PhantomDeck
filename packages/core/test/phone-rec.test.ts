@@ -7,6 +7,7 @@ import {
   selectEvenlySpreadFrames,
   type PhoneRecAutomation,
 } from "../src/flows/phone-rec";
+import { createMediaChatFocusStrategy } from "../src/automation/chat-focus";
 import { MissingToolError } from "../src/automation/osa-error";
 import type { ExecutableResolver } from "../src/automation/executable-resolver";
 import type { PhoneReceiver, ReceiverResult } from "../src/receiver/phone-receiver";
@@ -88,7 +89,7 @@ describe("Phone Rec flow", () => {
   it("notifies with the approved setup instruction and retains the complete upload URL, then pastes a photo", async () => {
     const automation = flowAutomation();
     const receiver = new FakeReceiver(mediaResult("image/jpeg", async () => {}));
-    const focus = { ensure: vi.fn(async () => {}) };
+    const focus = createMediaChatFocusStrategy(automation);
     const flow = createPhoneRecFlow(automation, focus, receiver, {
       pasteDelayMs: 0,
       hostName: () => "phantom-mac",
@@ -127,10 +128,11 @@ describe("Phone Rec flow", () => {
 
     receiver.upload();
     await expect(run).resolves.toEqual({ feedback: "ok" });
-    expect(focus.ensure).toHaveBeenCalledOnce();
+    expect(automation.calls).toContainEqual({ method: "activateKiro", args: [] });
     expect(automation.methodNames).toEqual([
       "notify",
       "pasteboard.snapshot",
+      "activateKiro",
       "pasteboard.writeFileRefs",
       "pressShortcut",
       "delay",

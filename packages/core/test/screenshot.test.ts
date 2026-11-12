@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
+import { createMediaChatFocusStrategy } from "../src/automation/chat-focus";
 import { createScreenshotFlow } from "../src/flows/screenshot";
 import { FakeAutomation } from "./fakes/fake-automation";
 
 describe("Screenshot flow", () => {
   it("captures to a private path, converts, pastes a file reference, waits, cleans up, and restores the clipboard", async () => {
     const automation = new FakeAutomation({ clipboardText: "clipboard before" });
-    const focus = { ensure: vi.fn(async () => {}) };
+    const focus = createMediaChatFocusStrategy(automation);
 
     const result = await createScreenshotFlow(automation, focus, { cleanupDelayMs: 37 }).run();
 
@@ -18,7 +19,10 @@ describe("Screenshot flow", () => {
       method: "toJpeg",
       args: ["/fake/tmp/0/screenshot.png", "/fake/tmp/0/screenshot.jpg", 1920, 80],
     });
-    expect(focus.ensure).toHaveBeenCalledOnce();
+    expect(automation.calls).toContainEqual({ method: "activateKiro", args: [] });
+    expect(automation.calls.filter((call) => call.method === "pressShortcut")).toEqual([
+      { method: "pressShortcut", args: [{ key: "v", modifiers: ["cmd"] }] },
+    ]);
     expect(automation.calls.find((call) => call.method === "pasteboard.writeFileRefs")).toEqual({
       method: "pasteboard.writeFileRefs",
       args: [["/fake/tmp/0/screenshot.jpg"]],

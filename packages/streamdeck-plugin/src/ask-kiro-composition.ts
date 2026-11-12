@@ -2,6 +2,7 @@ import {
   ActionRunner,
   createBasketFlow,
   createChatFocusStrategy,
+  createMediaChatFocusStrategy,
   createPromptSendFlows,
   createScreenshotFlow,
   createScreenRecordFlow,
@@ -37,6 +38,7 @@ export interface AskKiroComposition {
 /** Creates the live prompt, snippet and Ask Kiro ActionRunner catalogue. */
 export function createAskKiroComposition(options: AskKiroCompositionOptions): AskKiroComposition {
   const focus = createChatFocusStrategy(options.automation, options.config);
+  const mediaFocus = createMediaChatFocusStrategy(options.automation);
   const basket = createBasketFlow({
     automation: options.automation,
     focus,
@@ -47,9 +49,9 @@ export function createAskKiroComposition(options: AskKiroCompositionOptions): As
   const phoneReceiver = options.phoneReceiver ?? createPhoneReceiver();
   const catalogue = new Map<string, ActionFlow>([
     ["ask-kiro", basket],
-    ["screenshot", createScreenshotFlow(options.automation, focus)],
-    ["rec.screen", createScreenRecordFlow(options.automation, focus)],
-    ["rec.phone", createPhoneRecFlow(options.automation, focus, phoneReceiver, options.phoneRecEnvironment)],
+    ["screenshot", createScreenshotFlow(options.automation, mediaFocus)],
+    ["rec.screen", createScreenRecordFlow(options.automation, mediaFocus)],
+    ["rec.phone", createPhoneRecFlow(options.automation, mediaFocus, phoneReceiver, options.phoneRecEnvironment)],
     ...(options.phoneSetupFlow === undefined ? [] : [["rec.phone-setup", options.phoneSetupFlow] as const]),
     ...promptFlows,
     ...snippetFlows,
