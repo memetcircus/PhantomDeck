@@ -63,9 +63,9 @@ export const LAYOUT: Layout = {
     ]),
     git: drawer("git", [
       action("git.commit", "Commit", "git.commit", { art: "commit" }),
-      action("git.review-changes", "Review Changes", "git.review-changes"),
-      action("git.pr-description", "PR Description", "git.pr-description"),
-      action("git.resolve-conflicts", "Resolve Conflicts", "git.resolve-conflicts"),
+      action("git.review-changes", "Review Changes", "git.review-changes", { art: "review_changes" }),
+      action("git.pr-description", "PR Description", "git.pr-description", { art: "pr_description" }),
+      action("git.resolve-conflicts", "Resolve Conflicts", "git.resolve-conflicts", { art: "resolve_conflicts" }),
     ]),
     sessions: drawer("sessions", [
       action("sessions.new", "New Session", "sessions.new", { art: "new_session", ...PHASE_2 }),
