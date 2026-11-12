@@ -11177,6 +11177,78 @@ function shortcutFor(strategy) {
     }
 }
 
+const MODIFIERS = ["ctrl", "opt", "shift", "cmd"];
+/** Named keys are sent by key code. Any other key is a single character sent as a keystroke. */
+const NAMED_KEYS = [
+    "up",
+    "down",
+    "left",
+    "right",
+    "return",
+    "escape",
+    "tab",
+    "space",
+    "delete",
+    "f1",
+    "f2",
+    "f3",
+    "f4",
+    "f5",
+    "f6",
+    "f7",
+    "f8",
+    "f9",
+    "f10",
+    "f11",
+    "f12",
+];
+const CHAR_KEY = /^[a-z0-9]$/;
+const MODIFIER_ALIASES = {
+    ctrl: "ctrl",
+    control: "ctrl",
+    opt: "opt",
+    option: "opt",
+    alt: "opt",
+    shift: "shift",
+    cmd: "cmd",
+    command: "cmd",
+};
+function isValidKey(key) {
+    return CHAR_KEY.test(key) || NAMED_KEYS.includes(key);
+}
+/**
+ * Parses text such as "ctrl+opt+d". Case-insensitive, whitespace around parts is ignored.
+ * At least one modifier is required. The result has modifiers in canonical order.
+ */
+function parseShortcut(text) {
+    if (typeof text !== "string" || text.trim() === "") {
+        return { ok: false, message: "Shortcut is empty." };
+    }
+    const parts = text.split("+").map((p) => p.trim().toLowerCase());
+    if (parts.some((p) => p === "")) {
+        return { ok: false, message: `Shortcut "${text}" has an empty part.` };
+    }
+    const key = parts[parts.length - 1];
+    const seen = new Set();
+    for (const part of parts.slice(0, -1)) {
+        const mod = MODIFIER_ALIASES[part];
+        if (mod === undefined) {
+            return { ok: false, message: `Unknown modifier "${part}" in shortcut "${text}".` };
+        }
+        if (seen.has(mod)) {
+            return { ok: false, message: `Duplicate modifier "${mod}" in shortcut "${text}".` };
+        }
+        seen.add(mod);
+    }
+    if (seen.size === 0) {
+        return { ok: false, message: `Shortcut "${text}" needs at least one modifier.` };
+    }
+    if (!isValidKey(key)) {
+        return { ok: false, message: `Unknown key "${key}" in shortcut "${text}".` };
+    }
+    return { ok: true, shortcut: { key, modifiers: MODIFIERS.filter((m) => seen.has(m)) } };
+}
+
 /** Raised when a clipboard flow is already using the system pasteboard. */
 class BusyError extends Error {
     constructor() {
@@ -11415,6 +11487,32 @@ function createStopFlow(optionsOrStore, positionalHandlers, positionalSource) {
             options.onAcceptedStop?.();
             await handler();
             return { feedback: "ignored" };
+        },
+    };
+}
+
+const VOICE_SETUP_NOTIFICATION_TITLE = "Voice setup";
+const VOICE_SETUP_NOTIFICATION_MESSAGE = "Assign a Dictation shortcut in macOS Keyboard settings, then enter it in PhantomDeck.";
+function createVoiceFlow(optionsOrAutomation, shortcutOrConfig) {
+    const automation = "automation" in optionsOrAutomation
+        ? optionsOrAutomation.automation
+        : optionsOrAutomation;
+    const configuredShortcut = "automation" in optionsOrAutomation
+        ? optionsOrAutomation.dictationShortcut
+        : shortcutOrConfig?.dictationShortcut;
+    const parsed = configuredShortcut === undefined
+        ? undefined
+        : parseShortcut(configuredShortcut);
+    const shortcut = parsed?.ok === true ? parsed.shortcut : undefined;
+    return {
+        submitsPrompt: false,
+        run: async () => {
+            if (shortcut === undefined) {
+                await automation.notify(VOICE_SETUP_NOTIFICATION_TITLE, VOICE_SETUP_NOTIFICATION_MESSAGE);
+                return { feedback: "alert" };
+            }
+            await automation.pressShortcut(shortcut);
+            return { feedback: "ok" };
         },
     };
 }
@@ -21661,6 +21759,10 @@ function createAskKiroComposition(options) {
         ["screenshot", createScreenshotFlow(options.automation, mediaFocus)],
         ["rec.screen", createScreenRecordFlow(options.automation, mediaFocus)],
         ["rec.phone", createPhoneRecFlow(options.automation, mediaFocus, phoneReceiver, options.phoneRecEnvironment)],
+        ["voice", createVoiceFlow({
+                automation: options.automation,
+                dictationShortcut: options.config.dictationShortcut,
+            })],
         ...(options.phoneSetupFlow === undefined ? [] : [["rec.phone-setup", options.phoneSetupFlow]]),
         ...promptFlows,
         ...snippetFlows,

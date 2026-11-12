@@ -8,6 +8,7 @@ import {
   createScreenRecordFlow,
   createPhoneRecFlow,
   createSnippetPasteFlows,
+  createVoiceFlow,
   createPhoneReceiver,
   type ActionFlow,
   type ActionNotificationPort,
@@ -17,11 +18,12 @@ import {
   type Logger,
   type PhoneReceiver,
   type PhoneRecFlowOptions,
+  type VoiceFlowOptions,
 } from "@phantomdeck/core";
 
 export interface AskKiroCompositionOptions {
   readonly automation: AutomationPort;
-  readonly config: ChatFocusConfig;
+  readonly config: ChatFocusConfig & Pick<VoiceFlowOptions, "dictationShortcut">;
   readonly logger: Logger;
   readonly phoneReceiver?: PhoneReceiver;
   readonly phoneRecEnvironment?: PhoneRecFlowOptions;
@@ -52,6 +54,10 @@ export function createAskKiroComposition(options: AskKiroCompositionOptions): As
     ["screenshot", createScreenshotFlow(options.automation, mediaFocus)],
     ["rec.screen", createScreenRecordFlow(options.automation, mediaFocus)],
     ["rec.phone", createPhoneRecFlow(options.automation, mediaFocus, phoneReceiver, options.phoneRecEnvironment)],
+    ["voice", createVoiceFlow({
+      automation: options.automation,
+      dictationShortcut: options.config.dictationShortcut,
+    })],
     ...(options.phoneSetupFlow === undefined ? [] : [["rec.phone-setup", options.phoneSetupFlow] as const]),
     ...promptFlows,
     ...snippetFlows,

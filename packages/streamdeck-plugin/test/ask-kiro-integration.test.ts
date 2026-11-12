@@ -135,6 +135,40 @@ describe("live Ask Kiro integration", () => {
     expect(basketPress).toHaveBeenCalledTimes(1);
   });
 
+  it("runs the live Voice flow with the configured dictation shortcut", async () => {
+    const fixture = automationFixture();
+    const pressShortcut = vi.spyOn(fixture.automation, "pressShortcut");
+    const composition = createAskKiroComposition({
+      automation: fixture.automation,
+      config: { ...config, dictationShortcut: "ctrl+opt+d" },
+      logger,
+    });
+
+    expect(composition.catalogue.get("voice")).toBeDefined();
+    await expect(composition.runner.run("voice")).resolves.toEqual({ feedback: "ok" });
+    expect(pressShortcut).toHaveBeenCalledTimes(1);
+    expect(pressShortcut).toHaveBeenCalledWith({ key: "d", modifiers: ["ctrl", "opt"] });
+    expect(fixture.notifications).toEqual([]);
+  });
+
+  it("runs the live Voice setup alert without a configured shortcut", async () => {
+    const fixture = automationFixture();
+    const pressShortcut = vi.spyOn(fixture.automation, "pressShortcut");
+    const composition = createAskKiroComposition({
+      automation: fixture.automation,
+      config,
+      logger,
+    });
+
+    expect(composition.catalogue.get("voice")).toBeDefined();
+    await expect(composition.runner.run("voice")).resolves.toEqual({ feedback: "alert" });
+    expect(pressShortcut).not.toHaveBeenCalled();
+    expect(fixture.notifications).toEqual([{
+      title: "Voice setup",
+      message: "Assign a Dictation shortcut in macOS Keyboard settings, then enter it in PhantomDeck.",
+    }]);
+  });
+
   it("presses the store once, sends one effect to one runner, and calls Basket once", async () => {
     const fixture = automationFixture();
     fixture.selectedText = "selected text";

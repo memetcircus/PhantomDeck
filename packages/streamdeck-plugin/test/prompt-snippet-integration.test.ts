@@ -115,8 +115,8 @@ describe("live prompt and snippet integration", () => {
     });
     const liveIds = [...composition.catalogue.keys()];
 
-    expect(liveIds).toEqual(["ask-kiro", "screenshot", "rec.screen", "rec.phone", ...PHASE_ONE_IDS]);
-    expect(liveIds).toHaveLength(4 + PHASE_ONE_IDS.length);
+    expect(liveIds).toEqual(["ask-kiro", "screenshot", "rec.screen", "rec.phone", "voice", ...PHASE_ONE_IDS]);
+    expect(liveIds).toHaveLength(5 + PHASE_ONE_IDS.length);
     expect(new Set(liveIds).size).toBe(liveIds.length);
     for (const id of PHASE_ONE_IDS) expect(composition.catalogue.get(id)).toBeDefined();
     expect(composition.catalogue.get("ask-kiro")).toBe(composition.basket);
