@@ -125,6 +125,34 @@ describe("live prompt and snippet integration", () => {
     expect(composition.catalogue.get("rec.phone")).toBeDefined();
   });
 
+  it("runs registered snippets with activation-only focus and pastes the snippet", async () => {
+    const automation = automationFixture();
+    const calls: Array<{ method: string; args?: unknown[] }> = [];
+    automation.activateKiro = async () => {
+      calls.push({ method: "activateKiro" });
+      return "ok";
+    };
+    automation.pressShortcut = async (shortcut) => {
+      calls.push({ method: "pressShortcut", args: [shortcut] });
+    };
+    automation.pasteboard.writeText = async (text) => {
+      calls.push({ method: "pasteboard.writeText", args: [text] });
+    };
+    const composition = createAskKiroComposition({
+      automation,
+      config: { chatFocus: "cmdL" },
+      logger,
+    });
+
+    await expect(composition.runner.run("snippet.be-honest")).resolves.toEqual({ feedback: "ok" });
+
+    expect(calls).toEqual([
+      { method: "activateKiro" },
+      { method: "pasteboard.writeText", args: [` ${SNIPPETS["snippet.be-honest"]!.text}`] },
+      { method: "pressShortcut", args: [{ key: "v", modifiers: ["cmd"] }] },
+    ]);
+  });
+
   it("runs the registered screenshot flow through the live composition", async () => {
     const composition = createAskKiroComposition({
       automation: automationFixture(),

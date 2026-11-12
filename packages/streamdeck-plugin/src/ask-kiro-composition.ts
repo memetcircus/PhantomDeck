@@ -45,7 +45,7 @@ export function createAskKiroComposition(options: AskKiroCompositionOptions): As
     logger: options.logger,
   });
   const promptFlows = createPromptSendFlows(options.automation, focus);
-  const snippetFlows = createSnippetPasteFlows(options.automation, focus);
+  const snippetFlows = createSnippetPasteFlows(options.automation, mediaFocus);
   const phoneReceiver = options.phoneReceiver ?? createPhoneReceiver();
   const catalogue = new Map<string, ActionFlow>([
     ["ask-kiro", basket],
