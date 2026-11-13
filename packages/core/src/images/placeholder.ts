@@ -63,6 +63,11 @@ function labelBody(label: string, p: Palette): string {
   return `<text text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-weight="bold" font-size="${w.fontSize}" fill="${p.text}">${tspans}</text>`;
 }
 
+/** Normal dark-purple tile (gradient and neon frame) around `body`. Used by the Stats gauge. */
+export function normalTileSvg(body: string): string {
+  return tile(NORMAL, body);
+}
+
 /** Key without finished art: dark-purple tile with a centered label. */
 export function placeholderSvg(label: string): string {
   return tile(NORMAL, labelBody(label, NORMAL));

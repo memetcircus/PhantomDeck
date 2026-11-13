@@ -34,6 +34,8 @@ export type { Cell } from "./router/view";
 export { createKeyImageResolver } from "./images/key-image";
 export { keyTileFileName, tileSvg } from "./images/placeholder";
 export type { TileKind } from "./images/placeholder";
+export { contextGaugeSteps, gaugeColor, gaugeSvg, mediaGaugeSteps } from "./images/gauge";
+export type { GaugeSteps } from "./images/gauge";
 export { createSceneLibrary, sceneFrame, tilePath, MOODS } from "./scene/library";
 export type { SceneLibrary, SceneReader } from "./scene/library";
 export type { DeckPort } from "./deck-port";

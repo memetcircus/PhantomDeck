@@ -1,9 +1,11 @@
 import { DEFAULT_THRESHOLDS, type Thresholds } from "../config/defaults";
 import type { Mood } from "../store";
 
-function sev(v: number, worried: number, onfire: number): 0 | 1 | 2 {
+/** Severity step of one axis: 0 below `worried`, 1 from `worried`, 2 from `onfire`. Shared with the Stats gauge. */
+export function severity(v: number, worried: number, onfire: number): 0 | 1 | 2 {
   return v >= onfire ? 2 : v >= worried ? 1 : 0;
 }
+const sev = severity;
 
 /**
  * Pure mood selection (R12.1 to R12.5). The mood is the more severe of the
