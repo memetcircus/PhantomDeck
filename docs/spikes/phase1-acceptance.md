@@ -33,4 +33,4 @@ During the uninstall step the Stream Deck app restarted, and the Screenshot key 
 ## Not covered here
 
 - Folding `docs/spec-deviations.md` into the spec. The owner runs this as a separate pass at the checkpoint.
-- The Aikido security scan. It runs only when the owner asks, after the owner approves the list of files to send.
+- The security checks (`npm audit` and a focused review). They were not run in this checkpoint.
