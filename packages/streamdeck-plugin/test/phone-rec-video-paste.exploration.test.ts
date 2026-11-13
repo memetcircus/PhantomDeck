@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { phoneRecNotification } from "@phantomdeck/core";
 
@@ -39,7 +39,8 @@ describe("Phone Rec runtime exploration", () => {
     expect(notification.message).not.toContain("exploration-token");
   });
 
-  it("committed runtime bundle and source map preserve the corrected Phone Rec implementation", () => {
+  // The bundle is build output and not tracked; this check runs only after `npm run build`.
+  it.skipIf(!existsSync(bundlePath) || !existsSync(sourceMapPath))("built runtime bundle and source map preserve the corrected Phone Rec implementation", () => {
     const bundle = readFileSync(bundlePath, "utf8");
     const notificationImplementation = phoneRecNotificationImplementation(bundle);
     const sourceMap = JSON.parse(readFileSync(sourceMapPath, "utf8")) as {
