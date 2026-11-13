@@ -12,12 +12,18 @@ import { DrawerRegistry } from "../src/layout/drawer-registry";
 import { ACTION_IDS, isKeyAvailable, posOfIndex } from "../src/layout/types";
 import { DeckStore } from "../src/store";
 import { FakeAutomation } from "./fakes/fake-automation";
+import { unverifiedCatalogue, unverifiedSessionsLayout } from "./helpers/unverified-sessions-layout";
 
 /** Task 26.1: verification catalogue and inert Sessions keys. */
 const ICONS_DIR = join(dirname(fileURLToPath(import.meta.url)), "../../../assets/icons");
-/** Verified in docs/kiro-shortcut-verification.md (tasks 26.2 to 26.5). */
-const VERIFIED_IDS = ["sessions.new", "sessions.previous-tab", "sessions.next-tab", "sessions.find-in-chat"];
-const UNVERIFIED_IDS = SESSIONS_SHORTCUT_IDS.filter((id) => !VERIFIED_IDS.includes(id));
+/** Verified in docs/kiro-shortcut-verification.md (tasks 26.2 to 26.6). */
+const VERIFIED_IDS = [
+  "sessions.new",
+  "sessions.previous-tab",
+  "sessions.next-tab",
+  "sessions.close",
+  "sessions.find-in-chat",
+];
 const homeIndex = (id: string): number => LAYOUT.home.findIndex((k) => k.id === id);
 
 describe("Sessions shortcut catalogue (R25.2)", () => {
@@ -26,7 +32,8 @@ describe("Sessions shortcut catalogue (R25.2)", () => {
     expect(SESSIONS_SHORTCUT_IDS).toHaveLength(5);
     const verified = SESSIONS_SHORTCUT_IDS.filter((id) => SESSIONS_SHORTCUTS[id].verified);
     expect(verified).toEqual(VERIFIED_IDS);
-    for (const id of UNVERIFIED_IDS) expect(SESSIONS_SHORTCUTS[id].verified).toBe(false);
+    // Task 26.6 verified the last one: no Sessions shortcut is left unverified.
+    expect(SESSIONS_SHORTCUT_IDS.filter((id) => !SESSIONS_SHORTCUTS[id].verified)).toEqual([]);
   });
 
   it("lists the candidate bindings from the requirements table", () => {
@@ -60,10 +67,21 @@ describe("Sessions shortcut catalogue (R25.2)", () => {
       expect(key.inert === true).toBe(!SESSIONS_SHORTCUTS[id].verified);
       expect(isKeyAvailable(key, SHIPPED_PHASE)).toBe(SESSIONS_SHORTCUTS[id].verified);
     }
+    // The same derivation with every entry overridden to unverified.
+    const overridden = unverifiedSessionsLayout().drawers.sessions;
+    for (const id of SESSIONS_SHORTCUT_IDS) {
+      const key = overridden.find((k) => k.id === id)!;
+      expect(key.inert).toBe(true);
+      expect(isKeyAvailable(key, SHIPPED_PHASE)).toBe(false);
+    }
   });
 });
 
 describe("a pressed unverified Sessions key sends no keystroke (R25.4)", () => {
+  // Every shipped entry is verified (task 26.6), so this uses an override where all are unverified.
+  const UNVERIFIED_IDS = SESSIONS_SHORTCUT_IDS;
+  const layout = unverifiedSessionsLayout(UNVERIFIED_IDS);
+
   // **Validates: Requirements 25.4**
   it("from home and from the working screen", async () => {
     for (const working of [false, true]) {
@@ -82,7 +100,7 @@ describe("a pressed unverified Sessions key sends no keystroke (R25.4)", () => {
       );
       const runner = new ActionRunner({ flows });
       const pending: Promise<unknown>[] = [];
-      const registry = new DrawerRegistry(LAYOUT, { iconsDir: ICONS_DIR, flowIds: ACTION_IDS });
+      const registry = new DrawerRegistry(layout, { iconsDir: ICONS_DIR, flowIds: ACTION_IDS });
       const store = new DeckStore({
         registry,
         phase: SHIPPED_PHASE,
@@ -366,5 +384,93 @@ describe("New Session (R25.2, R25.3, R25.5, R25.6)", () => {
       expect(keystrokes(automation)).toEqual([{ key: "t", modifiers: ["cmd"] }]);
       expect(store.getSnapshot().router.drawer).toBe("sessions");
     }
+  });
+});
+
+/**
+ * Task 26.6: Close Session, verified with the chat focused on Kiro 1.4.178.
+ * Open Question 9: the owner chose a single press, no double-press confirmation.
+ */
+describe("Close Session (R25.2, R25.3, R25.6)", () => {
+  const close = SESSIONS_SHORTCUTS["sessions.close"];
+  const keystrokes = (a: FakeAutomation) => a.calls.filter((c) => c.method === "pressShortcut").map((c) => c.args[0]);
+  const CMD_W = { key: "w", modifiers: ["cmd"] };
+
+  function deck(automation: FakeAutomation) {
+    const runner = new ActionRunner({
+      flows: Object.fromEntries(createSessionShortcutFlows(automation, createMediaChatFocusStrategy(automation))),
+    });
+    const pending: Promise<unknown>[] = [];
+    const registry = new DrawerRegistry(LAYOUT, { iconsDir: ICONS_DIR, flowIds: ACTION_IDS });
+    let now = 1000;
+    const store = new DeckStore({
+      registry,
+      phase: SHIPPED_PHASE,
+      now: () => now,
+      onEffect: (e) => {
+        if (e.type === "RUN") pending.push(runner.run(e.action));
+      },
+    });
+    const closePos = posOfIndex(LAYOUT.drawers.sessions.findIndex((k) => k.id === "sessions.close"));
+    return { store, pending, closePos, advance: (ms: number) => (now += ms) };
+  }
+
+  // **Validates: Requirements 25.2, 25.3**
+  it("the flow activates Kiro and sends exactly Cmd+W, once, with no focus shortcut", async () => {
+    const automation = new FakeAutomation();
+    const flow = createSessionShortcutFlow(close, automation, createMediaChatFocusStrategy(automation));
+    await expect(flow.run()).resolves.toEqual({ feedback: "ok" });
+    expect(automation.methodNames).toEqual(["activateKiro", "pressShortcut"]);
+    expect(keystrokes(automation)).toEqual([CMD_W]);
+  });
+
+  it("sends no keystroke when Kiro is not running", async () => {
+    const automation = new FakeAutomation({ kiroRunning: false });
+    const flow = createSessionShortcutFlow(close, automation, createMediaChatFocusStrategy(automation));
+    await expect(flow.run()).rejects.toThrow();
+    expect(keystrokes(automation)).toEqual([]);
+  });
+
+  // **Validates: Requirements 25.4**
+  it("is inert while its entry is verified: false", () => {
+    const unverified = unverifiedCatalogue(["sessions.close"]);
+    const key = sessionsKey("sessions.close", {}, unverified);
+    expect(key.inert).toBe(true);
+    expect(isKeyAvailable(key, SHIPPED_PHASE)).toBe(false);
+    const automation = new FakeAutomation();
+    const ids = createSessionShortcutFlows(automation, createMediaChatFocusStrategy(automation), unverified).map(
+      ([id]) => id,
+    );
+    expect(ids).not.toContain("sessions.close");
+  });
+
+  // **Validates: Requirements 25.6** (single press, Open Question 9)
+  it("one press closes on the Sessions drawer opened from home and from the working screen; no confirm window", async () => {
+    for (const working of [false, true]) {
+      const automation = new FakeAutomation();
+      const { store, pending, closePos } = deck(automation);
+      if (working) store.hookEvent({ type: "SUBMIT", id: "sess_a" });
+      store.press(posOfIndex(homeIndex("home.sessions")));
+      store.press(closePos);
+      await Promise.all(pending);
+      expect(pending).toHaveLength(1);
+      expect(automation.methodNames).toEqual(["activateKiro", "pressShortcut"]);
+      expect(keystrokes(automation)).toEqual([CMD_W]);
+      expect(store.getSnapshot().router.drawer).toBe("sessions");
+    }
+  });
+
+  it("each press sends its own Cmd+W: a second press is not a confirmation step", async () => {
+    const automation = new FakeAutomation();
+    const { store, pending, closePos, advance } = deck(automation);
+    store.press(posOfIndex(homeIndex("home.sessions")));
+    store.press(closePos);
+    await Promise.all(pending);
+    expect(keystrokes(automation)).toEqual([CMD_W]);
+    advance(10_000);
+    store.press(closePos);
+    await Promise.all(pending);
+    expect(pending).toHaveLength(2);
+    expect(keystrokes(automation)).toEqual([CMD_W, CMD_W]);
   });
 });

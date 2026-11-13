@@ -8,7 +8,9 @@ import { createSilentLogger } from "../src/logger";
 import { LAYOUT } from "../src/layout/deck-layout";
 import { DrawerRegistry } from "../src/layout/drawer-registry";
 import { ACTION_IDS, DRAWER_IDS, isKeyAvailable, posIndex, posOfIndex } from "../src/layout/types";
-import type { DrawerId, KeyDef, Pos } from "../src/layout/types";
+import type { DrawerId, KeyDef, Layout, Pos } from "../src/layout/types";
+import { SESSIONS_SHORTCUT_IDS } from "../src/catalogue/shortcuts";
+import { unverifiedSessionsLayout } from "./helpers/unverified-sessions-layout";
 import { Renderer } from "../src/renderer";
 import { route } from "../src/router/router";
 import type { RouterState } from "../src/router/types";
@@ -30,9 +32,9 @@ const homeIndex = (id: string): number => LAYOUT.home.findIndex((k) => k.id === 
 const SESSIONS = posOfIndex(homeIndex("home.sessions"));
 const STOP = posOfIndex(homeIndex("home.stop"));
 
-function storeSetup() {
+function storeSetup(layout: Layout = LAYOUT) {
   const effects: RunEffect[] = [];
-  const registry = new DrawerRegistry(LAYOUT, { iconsDir: ICONS_DIR, flowIds: ACTION_IDS });
+  const registry = new DrawerRegistry(layout, { iconsDir: ICONS_DIR, flowIds: ACTION_IDS });
   const store = new DeckStore({ registry, phase: PHASE, now: () => 1000, onEffect: (e) => effects.push(e) });
   return { store, effects };
 }
@@ -118,6 +120,7 @@ const VERIFIED: readonly string[] = [
   "sessions.new",
   "sessions.previous-tab",
   "sessions.next-tab",
+  "sessions.close",
   "sessions.find-in-chat",
 ];
 
@@ -129,9 +132,8 @@ describe("Phase 2 keys that are not verified or wired stay inert (R25.2 to R25.4
 
   it("marks every unverified Sessions shortcut and every Stats key inert, and nothing else", () => {
     const inert = pages.flatMap(([, page]) => page.filter((k) => k.inert === true).map((k) => k.id));
-    // Previous Tab (26.2), Next Tab (26.3), Find in Chat (26.4) and New Session (26.5) are verified and live.
+    // Every Sessions shortcut is verified and live (tasks 26.2 to 26.6); only the Stats keys stay inert.
     expect(inert).toEqual([
-      "sessions.close",
       "stats.context",
       "stats.media",
       "stats.credits",
@@ -157,12 +159,29 @@ describe("Phase 2 keys that are not verified or wired stay inert (R25.2 to R25.4
         expect(store.getSnapshot().router.drawer).toBe(drawer);
         for (let i = 1; i < 15; i += 1) {
           const id = LAYOUT.drawers[drawer][i]!.id;
-          if (VERIFIED.includes(id)) continue; // verified, tasks 26.2 to 26.5
+          if (VERIFIED.includes(id)) continue; // verified, tasks 26.2 to 26.6
           expect(store.press(posOfIndex(i))).toBeUndefined();
         }
         expect(store.getSnapshot().router.drawer).toBe(drawer);
         store.press(BACK);
       }
+      expect(effects).toEqual([]);
+    }
+  });
+
+  it("with every Sessions shortcut overridden to unverified, a press on any of them runs no action, from home or from work", () => {
+    const layout = unverifiedSessionsLayout();
+    for (const working of [false, true]) {
+      const { store, effects } = storeSetup(layout);
+      if (working) store.hookEvent({ type: "SUBMIT", id: "sess_a" });
+      store.press(SESSIONS);
+      expect(store.getSnapshot().router.drawer).toBe("sessions");
+      for (const id of SESSIONS_SHORTCUT_IDS) {
+        const index = layout.drawers.sessions.findIndex((k) => k.id === id);
+        expect(index).toBeGreaterThan(0);
+        expect(store.press(posOfIndex(index))).toBeUndefined();
+      }
+      expect(store.getSnapshot().router.drawer).toBe("sessions");
       expect(effects).toEqual([]);
     }
   });
@@ -176,7 +195,7 @@ describe("scene scheduler and the Sessions drawer (R14.11)", () => {
     preload: () => {},
   };
 
-  function rendererSetup() {
+  function rendererSetup(layout: Layout = LAYOUT) {
     const registry = new KeyRegistry();
     const images: { pos: Pos; image: string }[] = [];
     let tick: (() => void) | undefined;
@@ -187,7 +206,7 @@ describe("scene scheduler and the Sessions drawer (R14.11)", () => {
     const renderer: Renderer = new Renderer({
       deck: { setImage, setTitle: () => Promise.resolve() },
       registry,
-      layout: LAYOUT,
+      layout,
       phase: PHASE,
       library,
       getMood: () => "normal",
@@ -208,7 +227,9 @@ describe("scene scheduler and the Sessions drawer (R14.11)", () => {
 
   /** **Validates: Requirements 9.3, 14.11** */
   it("suspends while the Sessions drawer is open and resumes on BACK", async () => {
-    const t = rendererSetup();
+    // Every shipped Sessions shortcut is verified (task 26.6); Close Session is
+    // overridden to unverified so the placeholder path is still drawn and checked.
+    const t = rendererSetup(unverifiedSessionsLayout(["sessions.close"]));
     t.renderer.applyView(WORKING);
     expect(t.scheduler.isRunning()).toBe(true);
     // The Live Sessions key is drawn as an available key on the working screen.
@@ -223,8 +244,10 @@ describe("scene scheduler and the Sessions drawer (R14.11)", () => {
     await Promise.resolve();
     const drawn = t.images.slice(opened);
     expect(drawn.some((c) => c.image.startsWith("tile:"))).toBe(false);
-    // Inert shortcut keys draw their unavailable placeholder.
+    // Inert shortcut keys draw their unavailable placeholder; verified ones draw as available.
     expect(t.images.some((c) => c.image === "img:sessions.close:false")).toBe(true);
+    expect(t.images.some((c) => c.image === "img:sessions.close:true")).toBe(false);
+    expect(t.images.some((c) => c.image === "img:sessions.new:true")).toBe(true);
     expect(t.images.some((c) => c.image === "img:sessions.back:true")).toBe(true);
 
     const resumed = t.images.length;

@@ -4,8 +4,8 @@
  * Every candidate is a binding declared in the kiro-agent extension's
  * `package.json` (1.1.873 on Kiro 1.4.154). A declared binding is not a tested
  * one, so every entry starts `verified: false` (R25.2). Verified so far:
- * Previous Tab (task 26.2), Next Tab (task 26.3), Find in Chat (task 26.4) and
- * New Session (task 26.5).
+ * Previous Tab (task 26.2), Next Tab (task 26.3), Find in Chat (task 26.4),
+ * New Session (task 26.5) and Close Session (task 26.6, single press).
  * A key whose entry is not verified renders its placeholder and ignores
  * presses (R25.4): the layout derives the key's `inert` flag from this
  * catalogue.
@@ -79,8 +79,8 @@ export const SESSIONS_SHORTCUTS: Readonly<Record<SessionsActionId, ShortcutDef>>
     candidate: { key: "w", modifiers: ["cmd"] },
     command: "kiroAgent.chat.closeSessionTab",
     when: CHAT_TAB_WHEN,
-    verified: false,
-    note: "Outside chat focus, Cmd+W may close an editor tab or a window (Open Question 9).",
+    verified: true,
+    note: "Verified by hand with the chat input focused on Kiro 1.4.178 (2026-11-13, task 26.6): it closes the session tab. The unfocused case was not reported; outside chat focus, Cmd+W may close an editor tab or a window. Open Question 9: the owner chose a single press, no double-press confirmation.",
   },
   "sessions.find-in-chat": {
     id: "sessions.find-in-chat",
