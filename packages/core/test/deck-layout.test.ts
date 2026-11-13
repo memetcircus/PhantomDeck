@@ -104,6 +104,7 @@ describe("art versus placeholders match R3 (R3.7)", () => {
       "ops:Optimize=optimize", "ops:Review=review", "ops:Document=document", "ops:Simplify=simplify",
       "rec:Screen Rec=screen_rec", "rec:Phone Rec=phone_rec",
       "git:Commit=commit", "git:Review Changes=review_changes", "git:PR Description=pr_description", "git:Resolve Conflicts=resolve_conflicts",
+      "git:Git Status=git_status", "git:Git Diff=git_diff", "git:Git Log=git_log",
       "specs:Start Spec=start_spec", "specs:Understand Workspace=understand", "specs:Next Task=next_task", "specs:Update Spec=update_spec",
       "sessions:New Session=new_session",
     ];
@@ -116,7 +117,6 @@ describe("art versus placeholders match R3 (R3.7)", () => {
       [
         "sessions:Previous Tab", "sessions:Next Tab", "sessions:Close Session", "sessions:Find in Chat",
         "kiro-cli:Kiro CLI",
-        "git:Git Status", "git:Git Diff", "git:Git Log",
       ].sort(),
     );
   });

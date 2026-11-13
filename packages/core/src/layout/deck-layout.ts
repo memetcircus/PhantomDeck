@@ -66,10 +66,9 @@ export const LAYOUT: Layout = {
       action("git.review-changes", "Review Changes", "git.review-changes", { art: "review_changes" }),
       action("git.pr-description", "PR Description", "git.pr-description", { art: "pr_description" }),
       action("git.resolve-conflicts", "Resolve Conflicts", "git.resolve-conflicts", { art: "resolve_conflicts" }),
-      // No art yet: the renderer generates dark-purple text placeholders (R3).
-      action("git.status", "Git Status", "git.status"),
-      action("git.diff", "Git Diff", "git.diff"),
-      action("git.log", "Git Log", "git.log"),
+      action("git.status", "Git Status", "git.status", { art: "git_status" }),
+      action("git.diff", "Git Diff", "git.diff", { art: "git_diff" }),
+      action("git.log", "Git Log", "git.log", { art: "git_log" }),
     ]),
     sessions: drawer("sessions", [
       action("sessions.new", "New Session", "sessions.new", { art: "new_session", ...PHASE_2 }),
