@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import { parseChunk } from "../src/health/parser";
-import { createHealthReader, type FileStat, type HealthFs } from "../src/health/reader";
+import {
+  createHealthReader,
+  MAX_SESSION_JSON_BYTES,
+  sessionJsonPathFor,
+  type FileStat,
+  type HealthFs,
+} from "../src/health/reader";
 
 /** In-memory fake file system. No real disk access. */
 class FakeFs implements HealthFs {
@@ -37,8 +43,16 @@ function fullParse(text: string) {
   return parseChunk(new TextDecoder().decode(bytes.subarray(0, nl + 1)));
 }
 
+/** Synthetic `usage_summary` record. The real shape is unverified until task 27.3. */
+const summary = (usages: unknown[]) =>
+  JSON.stringify({ payload: { type: "usage_summary", promptTurnSummaries: usages.map((usage) => ({ usage })) } });
+
 const lineArb = fc.oneof(
   fc.integer({ min: 0, max: 100 }).map(ctx),
+  // Floats make the sum order-sensitive, so a per-chunk subtotal would break HL-2.
+  fc
+    .array(fc.oneof(fc.double({ min: 0, max: 10, noNaN: true }), fc.constant("x"), fc.constant(null)), { maxLength: 4 })
+    .map(summary),
   fc.tuple(fc.integer({ min: 0, max: 3 }), fc.string({ unit: "grapheme" })).map(([n, s]) => user(n, s)),
   fc.constant(""),
   fc.constant("{not json"),
@@ -57,10 +71,10 @@ describe("health reader examples", () => {
     const r = createHealthReader(fs);
     const first = ctx(10) + "\n" + user(1);
     fs.set("/a", first, 1);
-    expect(r.read("/a")).toEqual({ usage: 10, media: 0 });
+    expect(r.read("/a")).toEqual({ usage: 10, media: 0, credits: null });
     fs.set("/a", first + "\n" + ctx(20) + "\n", 2);
     fs.reads = [];
-    expect(r.read("/a")).toEqual({ usage: 20, media: 1 });
+    expect(r.read("/a")).toEqual({ usage: 20, media: 1, credits: null });
     expect(fs.reads[0]?.offset).toBe(first.length);
   });
 
@@ -70,7 +84,7 @@ describe("health reader examples", () => {
     fs.set("/a", ctx(5) + "\n", 1);
     r.read("/a");
     fs.reads = [];
-    expect(r.read("/a")).toEqual({ usage: 5, media: 0 });
+    expect(r.read("/a")).toEqual({ usage: 5, media: 0, credits: null });
     expect(fs.reads).toHaveLength(0);
   });
 
@@ -78,9 +92,9 @@ describe("health reader examples", () => {
     const fs = new FakeFs();
     const r = createHealthReader(fs);
     fs.set("/a", ctx(50) + "\n" + user(2) + "\n", 1);
-    expect(r.read("/a")).toEqual({ usage: 50, media: 2 });
+    expect(r.read("/a")).toEqual({ usage: 50, media: 2, credits: null });
     fs.set("/a", ctx(7) + "\n", 2);
-    expect(r.read("/a")).toEqual({ usage: 7, media: 0 });
+    expect(r.read("/a")).toEqual({ usage: 7, media: 0, credits: null });
   });
 
   it("reads large files in capped chunks", () => {
@@ -88,7 +102,7 @@ describe("health reader examples", () => {
     const r = createHealthReader(fs, 16);
     const text = Array.from({ length: 20 }, (_, i) => ctx(i)).join("\n") + "\n";
     fs.set("/a", text, 1);
-    expect(r.read("/a")).toEqual({ usage: 19, media: 0 });
+    expect(r.read("/a")).toEqual({ usage: 19, media: 0, credits: null });
     expect(fs.reads.length).toBeGreaterThan(1);
     expect(fs.reads.every((x) => x.length <= 16)).toBe(true);
   });
@@ -97,7 +111,7 @@ describe("health reader examples", () => {
     const fs = new FakeFs();
     const r = createHealthReader(fs, 5);
     fs.set("/a", user(2, "👻👻👻") + "\n", 1);
-    expect(r.read("/a")).toEqual({ usage: null, media: 2 });
+    expect(r.read("/a")).toEqual({ usage: null, media: 2, credits: null });
   });
 
   it("keeps the previous result when a read throws, then recovers", () => {
@@ -108,14 +122,70 @@ describe("health reader examples", () => {
     fs.read = () => {
       throw new Error("io");
     };
-    expect(r.read("/a")).toEqual({ usage: null, media: 0 });
+    expect(r.read("/a")).toEqual({ usage: null, media: 0, credits: null });
     fs.read = good;
-    expect(r.read("/a")).toEqual({ usage: 3, media: 0 });
+    expect(r.read("/a")).toEqual({ usage: 3, media: 0, credits: null });
+  });
+});
+
+describe("health reader credits and model", () => {
+  it("accumulates credits across appended reads and resets on truncation", () => {
+    const fs = new FakeFs();
+    const r = createHealthReader(fs);
+    const first = summary([0.5]) + "\n";
+    fs.set("/a", first, 1);
+    expect(r.read("/a")?.credits).toBe(0.5);
+    fs.set("/a", first + ctx(9) + "\n" + summary([0.25, "bad"]) + "\n", 2);
+    expect(r.read("/a")).toEqual({ usage: 9, media: 0, credits: 0.75 });
+    fs.set("/a", ctx(1) + "\n", 3);
+    expect(r.read("/a")?.credits).toBeNull();
+  });
+
+  it("keeps credits per file path", () => {
+    const fs = new FakeFs();
+    const r = createHealthReader(fs);
+    fs.set("/s/1/messages.jsonl", summary([3]) + "\n", 1);
+    fs.set("/s/2/messages.jsonl", ctx(4) + "\n", 1);
+    expect(r.read("/s/1/messages.jsonl")?.credits).toBe(3);
+    expect(r.read("/s/2/messages.jsonl")?.credits).toBeNull();
+  });
+
+  it("reads modelId once per mtime and re-reads when it changes", () => {
+    const fs = new FakeFs();
+    const r = createHealthReader(fs, 8);
+    fs.set("/s/session.json", JSON.stringify({ id: "s", modelId: "model-a" }), 1);
+    expect(r.model("/s/session.json")).toBe("model-a");
+    fs.reads = [];
+    expect(r.model("/s/session.json")).toBe("model-a");
+    expect(fs.reads).toHaveLength(0);
+    fs.set("/s/session.json", JSON.stringify({ id: "s", modelId: "model-b" }), 2);
+    expect(r.model("/s/session.json")).toBe("model-b");
+  });
+
+  it("gives unknown for a missing file or missing modelId", () => {
+    const fs = new FakeFs();
+    const r = createHealthReader(fs);
+    expect(r.model("/s/session.json")).toBeNull();
+    fs.set("/s/session.json", JSON.stringify({ id: "s" }), 1);
+    expect(r.model("/s/session.json")).toBeNull();
+  });
+
+  it("gives unknown for an oversized session.json without reading it", () => {
+    const fs = new FakeFs();
+    const r = createHealthReader(fs);
+    fs.set("/s/session.json", new Uint8Array(MAX_SESSION_JSON_BYTES + 1), 1);
+    expect(r.model("/s/session.json")).toBeNull();
+    expect(fs.reads).toHaveLength(0);
+  });
+
+  it("derives session.json from a messages.jsonl path", () => {
+    expect(sessionJsonPathFor("/r/ws/sess_1/messages.jsonl")).toBe("/r/ws/sess_1/session.json");
+    expect(sessionJsonPathFor("/r/ws/sess_1/other.jsonl")).toBeNull();
   });
 });
 
 describe("HL-2 incremental equals full parse", () => {
-  /** **Validates: Requirements 11.4, 11.6** */
+  /** **Validates: Requirements 11.4, 11.6, 26.3** */
   it("holds for any content, any split into appended chunks and any read cap", () => {
     fc.assert(
       fc.property(

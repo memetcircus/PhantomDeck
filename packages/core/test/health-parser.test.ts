@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
-import { parseChunk } from "../src/health/parser";
+import { parseChunk, parseModelId } from "../src/health/parser";
 
 const ctx = (pct: number) =>
   JSON.stringify({ payload: { key: "contextUsage", value: { usagePercentage: pct } } });
@@ -9,29 +9,79 @@ const user = (n: number) =>
 
 describe("parseChunk examples", () => {
   it("returns null usage and zero media for empty input", () => {
-    expect(parseChunk("")).toEqual({ usage: null, media: 0 });
+    expect(parseChunk("")).toEqual({ usage: null, media: 0, credits: null });
   });
 
   it("keeps the last contextUsage and sums user images", () => {
     const chunk = [ctx(10), user(2), ctx(42.5), user(1)].join("\n") + "\n";
-    expect(parseChunk(chunk)).toEqual({ usage: 42.5, media: 3 });
+    expect(parseChunk(chunk)).toEqual({ usage: 42.5, media: 3, credits: null });
   });
 
   it("ignores images on non-user records and users without images", () => {
     const a = JSON.stringify({ payload: { type: "assistant", images: [1, 2] } });
     const b = JSON.stringify({ payload: { type: "user", text: "hi" } });
-    expect(parseChunk([a, b].join("\n"))).toEqual({ usage: null, media: 0 });
+    expect(parseChunk([a, b].join("\n"))).toEqual({ usage: null, media: 0, credits: null });
   });
 
   it("skips blank, malformed and partial last lines", () => {
     const chunk = [ctx(30), "", "   ", "not json", "[1,2]", '{"payload": 5}', user(1)].join("\n") +
       '\n{"payload":{"key":"contextUsage","value":{"usagePercentage":9';
-    expect(parseChunk(chunk)).toEqual({ usage: 30, media: 1 });
+    expect(parseChunk(chunk)).toEqual({ usage: 30, media: 1, credits: null });
   });
 
   it("rejects non-numeric usagePercentage", () => {
     const bad = JSON.stringify({ payload: { key: "contextUsage", value: { usagePercentage: "80" } } });
-    expect(parseChunk([ctx(20), bad].join("\n"))).toEqual({ usage: 20, media: 0 });
+    expect(parseChunk([ctx(20), bad].join("\n"))).toEqual({ usage: 20, media: 0, credits: null });
+  });
+});
+
+/** Synthetic `usage_summary` record. The real shape is unverified until task 27.3. */
+const summary = (...usages: unknown[]) =>
+  JSON.stringify({ payload: { type: "usage_summary", promptTurnSummaries: usages.map((usage) => ({ usage })) } });
+
+describe("parseChunk credits", () => {
+  it("sums usage over all usage_summary records", () => {
+    const chunk = [summary(0.1, 0.25), ctx(10), summary(1)].join("\n") + "\n";
+    expect(parseChunk(chunk).credits).toBeCloseTo(1.35, 10);
+  });
+
+  it("is unknown (null), not 0, when no usage_summary exists", () => {
+    expect(parseChunk([ctx(10), user(1)].join("\n")).credits).toBeNull();
+  });
+
+  it("ignores non-numeric and non-finite usage values", () => {
+    const odd = JSON.stringify({
+      payload: { type: "usage_summary", promptTurnSummaries: [{ usage: "5" }, { usage: null }, {}, 7, null, { usage: 2 }] },
+    });
+    expect(parseChunk(odd + "\n" + summary(Number.NaN)).credits).toBe(2);
+  });
+
+  it("an empty summary list is a known zero", () => {
+    expect(parseChunk(summary()).credits).toBe(0);
+  });
+
+  it("ignores usage_summary without a promptTurnSummaries array", () => {
+    const bad = JSON.stringify({ payload: { type: "usage_summary", promptTurnSummaries: { usage: 3 } } });
+    expect(parseChunk(bad).credits).toBeNull();
+  });
+
+  it("continues from the given base", () => {
+    expect(parseChunk(summary(2), 1).credits).toBe(3);
+    expect(parseChunk(ctx(5), 4).credits).toBe(4);
+  });
+});
+
+describe("parseModelId", () => {
+  it("reads a string modelId", () => {
+    expect(parseModelId(JSON.stringify({ id: "x", modelId: "model-a" }))).toBe("model-a");
+  });
+
+  it("gives unknown for a missing, empty, non-string or malformed source", () => {
+    expect(parseModelId(JSON.stringify({ id: "x" }))).toBeNull();
+    expect(parseModelId(JSON.stringify({ modelId: "  " }))).toBeNull();
+    expect(parseModelId(JSON.stringify({ modelId: 42 }))).toBeNull();
+    expect(parseModelId("[]")).toBeNull();
+    expect(parseModelId("{broken")).toBeNull();
   });
 });
 
@@ -66,7 +116,7 @@ describe("HL-1", () => {
             else expectedMedia += r.n;
           }
           const base = parseChunk(lines.join("\n"));
-          expect(base).toEqual({ usage: expectedUsage, media: expectedMedia });
+          expect(base).toEqual({ usage: expectedUsage, media: expectedMedia, credits: null });
 
           const noisy = [...junkLines, ...lines, ...junkLines].join("\n") + "\n" + partial;
           expect(parseChunk(noisy)).toEqual(base);

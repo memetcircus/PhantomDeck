@@ -3,9 +3,14 @@
  * Source: packages/core/src/session-health.ts, parseSessionJsonl. Modified for PhantomDeck. See NOTICE.
  */
 /**
- * Pure parser for `messages.jsonl` chunks (R11.1, R11.2).
+ * Pure parser for `messages.jsonl` chunks (R11.1, R11.2, R26.3) and `session.json` (R26.4).
  * Lines have the form {"payload": ...}. Blank, malformed and partial lines are skipped.
  * This module never logs and never returns file contents.
+ *
+ * The credits and model shapes are unverified (task 27.3). Credits are the sum of
+ * `payload.promptTurnSummaries[].usage` over `usage_summary` records. Non-numeric
+ * usage values are ignored, no unit is assumed, and with no `usage_summary`
+ * record the credits stay unknown (null), never 0.
  */
 
 export interface ChunkHealth {
@@ -13,15 +18,25 @@ export interface ChunkHealth {
   usage: number | null;
   /** Sum of `images` lengths over `user` records. */
   media: number;
+  /**
+   * Running credits total: `creditsBase` plus every numeric usage in the chunk, added
+   * one by one in file order. Null while no `usage_summary` record has been seen.
+   */
+  credits: number | null;
 }
 
 function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
-export function parseChunk(chunk: string): ChunkHealth {
+/**
+ * Parses one chunk of complete lines. `creditsBase` is the running total from earlier
+ * chunks; values are added one at a time so incremental and full parses agree exactly.
+ */
+export function parseChunk(chunk: string, creditsBase: number | null = null): ChunkHealth {
   let usage: number | null = null;
   let media = 0;
+  let credits = creditsBase;
 
   for (const raw of chunk.split("\n")) {
     const line = raw.trim();
@@ -41,8 +56,30 @@ export function parseChunk(chunk: string): ChunkHealth {
       if (typeof pct === "number" && Number.isFinite(pct)) usage = pct;
     } else if (payload.type === "user" && Array.isArray(payload.images)) {
       media += payload.images.length;
+    } else if (payload.type === "usage_summary" && Array.isArray(payload.promptTurnSummaries)) {
+      if (credits === null) credits = 0;
+      for (const turn of payload.promptTurnSummaries) {
+        if (!isObject(turn)) continue;
+        const u = turn.usage;
+        if (typeof u === "number" && Number.isFinite(u)) credits += u;
+      }
     }
   }
 
-  return { usage, media };
+  return { usage, media, credits };
+}
+
+/** `modelId` from a `session.json` text, or null when missing, empty, non-string or malformed. */
+export function parseModelId(text: string): string | null {
+  let rec: unknown;
+  try {
+    rec = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!isObject(rec)) return null;
+  const id = rec.modelId;
+  if (typeof id !== "string") return null;
+  const trimmed = id.trim();
+  return trimmed === "" ? null : trimmed;
 }

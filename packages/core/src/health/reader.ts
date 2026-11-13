@@ -1,9 +1,10 @@
 /**
- * Incremental reader for `messages.jsonl` (R11.4, R11.6, R30.6).
+ * Incremental reader for `messages.jsonl` (R11.4, R11.6, R30.6) with a credits
+ * accumulator (R26.3), plus a cached `modelId` read from `session.json` (R26.4).
  * One cache entry per absolute path. Only appended bytes are read, in capped chunks.
  * This module never logs and never returns file contents.
  */
-import { parseChunk } from "./parser";
+import { parseChunk, parseModelId } from "./parser";
 
 export interface FileStat {
   mtimeMs: number;
@@ -22,15 +23,32 @@ export interface SessionHealth {
   /** Last contextUsage percentage, or null if none was seen. */
   usage: number | null;
   media: number;
+  /** Sum of `usage_summary` usage values (unit unverified), or null when no such record exists. */
+  credits: number | null;
 }
 
 export interface HealthReader {
   /** Returns the file's health, or null if the file is missing. */
   read(path: string): SessionHealth | null;
+  /**
+   * Returns `modelId` from a `session.json`, or null when unknown. The file is
+   * re-read only when its mtime or size changes. Cached per absolute path.
+   */
+  model(sessionJsonPath: string): string | null;
 }
 
 /** Upper bound for one read call, so work and memory per step stay bounded. */
 export const MAX_READ_BYTES = 1024 * 1024;
+
+/** A `session.json` larger than this is not parsed; the model is unknown. */
+export const MAX_SESSION_JSON_BYTES = 256 * 1024;
+
+/** The `session.json` next to a `messages.jsonl`, or null when the path does not end in `/messages.jsonl`. */
+export function sessionJsonPathFor(messagesPath: string): string | null {
+  const suffix = "/messages.jsonl";
+  if (!messagesPath.endsWith(suffix)) return null;
+  return messagesPath.slice(0, -suffix.length) + "/session.json";
+}
 
 const NEWLINE = 0x0a;
 const decoder = new TextDecoder("utf-8");
@@ -44,6 +62,13 @@ interface Entry {
   remainder: Uint8Array;
   usage: number | null;
   media: number;
+  credits: number | null;
+}
+
+interface ModelEntry {
+  mtimeMs: number;
+  size: number;
+  model: string | null;
 }
 
 function concat(a: Uint8Array, b: Uint8Array): Uint8Array {
@@ -55,15 +80,28 @@ function concat(a: Uint8Array, b: Uint8Array): Uint8Array {
 }
 
 function freshEntry(stat: FileStat): Entry {
-  return { mtimeMs: stat.mtimeMs, size: 0, offset: 0, remainder: new Uint8Array(0), usage: null, media: 0 };
+  return { mtimeMs: stat.mtimeMs, size: 0, offset: 0, remainder: new Uint8Array(0), usage: null, media: 0, credits: null };
 }
 
 export function createHealthReader(fs: HealthFs, maxReadBytes: number = MAX_READ_BYTES): HealthReader {
   const cache = new Map<string, Entry>();
+  const models = new Map<string, ModelEntry>();
   const step = Math.max(1, Math.floor(maxReadBytes));
 
   function snapshot(e: Entry): SessionHealth {
-    return { usage: e.usage, media: e.media };
+    return { usage: e.usage, media: e.media, credits: e.credits };
+  }
+
+  /** Reads a whole small file, or returns null when it changed size mid-read or is too large. */
+  function readWhole(path: string, size: number): string | null {
+    if (size > MAX_SESSION_JSON_BYTES) return null;
+    let buf: Uint8Array = new Uint8Array(0);
+    while (buf.length < size) {
+      const bytes = fs.read(path, buf.length, Math.min(step, size - buf.length));
+      if (bytes.length === 0) break;
+      buf = concat(buf, bytes);
+    }
+    return buf.length === size ? decoder.decode(buf) : null;
   }
 
   function consume(e: Entry, bytes: Uint8Array): void {
@@ -73,9 +111,10 @@ export function createHealthReader(fs: HealthFs, maxReadBytes: number = MAX_READ
       e.remainder = buf;
       return;
     }
-    const parsed = parseChunk(decoder.decode(buf.subarray(0, lastNl + 1)));
+    const parsed = parseChunk(decoder.decode(buf.subarray(0, lastNl + 1)), e.credits);
     if (parsed.usage !== null) e.usage = parsed.usage;
     e.media += parsed.media;
+    e.credits = parsed.credits;
     e.remainder = buf.slice(lastNl + 1);
   }
 
@@ -115,6 +154,27 @@ export function createHealthReader(fs: HealthFs, maxReadBytes: number = MAX_READ
         e.size = stat.size;
       }
       return snapshot(e);
+    },
+
+    model(sessionJsonPath: string): string | null {
+      const stat = fs.stat(sessionJsonPath);
+      if (!stat) {
+        models.delete(sessionJsonPath);
+        return null;
+      }
+      const m = models.get(sessionJsonPath);
+      if (m && m.mtimeMs === stat.mtimeMs && m.size === stat.size) return m.model;
+
+      let text: string | null;
+      try {
+        text = readWhole(sessionJsonPath, stat.size);
+      } catch {
+        // Not cached, so the next call retries.
+        return m?.model ?? null;
+      }
+      const model = text === null ? null : parseModelId(text);
+      models.set(sessionJsonPath, { mtimeMs: stat.mtimeMs, size: stat.size, model });
+      return model;
     },
   };
 }
