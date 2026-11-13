@@ -91,10 +91,10 @@ export const LAYOUT: Layout = {
     ]),
     sessions: drawer("sessions", [
       sessionsKey("sessions.new", { art: "new_session" }),
-      sessionsKey("sessions.previous-tab"),
-      sessionsKey("sessions.next-tab"),
-      sessionsKey("sessions.close"),
-      sessionsKey("sessions.find-in-chat"),
+      sessionsKey("sessions.previous-tab", { art: "previous" }),
+      sessionsKey("sessions.next-tab", { art: "next_tab" }),
+      sessionsKey("sessions.close", { art: "close_session" }),
+      sessionsKey("sessions.find-in-chat", { art: "Find_In" }),
     ]),
     specs: drawer("specs", [
       action("specs.start", "Start Spec", "specs.start", { art: "start_spec" }),
