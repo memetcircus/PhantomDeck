@@ -1,5 +1,5 @@
 import busboy from "busboy";
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { chmodSync, createWriteStream, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { stat } from "node:fs/promises";
 import { dirname, extname, join } from "node:path";
@@ -265,6 +265,13 @@ function validPort(port: number): boolean {
   return Number.isInteger(port) && port >= 0 && port <= 65535;
 }
 
+/** Compares the request path with the tokenized upload path in constant time. */
+export function uploadPathMatches(path: string, token: string | undefined): boolean {
+  if (token === undefined || token === "") return false;
+  const actual = Buffer.from(path, "utf8");
+  const expected = Buffer.from(`${RECEIVER_UPLOAD_PREFIX}${token}`, "utf8");
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
 function parseUploadPath(url: string | undefined): string {
   try {
     return new URL(url ?? "/", "http://localhost").pathname;
@@ -444,8 +451,7 @@ export function createPhoneReceiver(defaults: PhoneReceiverOptions = {}): PhoneR
 
   const handle = async (req: http.IncomingMessage, res: http.ServerResponse, options: ResolvedOptions): Promise<void> => {
     const path = parseUploadPath(req.url);
-    const expectedPath = `${RECEIVER_UPLOAD_PREFIX}${receiverToken ?? ""}`;
-    if (path !== expectedPath) {
+    if (!uploadPathMatches(path, receiverToken)) {
       consume(req);
       response(res, 404);
       return;

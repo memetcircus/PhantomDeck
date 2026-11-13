@@ -14,7 +14,7 @@ import require$$0$1 from 'zlib';
 import require$$0$2 from 'buffer';
 import require$$0$4 from 'util';
 import { cwd } from 'node:process';
-import { randomUUID, randomBytes } from 'node:crypto';
+import { randomUUID, randomBytes, timingSafeEqual } from 'node:crypto';
 import http from 'node:http';
 import { readdir, stat as stat$1, rm, mkdtemp, chmod, writeFile } from 'node:fs/promises';
 import { pipeline as pipeline$1, Transform } from 'node:stream';
@@ -13985,6 +13985,14 @@ function resolveOptions(defaults, overrides) {
 function validPort(port) {
     return Number.isInteger(port) && port >= 0 && port <= 65535;
 }
+/** Compares the request path with the tokenized upload path in constant time. */
+function uploadPathMatches(path, token) {
+    if (token === undefined || token === "")
+        return false;
+    const actual = Buffer.from(path, "utf8");
+    const expected = Buffer.from(`${RECEIVER_UPLOAD_PREFIX}${token}`, "utf8");
+    return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
 function parseUploadPath(url) {
     try {
         return new URL(url ?? "/", "http://localhost").pathname;
@@ -14162,8 +14170,7 @@ function createPhoneReceiver(defaults = {}) {
     };
     const handle = async (req, res, options) => {
         const path = parseUploadPath(req.url);
-        const expectedPath = `${RECEIVER_UPLOAD_PREFIX}${receiverToken ?? ""}`;
-        if (path !== expectedPath) {
+        if (!uploadPathMatches(path, receiverToken)) {
             consume(req);
             response(res, 404);
             return;
