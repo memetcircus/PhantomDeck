@@ -33,4 +33,30 @@ During the uninstall step the Stream Deck app restarted, and the Screenshot key 
 ## Not covered here
 
 - Folding `docs/spec-deviations.md` into the spec. The owner runs this as a separate pass at the checkpoint.
-- The security checks (`npm audit` and a focused review). They were not run in this checkpoint.
+
+## Security checks (2026-11-13)
+
+### `npm audit`
+
+| Package | Severity | Used in | Fix |
+|---|---|---|---|
+| `vitest` 3.2.7, `tinypool`, `@vitest/mocker` | critical | tests only | vitest 5 (major upgrade) |
+| `zod` 3.25.76, through `@elgato/streamdeck` 3.0.4 | high | plugin runtime | none yet: 3.0.4 is the newest SDK, and the fixed zod is a major version the SDK does not accept |
+| `deepmerge`, through `@rollup/plugin-node-resolve` | low | build only | none that keeps the current plugin |
+
+- `tools/deck-capture-mcp`: 0 vulnerabilities.
+- The vitest and tinypool findings need attacker-controlled test input or mock registration. They do not ship in the plugin.
+- The zod finding is memory exhaustion while validating oversized data. The SDK validates messages from the local Stream Deck app, so an attacker would already need local access.
+
+### Focused review
+
+| Surface | Result |
+|---|---|
+| Hook server | Binds `127.0.0.1`. Checks the `Host` header against the bound port. Rejects any `Origin` header. State routes are POST only. Body capped at 64 KiB. Does not log bodies. |
+| iPhone receiver | Binds `0.0.0.0` by design (R21.5). Listens only while a transfer is awaited, closes after one upload or 60 s. Requires the 64-character random token in the path. POST only, 50 MB cap, one file, generated file names, private 0700 directory, 0600 files. Does not log the token or the URL. |
+| Process launching (`mac-automation.ts`) | Uses `execFile` with argument arrays only, never a shell. Clipboard text goes through stdin. Notification and keystroke text go as `argv`, never inside script source. `ffmpeg` and `ffprobe` get only server-generated paths. |
+
+No change was needed for Phase 1. Two known limits:
+
+1. The receiver uses plain HTTP, so another device on the same Wi-Fi could read the token while an upload is in transit. This is accepted by design: the iPhone Shortcut cannot easily trust a self-signed certificate.
+2. The token is compared with `!==`, not a constant-time comparison. A timing attack over Wi-Fi against a 64-character token is impractical. Switching to `crypto.timingSafeEqual` would close it.
