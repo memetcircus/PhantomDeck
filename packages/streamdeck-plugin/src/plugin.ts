@@ -23,14 +23,23 @@ import {
   createTermToChatFlow,
   createSessionShortcutFlows,
   createChatFocusStrategy,
+  createStatsController,
+  createStatsFlows,
+  statsImageFor,
   loadConfig,
   sweepTempDirs,
   SHIPPED_PHASE,
 } from "@phantomdeck/core";
-import type { HealthPoller, Logger } from "@phantomdeck/core";
+import type { HealthPoller, Logger, StatsController } from "@phantomdeck/core";
 import { PluginDeckPort } from "./deck-port";
 import { generatedKeysDir, generatedScenesDir } from "./generated-dir";
-import { createHealthWiring, createNodeHealthFs, createNodeTimer, defaultSessionsRoot } from "./health-wiring";
+import {
+  createHealthSources,
+  createHealthWiring,
+  createNodeHealthFs,
+  createNodeTimer,
+  defaultSessionsRoot,
+} from "./health-wiring";
 import { MacAutomation } from "./mac-automation";
 import { ProfileManager } from "./profile-manager";
 import { SlotAction, applyFlowFeedback } from "./slot-action";
@@ -91,6 +100,7 @@ let lastEpoch = 0;
 let lastWorkActive = false;
 let renderer: Renderer | undefined;
 let healthPoller: HealthPoller | undefined;
+let stats: StatsController | undefined;
 
 const store: DeckStore = new DeckStore({
   registry: drawers,
@@ -101,6 +111,9 @@ const store: DeckStore = new DeckStore({
   onChange: (snapshot) => {
     if (snapshot.workActive && !lastWorkActive) library.preload(snapshot.mood);
     lastWorkActive = snapshot.workActive;
+    // Before the view is applied, so an opening Stats drawer draws fresh values, not stale ones.
+    // A close (BACK, KEYS_LOST or a WORK_START force-close) stops its polling (R26.6).
+    stats?.onSnapshot(snapshot);
     if (snapshot.epoch !== lastEpoch) {
       lastEpoch = snapshot.epoch;
       renderer?.applyView(snapshot.router);
@@ -111,15 +124,29 @@ const store: DeckStore = new DeckStore({
 });
 
 // Session health polling over ~/.kiro/sessions. The thresholds come from the loaded config (R12.6).
+const healthFs = createNodeHealthFs();
+const nodeTimer = createNodeTimer();
+const healthSources = createHealthSources({ fs: healthFs, root: defaultSessionsRoot(), now: () => Date.now(), logger });
 healthPoller = createHealthWiring({
   store,
-  fs: createNodeHealthFs(),
+  fs: healthFs,
   root: defaultSessionsRoot(),
-  timer: createNodeTimer(),
+  timer: nodeTimer,
   now: () => Date.now(),
   thresholds: config.thresholds,
   logger,
+  sources: healthSources,
 });
+// Stats drawer (R26): polls its session at the health interval only while the drawer is open.
+stats = createStatsController({
+  source: store,
+  locator: healthSources.locator,
+  reader: healthSources.reader,
+  timer: nodeTimer,
+  onValues: () => renderer?.redrawStats(),
+  logger,
+});
+const statsController = stats;
 
 renderer = new Renderer({
   deck,
@@ -131,6 +158,7 @@ renderer = new Renderer({
   imageFor: createKeyImageResolver({
     keysDir: generatedKeysDir(pluginDir),
     readFile: (path) => readFileSync(path),
+    statImage: statsImageFor(() => statsController.values(), config.thresholds),
   }),
 });
 renderer.attachScheduler(
@@ -177,6 +205,8 @@ const askKiroComposition = createAskKiroComposition({
   additionalFlows: new Map([
     ["stop", stopFlow],
     ["term-to-chat", createTermToChatFlow(automation)],
+    // A Stats key press refreshes the values at once (R26.8).
+    ...createStatsFlows(statsController),
     // Verified Sessions shortcuts only (R25.4); activation-only focus, no Cmd+L.
     ...createSessionShortcutFlows(automation, createChatFocusStrategy(automation, config)),
   ]),

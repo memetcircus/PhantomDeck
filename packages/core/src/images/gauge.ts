@@ -40,7 +40,9 @@ const TEXT_COLOR = "#f3e6ff";
 const OUTLINE = "#14061f";
 const TRACK = "#14061f";
 const ELLIPSIS = "\u2026";
-const FONT = 'font-family="Helvetica, Arial, sans-serif" font-weight="bold" text-anchor="middle"';
+// Runtime SVG text with the system UI font. The idea (not code) comes from the read-only
+// reference musedeck (Apache-2.0), whose runtime SVG digits render on the deck.
+const FONT = 'font-family="system-ui, -apple-system, sans-serif" font-weight="bold" text-anchor="middle"';
 
 /** Fraction clamped to [0, 1]. NaN and undefined mean no bar and give undefined. */
 export function clampFraction(fraction: number | undefined): number | undefined {

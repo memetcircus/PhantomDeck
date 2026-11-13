@@ -43,15 +43,30 @@ function fullParse(text: string) {
   return parseChunk(new TextDecoder().decode(bytes.subarray(0, nl + 1)));
 }
 
-/** Synthetic `usage_summary` record. The real shape is unverified until task 27.3. */
-const summary = (usages: unknown[]) =>
-  JSON.stringify({ payload: { type: "usage_summary", promptTurnSummaries: usages.map((usage) => ({ usage })) } });
+/** Synthetic `usage_summary` record. Each item is `{usage, unit}`; a bare value gets unit `credit` (spike 27.3 shape). */
+type Turn = { usage: unknown; unit?: unknown };
+const summary = (usages: Array<unknown | Turn>) =>
+  JSON.stringify({
+    payload: {
+      type: "usage_summary",
+      promptTurnSummaries: usages.map((u) =>
+        typeof u === "object" && u !== null && "usage" in u ? u : { usage: u, unit: "credit" },
+      ),
+    },
+  });
+/** Unit field for HL-2: only `credit` counts, so other units and a missing unit must agree too. */
+const unitArb = fc.constantFrom<unknown>("credit", "credit", "token", undefined, null);
 
 const lineArb = fc.oneof(
   fc.integer({ min: 0, max: 100 }).map(ctx),
   // Floats make the sum order-sensitive, so a per-chunk subtotal would break HL-2.
   fc
-    .array(fc.oneof(fc.double({ min: 0, max: 10, noNaN: true }), fc.constant("x"), fc.constant(null)), { maxLength: 4 })
+    .array(
+      fc
+        .tuple(fc.oneof(fc.double({ min: 0, max: 10, noNaN: true }), fc.constant("x"), fc.constant(null)), unitArb)
+        .map(([usage, unit]): Turn => (unit === undefined ? { usage } : { usage, unit })),
+      { maxLength: 4 },
+    )
     .map(summary),
   fc.tuple(fc.integer({ min: 0, max: 3 }), fc.string({ unit: "grapheme" })).map(([n, s]) => user(n, s)),
   fc.constant(""),
@@ -162,6 +177,14 @@ describe("health reader credits and model", () => {
     expect(r.model("/s/session.json")).toBe("model-b");
   });
 
+  it("model() prefers contextSnapshotModelDisplay.display over modelId", () => {
+    const fs = new FakeFs();
+    const r = createHealthReader(fs);
+    fs.set("/s/session.json", JSON.stringify({ modelId: "model-a", contextSnapshotModelDisplay: { display: "Model A" } }), 1);
+    expect(r.model("/s/session.json")).toBe("Model A");
+    fs.set("/s/session.json", JSON.stringify({ modelId: "model-a", contextSnapshotModelDisplay: null }), 2);
+    expect(r.model("/s/session.json")).toBe("model-a");
+  });
   it("gives unknown for a missing file or missing modelId", () => {
     const fs = new FakeFs();
     const r = createHealthReader(fs);

@@ -19,8 +19,10 @@ import type {
   HealthFs,
   HealthPoller,
   Logger,
+  HealthReader,
   LocatorFs,
   PollTimer,
+  SessionLocator,
   PollerStore,
   Thresholds,
 } from "@phantomdeck/core";
@@ -89,6 +91,21 @@ export interface HealthWiringOptions {
   thresholds: Readonly<Thresholds>;
   logger: Logger;
   intervalMs?: number;
+  /** Shared with the Stats controller, so both read through one per-path cache. Built here when absent. */
+  sources?: HealthSources;
+}
+
+export interface HealthSources {
+  locator: SessionLocator;
+  reader: HealthReader;
+}
+
+/** One locator and one reader for the plugin: the health poller and the Stats drawer share them. */
+export function createHealthSources(opts: Pick<HealthWiringOptions, "fs" | "root" | "now" | "logger">): HealthSources {
+  return {
+    locator: createSessionLocator({ fs: opts.fs, root: opts.root, now: opts.now, logger: opts.logger }),
+    reader: createHealthReader(opts.fs),
+  };
 }
 
 /**
@@ -98,10 +115,11 @@ export interface HealthWiringOptions {
  */
 export function createHealthWiring(opts: HealthWiringOptions): HealthPoller {
   const { fs, logger } = opts;
+  const { locator, reader } = opts.sources ?? createHealthSources(opts);
   return createHealthPoller({
     store: opts.store,
-    locator: createSessionLocator({ fs, root: opts.root, now: opts.now, logger }),
-    reader: createHealthReader(fs),
+    locator,
+    reader,
     stat: fs.stat,
     timer: opts.timer,
     intervalMs: opts.intervalMs ?? DEFAULT_POLL_INTERVAL_MS,

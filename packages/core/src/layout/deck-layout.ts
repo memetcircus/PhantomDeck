@@ -18,8 +18,8 @@ function drawer(id: DrawerId, keys: readonly KeyDef[]): Page {
 
 const PHASE_2 = { phase: 2 } as const;
 /**
- * Phase 2 key whose feature is not verified (Sessions shortcuts, R25.2 to R25.4)
- * or not wired yet (Stats, task 27.4). It stays a placeholder and ignores presses.
+ * Phase 2 key whose feature is not verified (Sessions shortcuts, R25.2 to R25.4).
+ * It stays a placeholder and ignores presses.
  */
 const PHASE_2_INERT = { phase: 2, inert: true } as const;
 /**
@@ -106,11 +106,12 @@ export const LAYOUT: Layout = {
       action("specs.bugfix", "Bugfix Spec", "specs.bugfix", { art: "bugfix_spec" }),
       action("specs.generate", "Generate Spec", "specs.generate", { art: "generate_spec" }),
     ]),
+    // No remaining-credits key: no balance source exists (R26.7).
     stats: drawer("stats", [
-      stat("stats.context", "Context %", "stats.context", PHASE_2_INERT),
-      stat("stats.media", "Media count", "stats.media", PHASE_2_INERT),
-      stat("stats.credits", "Credits this session", "stats.credits", PHASE_2_INERT),
-      stat("stats.model", "Model", "stats.model", PHASE_2_INERT),
+      stat("stats.context", "Context %", "stats.context", PHASE_2),
+      stat("stats.media", "Media count", "stats.media", PHASE_2),
+      stat("stats.credits", "Credits this session", "stats.credits", PHASE_2),
+      stat("stats.model", "Model", "stats.model", PHASE_2),
     ]),
     // Stub for phantomdeck-cli, replaced through DrawerRegistry.contribute (R27).
     // It has no action id, so it is an `empty` key that carries a label.

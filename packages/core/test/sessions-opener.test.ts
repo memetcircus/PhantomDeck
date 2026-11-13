@@ -130,28 +130,22 @@ describe("Phase 2 keys that are not verified or wired stay inert (R25.2 to R25.4
     ...DRAWER_IDS.map((d): [DrawerId, readonly KeyDef[]] => [d, LAYOUT.drawers[d]]),
   ];
 
-  it("marks every unverified Sessions shortcut and every Stats key inert, and nothing else", () => {
+  it("marks no key inert once every Sessions shortcut is verified and Stats is wired", () => {
     const inert = pages.flatMap(([, page]) => page.filter((k) => k.inert === true).map((k) => k.id));
-    // Every Sessions shortcut is verified and live (tasks 26.2 to 26.6); only the Stats keys stay inert.
-    expect(inert).toEqual([
-      "stats.context",
-      "stats.media",
-      "stats.credits",
-      "stats.model",
-    ]);
+    // Every Sessions shortcut is verified and live (tasks 26.2 to 26.6); Stats keys are wired (task 27.4).
+    expect(inert).toEqual([]);
     for (const id of inert) {
       const key = pages.flatMap(([, p]) => p).find((k) => k.id === id)!;
       expect(isKeyAvailable(key, PHASE)).toBe(false);
     }
   });
 
-  it("a pressed unverified Sessions shortcut, Stats key or the Kiro CLI stub runs no action, from home or from work", () => {
+  it("a pressed unverified Sessions shortcut or the Kiro CLI stub runs no action, from home or from work", () => {
     for (const working of [false, true]) {
       const { store, effects } = storeSetup();
       if (working) store.hookEvent({ type: "SUBMIT", id: "sess_a" });
       for (const [drawer, opener] of [
         ["sessions", "home.sessions"],
-        ["stats", "home.stats"],
         ["kiro-cli", "home.kiro-cli"],
       ] as const) {
         if (working && drawer !== "sessions") continue; // only Sessions opens from the working screen

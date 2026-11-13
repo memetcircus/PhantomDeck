@@ -7,9 +7,10 @@
  * Lines have the form {"payload": ...}. Blank, malformed and partial lines are skipped.
  * This module never logs and never returns file contents.
  *
- * The credits and model shapes are unverified (task 27.3). Credits are the sum of
- * `payload.promptTurnSummaries[].usage` over `usage_summary` records. Non-numeric
- * usage values are ignored, no unit is assumed, and with no `usage_summary`
+ * Shapes checked in spike 27.3 (Kiro 1.4.178, `docs/spikes/phase2-stats-sources.md`).
+ * Credits are the sum of `payload.promptTurnSummaries[].usage` over `usage_summary`
+ * records, counting only items whose `unit` is `"credit"` (owner decision). Items with
+ * any other or no unit and non-numeric usage values are ignored. With no `usage_summary`
  * record the credits stay unknown (null), never 0.
  */
 
@@ -25,6 +26,8 @@ export interface ChunkHealth {
   credits: number | null;
 }
 
+/** The only `promptTurnSummaries[].unit` that counts as credits. */
+export const CREDIT_UNIT = "credit";
 function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
@@ -59,7 +62,7 @@ export function parseChunk(chunk: string, creditsBase: number | null = null): Ch
     } else if (payload.type === "usage_summary" && Array.isArray(payload.promptTurnSummaries)) {
       if (credits === null) credits = 0;
       for (const turn of payload.promptTurnSummaries) {
-        if (!isObject(turn)) continue;
+        if (!isObject(turn) || turn.unit !== CREDIT_UNIT) continue;
         const u = turn.usage;
         if (typeof u === "number" && Number.isFinite(u)) credits += u;
       }
@@ -82,4 +85,27 @@ export function parseModelId(text: string): string | null {
   if (typeof id !== "string") return null;
   const trimmed = id.trim();
   return trimmed === "" ? null : trimmed;
+}
+
+function nonEmptyString(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const trimmed = v.trim();
+  return trimmed === "" ? null : trimmed;
+}
+/**
+ * Model label from a `session.json` text (owner decision, spike 27.3):
+ * `contextSnapshotModelDisplay.display` when it is a non-empty string, else the
+ * top-level `modelId`, else null (drawn as `--`).
+ */
+export function parseModelLabel(text: string): string | null {
+  let rec: unknown;
+  try {
+    rec = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!isObject(rec)) return null;
+  const snapshot = rec.contextSnapshotModelDisplay;
+  const display = isObject(snapshot) ? nonEmptyString(snapshot.display) : null;
+  return display ?? nonEmptyString(rec.modelId);
 }

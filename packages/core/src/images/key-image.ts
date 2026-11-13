@@ -15,6 +15,11 @@ export interface KeyImageResolverOptions {
   keysDir: string;
   /** Reads a file synchronously. Throws if it is missing. */
   readFile: (path: string) => Uint8Array;
+  /**
+   * Runtime SVG for an available `stat` key (the Stats gauge, R26.2). Called on every draw, so it
+   * reflects the latest values. Without it, or when it returns undefined, the key shows its placeholder.
+   */
+  statImage?: (key: KeyDef) => string | undefined;
 }
 
 const svgUri = (svg: string): string => `data:image/svg+xml;base64,${Buffer.from(svg, "utf8").toString("base64")}`;
@@ -41,8 +46,10 @@ export function createKeyImageResolver(opts: KeyImageResolverOptions): (key: Key
     const done = (image: string): KeyImage => ({ image, title: "" });
     if (key.kind === "empty" && key.label === "") return done(tile("empty", ""));
     if (!available) return done(tile("unavailable", key.label, key.art));
-    // `stat` keys show the normal placeholder until the gauge of task 27.1.
-    if (key.kind === "stat") return done(tile("placeholder", key.label));
+    if (key.kind === "stat") {
+      const svg = opts.statImage?.(key);
+      return done(svg === undefined ? tile("placeholder", key.label) : svgUri(svg));
+    }
     if (key.art !== undefined) {
       const uri = png(`${key.art}.png`);
       if (uri !== null) return done(uri);

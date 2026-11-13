@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
-import { parseChunk, parseModelId } from "../src/health/parser";
+import { parseChunk, parseModelId, parseModelLabel } from "../src/health/parser";
 
 const ctx = (pct: number) =>
   JSON.stringify({ payload: { key: "contextUsage", value: { usagePercentage: pct } } });
@@ -35,9 +35,11 @@ describe("parseChunk examples", () => {
   });
 });
 
-/** Synthetic `usage_summary` record. The real shape is unverified until task 27.3. */
+/** Synthetic `usage_summary` record in the shape seen in spike 27.3 (unit `credit`). */
 const summary = (...usages: unknown[]) =>
-  JSON.stringify({ payload: { type: "usage_summary", promptTurnSummaries: usages.map((usage) => ({ usage })) } });
+  JSON.stringify({
+    payload: { type: "usage_summary", promptTurnSummaries: usages.map((usage) => ({ usage, unit: "credit", unitPlural: "credits" })) },
+  });
 
 describe("parseChunk credits", () => {
   it("sums usage over all usage_summary records", () => {
@@ -51,7 +53,10 @@ describe("parseChunk credits", () => {
 
   it("ignores non-numeric and non-finite usage values", () => {
     const odd = JSON.stringify({
-      payload: { type: "usage_summary", promptTurnSummaries: [{ usage: "5" }, { usage: null }, {}, 7, null, { usage: 2 }] },
+      payload: {
+        type: "usage_summary",
+        promptTurnSummaries: [{ usage: "5", unit: "credit" }, { usage: null, unit: "credit" }, {}, 7, null, { usage: 2, unit: "credit" }],
+      },
     });
     expect(parseChunk(odd + "\n" + summary(Number.NaN)).credits).toBe(2);
   });
@@ -65,6 +70,19 @@ describe("parseChunk credits", () => {
     expect(parseChunk(bad).credits).toBeNull();
   });
 
+  it("counts only items whose unit is credit (owner decision, spike 27.3)", () => {
+    const mixed = JSON.stringify({
+      payload: {
+        type: "usage_summary",
+        promptTurnSummaries: [{ usage: 0.5, unit: "credit" }, { usage: 9, unit: "token" }, { usage: 4 }, { usage: 0.25, unit: "credit" }],
+      },
+    });
+    expect(parseChunk(mixed).credits).toBe(0.75);
+  });
+  it("a record with only foreign units is a known zero, not unknown", () => {
+    const foreign = JSON.stringify({ payload: { type: "usage_summary", promptTurnSummaries: [{ usage: 3, unit: "token" }] } });
+    expect(parseChunk(foreign).credits).toBe(0);
+  });
   it("continues from the given base", () => {
     expect(parseChunk(summary(2), 1).credits).toBe(3);
     expect(parseChunk(ctx(5), 4).credits).toBe(4);
@@ -85,6 +103,23 @@ describe("parseModelId", () => {
   });
 });
 
+describe("parseModelLabel", () => {
+  it("prefers contextSnapshotModelDisplay.display", () => {
+    const text = JSON.stringify({ modelId: "claude-opus-5.5", contextSnapshotModelDisplay: { modelId: "claude-opus-5.5", display: "Claude Opus 5.5" } });
+    expect(parseModelLabel(text)).toBe("Claude Opus 5.5");
+  });
+  it("falls back to modelId when display is missing, null or blank", () => {
+    expect(parseModelLabel(JSON.stringify({ modelId: "m-1", contextSnapshotModelDisplay: null }))).toBe("m-1");
+    expect(parseModelLabel(JSON.stringify({ modelId: "m-1", contextSnapshotModelDisplay: { display: " " } }))).toBe("m-1");
+    expect(parseModelLabel(JSON.stringify({ modelId: "m-1", contextSnapshotModelDisplay: { display: 5 } }))).toBe("m-1");
+    expect(parseModelLabel(JSON.stringify({ modelId: "m-1" }))).toBe("m-1");
+  });
+  it("is unknown when both are missing or the text is malformed", () => {
+    expect(parseModelLabel(JSON.stringify({ contextSnapshotModelDisplay: null }))).toBeNull();
+    expect(parseModelLabel("{broken")).toBeNull();
+    expect(parseModelLabel("[]")).toBeNull();
+  });
+});
 describe("HL-1", () => {
   const record = fc.oneof(
     fc.record({ kind: fc.constant("ctx" as const), pct: fc.integer({ min: 0, max: 100 }) }),

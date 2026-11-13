@@ -51,6 +51,8 @@ export class DeckStore {
   private readonly layout: Layout;
   private readonly visible = new Set<number>();
   private dirty = false;
+  /** Last session id that sent a `SUBMIT` or `STOP_HOOK` hook event, working or not (R26.9). */
+  private lastHook: SessionId | null = null;
 
   constructor(private readonly opts: DeckStoreOptions) {
     this.layout = opts.registry.freeze();
@@ -66,6 +68,10 @@ export class DeckStore {
     };
   }
 
+  /** The most recent session that sent a hook event, kept after its work ends (R26.9). */
+  lastHookSession(): SessionId | null {
+    return this.lastHook;
+  }
   isVisible(pos: Pos): boolean {
     return this.visible.has(posIndex(pos));
   }
@@ -77,6 +83,7 @@ export class DeckStore {
   }
 
   hookEvent(event: HookEvent): void {
+    if (event.type === "SUBMIT" || event.type === "STOP_HOOK") this.lastHook = event.id;
     this.applyWork({ ...event, now: this.opts.now() } as WorkEvent);
   }
 

@@ -86,6 +86,14 @@ export class Renderer {
     this.epochValue += 1;
   }
 
+  /** Redraws the visible `stat` keys of the current view, for example after new Stats values (R26.6). */
+  redrawStats(): void {
+    for (const pos of this.opts.registry.positions()) {
+      const cell = this.cells[posIndex(pos)];
+      if (cell?.kind === "key" && cell.key.kind === "stat") this.drawKey(pos, cell);
+    }
+  }
+
   /** Draws one position for the current state. Used when a key appears (R4.7, R14.10). */
   renderPosition(pos: Pos): void {
     const cell = this.cells[posIndex(pos)];

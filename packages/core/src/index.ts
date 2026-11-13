@@ -71,6 +71,20 @@ export type { HealthPoller, HealthPollerOptions, PollTimer, PollerStore } from "
 export { createSessionLocator } from "./health/locator";
 export type { LocatorFs, SessionLocator } from "./health/locator";
 export { createHealthReader, sessionJsonPathFor } from "./health/reader";
+export { CREDIT_UNIT, parseChunk, parseModelId, parseModelLabel } from "./health/parser";
+export {
+  createStatsController,
+  createStatsFlows,
+  formatContext,
+  formatCredits,
+  isStatsActionId,
+  statsImageFor,
+  statsKeySvg,
+  statsSessionId,
+  STATS_ACTION_IDS,
+  UNKNOWN_STATS,
+} from "./stats/stats";
+export type { StatsActionId, StatsController, StatsControllerOptions, StatsSessionSource, StatsValues } from "./stats/stats";
 export type { FileStat, HealthFs, HealthReader, SessionHealth } from "./health/reader";
 export { loadConfig, defaultConfigPath, ensureDictationShortcut } from "./config/config";
 export { SHIPPED_PHASE, DEFAULT_THRESHOLDS } from "./config/defaults";

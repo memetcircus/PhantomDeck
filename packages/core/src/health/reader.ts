@@ -1,10 +1,10 @@
 /**
  * Incremental reader for `messages.jsonl` (R11.4, R11.6, R30.6) with a credits
- * accumulator (R26.3), plus a cached `modelId` read from `session.json` (R26.4).
+ * accumulator (R26.3), plus a cached model label read from `session.json` (R26.4).
  * One cache entry per absolute path. Only appended bytes are read, in capped chunks.
  * This module never logs and never returns file contents.
  */
-import { parseChunk, parseModelId } from "./parser";
+import { parseChunk, parseModelLabel } from "./parser";
 
 export interface FileStat {
   mtimeMs: number;
@@ -23,7 +23,7 @@ export interface SessionHealth {
   /** Last contextUsage percentage, or null if none was seen. */
   usage: number | null;
   media: number;
-  /** Sum of `usage_summary` usage values (unit unverified), or null when no such record exists. */
+  /** Sum of `usage_summary` usage values with unit `credit`, or null when no such record exists. */
   credits: number | null;
 }
 
@@ -31,7 +31,8 @@ export interface HealthReader {
   /** Returns the file's health, or null if the file is missing. */
   read(path: string): SessionHealth | null;
   /**
-   * Returns `modelId` from a `session.json`, or null when unknown. The file is
+   * Returns the model label from a `session.json` (`contextSnapshotModelDisplay.display`,
+   * else `modelId`), or null when unknown. The file is
    * re-read only when its mtime or size changes. Cached per absolute path.
    */
   model(sessionJsonPath: string): string | null;
@@ -172,7 +173,7 @@ export function createHealthReader(fs: HealthFs, maxReadBytes: number = MAX_READ
         // Not cached, so the next call retries.
         return m?.model ?? null;
       }
-      const model = text === null ? null : parseModelId(text);
+      const model = text === null ? null : parseModelLabel(text);
       models.set(sessionJsonPath, { mtimeMs: stat.mtimeMs, size: stat.size, model });
       return model;
     },
