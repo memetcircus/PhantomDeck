@@ -5,7 +5,7 @@
  */
 import type { DeckPort } from "./deck-port";
 import type { KeyRegistry } from "./key-registry";
-import { posIndex } from "./layout/types";
+import { isKeyAvailable, posIndex } from "./layout/types";
 import type { KeyDef, Layout, Pos } from "./layout/types";
 import type { KeyImage } from "./images/key-image";
 import type { SceneLibrary } from "./scene/library";
@@ -106,7 +106,7 @@ export class Renderer {
   }
 
   private drawKey(pos: Pos, cell: Extract<Cell, { kind: "key" }>): void {
-    const { image } = this.opts.imageFor(cell.key, cell.key.availableFrom <= this.opts.phase);
+    const { image } = this.opts.imageFor(cell.key, isKeyAvailable(cell.key, this.opts.phase));
     this.write(this.opts.deck.setImage(pos, image));
     this.write(this.opts.deck.setTitle(pos, ""));
   }

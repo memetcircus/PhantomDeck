@@ -1,3 +1,4 @@
+import { isKeyAvailable } from "../layout/types";
 import type { DrawerId, KeyDef, Layout } from "../layout/types";
 import type { RouterState } from "./types";
 
@@ -17,7 +18,7 @@ export function resolveView(state: RouterState, layout: Layout, phase: number): 
     return layout.drawers[drawer].map((key): Cell => ({ kind: "key", key, page: drawer }));
   }
   return layout.home.map((key): Cell => {
-    if (state.mode === "working" && !(key.excludeFromAnimation === true && key.availableFrom <= phase)) {
+    if (state.mode === "working" && !(key.excludeFromAnimation === true && isKeyAvailable(key, phase))) {
       return { kind: "scene" };
     }
     return { kind: "key", key, page: "home" };

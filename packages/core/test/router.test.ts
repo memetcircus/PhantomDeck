@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { LAYOUT } from "../src/layout/deck-layout";
-import { DRAWER_IDS, posIndex, posOfIndex } from "../src/layout/types";
+import { DRAWER_IDS, isKeyAvailable, posIndex, posOfIndex } from "../src/layout/types";
 import type { DrawerId, Pos } from "../src/layout/types";
 import { route } from "../src/router/router";
 import { INITIAL_ROUTER_STATE } from "../src/router/types";
@@ -34,7 +34,7 @@ const run = (events: RouterEvent[], phase: number, from = INITIAL_ROUTER_STATE) 
 
 const liveOpener = (drawer: DrawerId, phase: number): boolean =>
   LAYOUT.home.some(
-    (k) => k.opens === drawer && k.excludeFromAnimation === true && k.availableFrom <= phase,
+    (k) => k.opens === drawer && k.excludeFromAnimation === true && isKeyAvailable(k, phase),
   );
 
 const idx = (id: string) => LAYOUT.home.findIndex((k) => k.id === id);
@@ -149,7 +149,7 @@ describe("route: properties", () => {
       fc.property(stateArb, posArb, phaseArb, (s, pos, phase) => {
         const page = s.drawer === null ? LAYOUT.home : LAYOUT.drawers[s.drawer];
         const key = page[posIndex(pos)];
-        fc.pre(key !== undefined && (key.kind === "empty" || key.availableFrom > phase));
+        fc.pre(key !== undefined && (key.kind === "empty" || !isKeyAvailable(key, phase)));
         expect(route(s, { type: "PRESS", pos }, LAYOUT, phase)).toEqual([s, null]);
       }),
     );

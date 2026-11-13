@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { LAYOUT } from "../src/layout/deck-layout";
-import { DRAWER_IDS } from "../src/layout/types";
+import { DRAWER_IDS, isKeyAvailable } from "../src/layout/types";
 import type { DrawerId } from "../src/layout/types";
 import type { RouterState } from "../src/router/types";
 import { resolveView } from "../src/router/view";
@@ -25,7 +25,7 @@ describe("resolveView", () => {
           const expectScene =
             state.mode === "working" &&
             state.drawer === null &&
-            !(key.excludeFromAnimation === true && key.availableFrom <= phase);
+            !(key.excludeFromAnimation === true && isKeyAvailable(key, phase));
           expect(cell.kind === "scene").toBe(expectScene);
         });
       }),

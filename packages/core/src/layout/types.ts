@@ -105,7 +105,17 @@ export interface KeyDef {
   excludeFromAnimation?: boolean;
   /** Phase number in which the key becomes available. */
   availableFrom: 1 | 2;
+  /**
+   * The key's feature is not verified or not wired yet (R25.4). An inert key is
+   * unavailable in every phase: it renders its dimmed placeholder and ignores presses.
+   * The verification or wiring task removes the flag.
+   */
+  inert?: true;
 }
+
+/** `isAvailable(key)`: shipped in `phase` and not inert (R3.6, R25.4). */
+export const isKeyAvailable = (key: KeyDef, phase: number): boolean =>
+  key.availableFrom <= phase && key.inert !== true;
 
 /** Always 15 entries; the index is `posIndex`. */
 export type Page = readonly KeyDef[];
@@ -119,12 +129,14 @@ export interface KeyOptions {
   art?: string;
   phase?: 1 | 2;
   excludeFromAnimation?: boolean;
+  inert?: true;
 }
 
 const withOptions = (key: KeyDef, opts: KeyOptions): KeyDef => {
   const out: KeyDef = { ...key, availableFrom: opts.phase ?? 1 };
   if (opts.art !== undefined) out.art = opts.art;
   if (opts.excludeFromAnimation) out.excludeFromAnimation = true;
+  if (opts.inert === true) out.inert = true;
   return out;
 };
 

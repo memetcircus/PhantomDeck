@@ -15,6 +15,11 @@ function drawer(id: DrawerId, keys: readonly KeyDef[]): Page {
 }
 
 const PHASE_2 = { phase: 2 } as const;
+/**
+ * Phase 2 key whose feature is not verified (Sessions shortcuts, R25.2 to R25.4)
+ * or not wired yet (Stats, task 27.4). It stays a placeholder and ignores presses.
+ */
+const PHASE_2_INERT = { phase: 2, inert: true } as const;
 
 export const LAYOUT: Layout = {
   home: [
@@ -71,11 +76,11 @@ export const LAYOUT: Layout = {
       action("git.log", "Git Log", "git.log", { art: "git_log" }),
     ]),
     sessions: drawer("sessions", [
-      action("sessions.new", "New Session", "sessions.new", { art: "new_session", ...PHASE_2 }),
-      action("sessions.previous-tab", "Previous Tab", "sessions.previous-tab", PHASE_2),
-      action("sessions.next-tab", "Next Tab", "sessions.next-tab", PHASE_2),
-      action("sessions.close", "Close Session", "sessions.close", PHASE_2),
-      action("sessions.find-in-chat", "Find in Chat", "sessions.find-in-chat", PHASE_2),
+      action("sessions.new", "New Session", "sessions.new", { art: "new_session", ...PHASE_2_INERT }),
+      action("sessions.previous-tab", "Previous Tab", "sessions.previous-tab", PHASE_2_INERT),
+      action("sessions.next-tab", "Next Tab", "sessions.next-tab", PHASE_2_INERT),
+      action("sessions.close", "Close Session", "sessions.close", PHASE_2_INERT),
+      action("sessions.find-in-chat", "Find in Chat", "sessions.find-in-chat", PHASE_2_INERT),
     ]),
     specs: drawer("specs", [
       action("specs.start", "Start Spec", "specs.start", { art: "start_spec" }),
@@ -88,10 +93,10 @@ export const LAYOUT: Layout = {
       action("specs.generate", "Generate Spec", "specs.generate", { art: "generate_spec" }),
     ]),
     stats: drawer("stats", [
-      stat("stats.context", "Context %", "stats.context", PHASE_2),
-      stat("stats.media", "Media count", "stats.media", PHASE_2),
-      stat("stats.credits", "Credits this session", "stats.credits", PHASE_2),
-      stat("stats.model", "Model", "stats.model", PHASE_2),
+      stat("stats.context", "Context %", "stats.context", PHASE_2_INERT),
+      stat("stats.media", "Media count", "stats.media", PHASE_2_INERT),
+      stat("stats.credits", "Credits this session", "stats.credits", PHASE_2_INERT),
+      stat("stats.model", "Model", "stats.model", PHASE_2_INERT),
     ]),
     // Stub for phantomdeck-cli, replaced through DrawerRegistry.contribute (R27).
     // It has no action id, so it is an `empty` key that carries a label.

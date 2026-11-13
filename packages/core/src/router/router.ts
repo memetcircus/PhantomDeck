@@ -1,4 +1,4 @@
-import { posIndex } from "../layout/types";
+import { isKeyAvailable, posIndex } from "../layout/types";
 import type { Layout, Pos } from "../layout/types";
 import type { Effect, RouterEvent, RouterState } from "./types";
 
@@ -35,7 +35,7 @@ function press(
 ): [RouterState, Effect] {
   const page = state.drawer === null ? layout.home : layout.drawers[state.drawer];
   const key = page[posIndex(pos)];
-  if (key === undefined || key.kind === "empty" || key.availableFrom > phase) {
+  if (key === undefined || key.kind === "empty" || !isKeyAvailable(key, phase)) {
     return [state, null];
   }
 

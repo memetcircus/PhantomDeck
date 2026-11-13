@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { LAYOUT } from "../src/layout/deck-layout";
-import { posOfIndex } from "../src/layout/types";
+import { isKeyAvailable, posOfIndex } from "../src/layout/types";
 import type { RouterEvent, RouterState } from "../src/router/types";
 import { INITIAL_ROUTER_STATE } from "../src/router/types";
 import { route } from "../src/router/router";
@@ -13,7 +13,7 @@ const sessionsIndex = LAYOUT.home.findIndex((k) => k.id === "home.sessions");
 const openersFor = (phase: number) =>
   LAYOUT.home
     .map((k, i) => ({ k, i }))
-    .filter(({ k }) => k.kind === "opener" && k.opens !== undefined && k.availableFrom <= phase);
+    .filter(({ k }) => k.kind === "opener" && k.opens !== undefined && isKeyAvailable(k, phase));
 
 const step = (s: RouterState, e: RouterEvent, phase: number): RouterState =>
   route(s, e, LAYOUT, phase)[0];

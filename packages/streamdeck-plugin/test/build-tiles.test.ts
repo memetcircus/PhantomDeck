@@ -78,7 +78,7 @@ describe("pre-rendered placeholder tiles (the app does not draw SVG text)", () =
       for (const key of page) {
         for (const available of [true, false]) {
           if (available && key.art !== undefined && key.kind !== "stat") continue; // art, not a tile
-          if (!available && key.availableFrom <= 1) continue; // a phase 1 key is never unavailable
+          if (!available && key.availableFrom <= 1 && key.inert !== true) continue; // a phase 1 key that is not inert is never unavailable
           const image = imageFor(key, available).image;
           expect(image.startsWith("data:image/png;base64,"), `${key.id} available=${available}`).toBe(true);
         }

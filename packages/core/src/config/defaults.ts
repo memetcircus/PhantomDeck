@@ -26,9 +26,9 @@ export interface PhantomDeckConfig {
 
 /**
  * Highest key phase shipped. `isAvailable(key) = key.availableFrom <= SHIPPED_PHASE`.
- * A constant, not a config-file field. The release that ships Phase 2 raises it.
+ * A constant, not a config-file field. Phase 2 raised it to 2 (task 24.1). Inert keys stay unavailable in every phase.
  */
-export const SHIPPED_PHASE = 1;
+export const SHIPPED_PHASE = 2;
 
 export const DEFAULT_THRESHOLDS: Readonly<Thresholds> = Object.freeze({
   ctxWorried: 60,

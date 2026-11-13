@@ -23,9 +23,10 @@ describe("loadConfig", () => {
     expect(config).toEqual({ ...DEFAULTS, thresholds: DEFAULT_THRESHOLDS });
     expect(config.dictationShortcut).toBe("ctrl+opt+d");
     expect(config.receiverToken).toBeUndefined();
-    expect(SHIPPED_PHASE).toBe(1);
+    expect(SHIPPED_PHASE).toBe(2);
     expect(isPhaseShipped(1)).toBe(true);
-    expect(isPhaseShipped(2)).toBe(false);
+    expect(isPhaseShipped(2)).toBe(true);
+    expect(isPhaseShipped(3)).toBe(false);
   });
 
   // Validates: Requirements 14.12

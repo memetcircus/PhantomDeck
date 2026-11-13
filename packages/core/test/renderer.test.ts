@@ -7,7 +7,7 @@ import { sceneFrame } from "../src/scene/library";
 import type { SceneLibrary } from "../src/scene/library";
 import { createSilentLogger } from "../src/logger";
 import { LAYOUT } from "../src/layout/deck-layout";
-import { DRAWER_IDS, posIndex, posOfIndex } from "../src/layout/types";
+import { DRAWER_IDS, isKeyAvailable, posIndex, posOfIndex } from "../src/layout/types";
 import type { Pos } from "../src/layout/types";
 import type { RouterState } from "../src/router/types";
 import { resolveView } from "../src/router/view";
@@ -85,7 +85,7 @@ const stateArb: fc.Arbitrary<RouterState> = fc.record({
 const resting = (state: RouterState, index: number): string => {
   const cell = resolveView(state, LAYOUT, PHASE)[index];
   if (cell?.kind !== "key") throw new Error("not a key cell");
-  return `img:${cell.key.id}:${cell.key.availableFrom <= PHASE}`;
+  return `img:${cell.key.id}:${isKeyAvailable(cell.key, PHASE)}`;
 };
 
 describe("renderer", () => {

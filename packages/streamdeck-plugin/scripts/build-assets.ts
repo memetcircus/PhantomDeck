@@ -152,7 +152,7 @@ export function requiredTiles(layout: Layout): TileSpec[] {
     for (const key of page) {
       if (key.kind === "empty" && key.label === "") continue;
       if (key.art === undefined || key.kind === "stat") add("placeholder", key.label);
-      if (key.availableFrom > 1) add("unavailable", key.label, key.art);
+      if (key.availableFrom > 1 || key.inert === true) add("unavailable", key.label, key.art);
     }
   }
   return [...byName.values()].sort((a, b) => a.fileName.localeCompare(b.fileName));
