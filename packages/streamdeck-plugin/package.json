@@ -7,6 +7,7 @@
   "scripts": {
     "prebuild": "npm run build:keys",
     "build": "rollup -c rollup.config.mjs",
+    "pack": "npm run build && streamdeck pack com.phantomdeck.deck.sdPlugin --output ../../dist --force --no-update-check",
     "build:keys": "vite-node scripts/run-build-assets.ts",
     "build:plugin-icons": "vite-node scripts/make-plugin-icons.ts",
     "review:scenes": "vite-node scripts/run-review-strip.ts",

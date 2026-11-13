@@ -25,6 +25,13 @@ Stop stays live while Kiro works. What it does depends on where the work comes f
 
 ## Install
 
+1. Download `com.phantomdeck.deck.streamDeckPlugin` from the [Releases page](https://github.com/memetcircus/PhantomDeck/releases).
+2. Double-click the file. The Stream Deck app installs the plugin.
+3. Accept the bundled PhantomDeck profile if the app asks. PhantomDeck switches to it when Kiro IDE starts.
+4. Install the Kiro hooks. This step needs a clone of this repository (see [Install the hooks](#4-install-the-hooks)).
+
+## Build from source
+
 ### 1. Build the plugin
 
 Run these commands in the repository root:
@@ -45,7 +52,16 @@ npm run build
 
 Repeat these steps after each build. The Stream Deck app may ask you to install the bundled PhantomDeck profile. Accept it. PhantomDeck switches to that profile when Kiro IDE starts.
 
-### 3. Install the hooks
+### 3. Package a release file (optional)
+
+To create the same installable file that the Releases page offers, install the [Stream Deck CLI](https://docs.elgato.com/streamdeck/cli/) (`npm install -g @elgato/cli`) and run this in the repository root. The build step runs first. The file is written to `dist/`, which is not committed.
+
+```sh
+npm run build:keys -w @phantomdeck/streamdeck-plugin
+npm run pack -w @phantomdeck/streamdeck-plugin
+```
+
+### 4. Install the hooks
 
 Kiro reports the start and end of each turn through hooks. PhantomDeck ships its hook definitions in [`.kiro/hooks/phantomdeck-hooks.json`](.kiro/hooks/phantomdeck-hooks.json), in the v1 JSON format. The installer copies them to `~/.kiro/hooks/phantomdeck-hooks.json` and writes the HTTP port from your config into the copy.
 
@@ -64,7 +80,7 @@ npm run install-hooks -w @phantomdeck/streamdeck-plugin -- --uninstall
 - The hook commands call `127.0.0.1` only. They exit with status 0 even when PhantomDeck is not running, so Kiro is never blocked.
 - PhantomDeck uses the v1 `.json` hook format. The `.kiro.hook` format did not fire on Kiro 1.4.86.
 
-### 4. Configuration
+### 5. Configuration
 
 PhantomDeck reads `~/.config/phantomdeck/config.json` when the plugin starts. A missing file means defaults. Restart the plugin after you edit the file. Each invalid field falls back to its default by itself, and the plugin log names that field.
 

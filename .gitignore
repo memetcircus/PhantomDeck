@@ -25,3 +25,5 @@ build/
 coverage/
 # Local-only rules file, never commit
 rules.txt
+# Packaged plugin for GitHub Releases, never committed
+*.streamDeckPlugin
