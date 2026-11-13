@@ -15,8 +15,8 @@ import { FakeAutomation } from "./fakes/fake-automation";
 
 /** Task 26.1: verification catalogue and inert Sessions keys. */
 const ICONS_DIR = join(dirname(fileURLToPath(import.meta.url)), "../../../assets/icons");
-/** Verified in docs/kiro-shortcut-verification.md (tasks 26.2 to 26.4). */
-const VERIFIED_IDS = ["sessions.previous-tab", "sessions.next-tab", "sessions.find-in-chat"];
+/** Verified in docs/kiro-shortcut-verification.md (tasks 26.2 to 26.5). */
+const VERIFIED_IDS = ["sessions.new", "sessions.previous-tab", "sessions.next-tab", "sessions.find-in-chat"];
 const UNVERIFIED_IDS = SESSIONS_SHORTCUT_IDS.filter((id) => !VERIFIED_IDS.includes(id));
 const homeIndex = (id: string): number => LAYOUT.home.findIndex((k) => k.id === id);
 
@@ -293,6 +293,77 @@ describe("Find in Chat (R25.2, R25.3, R25.6)", () => {
       await Promise.all(pending);
       expect(pending).toHaveLength(1);
       expect(keystrokes(automation)).toEqual([{ key: "f", modifiers: ["cmd"] }]);
+      expect(store.getSnapshot().router.drawer).toBe("sessions");
+    }
+  });
+});
+
+/** Task 26.5: New Session, verified with the chat focused on Kiro 1.4.178; the owner chose Cmd+T. */
+describe("New Session (R25.2, R25.3, R25.5, R25.6)", () => {
+  const newSession = SESSIONS_SHORTCUTS["sessions.new"];
+  const keystrokes = (a: FakeAutomation) => a.calls.filter((c) => c.method === "pressShortcut").map((c) => c.args[0]);
+
+  // **Validates: Requirements 25.2, 25.3**
+  it("the flow activates Kiro and sends exactly Cmd+T", async () => {
+    const automation = new FakeAutomation();
+    const flow = createSessionShortcutFlow(newSession, automation, createMediaChatFocusStrategy(automation));
+    await expect(flow.run()).resolves.toEqual({ feedback: "ok" });
+    expect(automation.methodNames).toEqual(["activateKiro", "pressShortcut"]);
+    expect(keystrokes(automation)).toEqual([{ key: "t", modifiers: ["cmd"] }]);
+  });
+
+  // **Validates: Requirements 25.5**
+  it("sends no focus shortcut (no Cmd+L, no Cmd+Shift+L) and pastes nothing", async () => {
+    const automation = new FakeAutomation();
+    const flow = createSessionShortcutFlow(newSession, automation, createMediaChatFocusStrategy(automation));
+    await flow.run();
+    for (const s of keystrokes(automation) as Array<{ key: string }>) expect(s.key).not.toBe("l");
+    expect(automation.methodNames.filter((m) => m !== "activateKiro" && m !== "pressShortcut")).toEqual([]);
+  });
+
+  it("sends no keystroke when Kiro is not running", async () => {
+    const automation = new FakeAutomation({ kiroRunning: false });
+    const flow = createSessionShortcutFlow(newSession, automation, createMediaChatFocusStrategy(automation));
+    await expect(flow.run()).rejects.toThrow();
+    expect(keystrokes(automation)).toEqual([]);
+  });
+
+  // **Validates: Requirements 25.4**
+  it("is inert while its entry is verified: false", () => {
+    const unverified = { ...SESSIONS_SHORTCUTS, "sessions.new": { ...newSession, verified: false } };
+    const key = sessionsKey("sessions.new", { art: "new_session" }, unverified);
+    expect(key.inert).toBe(true);
+    expect(isKeyAvailable(key, SHIPPED_PHASE)).toBe(false);
+    const automation = new FakeAutomation();
+    const ids = createSessionShortcutFlows(automation, createMediaChatFocusStrategy(automation), unverified).map(
+      ([id]) => id,
+    );
+    expect(ids).not.toContain("sessions.new");
+  });
+
+  // **Validates: Requirements 25.6**
+  it("works on the Sessions drawer opened from home and from the working screen", async () => {
+    for (const working of [false, true]) {
+      const automation = new FakeAutomation();
+      const runner = new ActionRunner({
+        flows: Object.fromEntries(createSessionShortcutFlows(automation, createMediaChatFocusStrategy(automation))),
+      });
+      const pending: Promise<unknown>[] = [];
+      const registry = new DrawerRegistry(LAYOUT, { iconsDir: ICONS_DIR, flowIds: ACTION_IDS });
+      const store = new DeckStore({
+        registry,
+        phase: SHIPPED_PHASE,
+        now: () => 1000,
+        onEffect: (e) => {
+          if (e.type === "RUN") pending.push(runner.run(e.action));
+        },
+      });
+      if (working) store.hookEvent({ type: "SUBMIT", id: "sess_a" });
+      store.press(posOfIndex(homeIndex("home.sessions")));
+      store.press(posOfIndex(LAYOUT.drawers.sessions.findIndex((k) => k.id === "sessions.new")));
+      await Promise.all(pending);
+      expect(pending).toHaveLength(1);
+      expect(keystrokes(automation)).toEqual([{ key: "t", modifiers: ["cmd"] }]);
       expect(store.getSnapshot().router.drawer).toBe("sessions");
     }
   });

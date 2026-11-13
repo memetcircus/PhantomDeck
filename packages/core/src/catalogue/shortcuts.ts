@@ -4,7 +4,8 @@
  * Every candidate is a binding declared in the kiro-agent extension's
  * `package.json` (1.1.873 on Kiro 1.4.154). A declared binding is not a tested
  * one, so every entry starts `verified: false` (R25.2). Verified so far:
- * Previous Tab (task 26.2), Next Tab (task 26.3) and Find in Chat (task 26.4).
+ * Previous Tab (task 26.2), Next Tab (task 26.3), Find in Chat (task 26.4) and
+ * New Session (task 26.5).
  * A key whose entry is not verified renders its placeholder and ignores
  * presses (R25.4): the layout derives the key's `inert` flag from this
  * catalogue.
@@ -14,8 +15,9 @@
  * result and the Kiro version there.
  *
  * Cmd+L and Cmd+Shift+L never appear here as shortcuts: only the
- * ChatFocusStrategy module sends them (R15.6, R16.7). The Cmd+Shift+L
- * alternative for New Session is recorded as a note only (Open Question 10).
+ * ChatFocusStrategy module sends them (R15.6, R16.7). The owner chose Cmd+T
+ * for New Session (task 26.5); the Cmd+Shift+L alternative is recorded as a
+ * note only.
  */
 import type { Shortcut } from "../automation/shortcut";
 import type { ActionId } from "../layout/types";
@@ -50,8 +52,8 @@ export const SESSIONS_SHORTCUTS: Readonly<Record<SessionsActionId, ShortcutDef>>
     candidate: { key: "t", modifiers: ["cmd"] },
     command: "kiroAgent.newSession",
     when: CHAT_TAB_WHEN,
-    verified: false,
-    note: "Needs chat focus first. Alternative: Cmd+Shift+L opened a new session with no file chip on Kiro 1.4.86 (spike S5). The choice is open.",
+    verified: true,
+    note: "Verified by hand with the chat input focused on Kiro 1.4.178 (2026-11-13, task 26.5): it opens a new session with no file chip, so the active file is not attached (R25.5). The owner chose Cmd+T over Cmd+Shift+L, which opened a new session with no file chip on Kiro 1.4.86 (spike S5) and was not re-tested on 1.4.178. The unfocused case was not reported.",
   },
   "sessions.previous-tab": {
     id: "sessions.previous-tab",

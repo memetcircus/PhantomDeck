@@ -114,7 +114,12 @@ describe("Sessions opener in Phase 2 (task 24.1)", () => {
   });
 });
 
-const VERIFIED: readonly string[] = ["sessions.previous-tab", "sessions.next-tab", "sessions.find-in-chat"];
+const VERIFIED: readonly string[] = [
+  "sessions.new",
+  "sessions.previous-tab",
+  "sessions.next-tab",
+  "sessions.find-in-chat",
+];
 
 describe("Phase 2 keys that are not verified or wired stay inert (R25.2 to R25.4)", () => {
   const pages: Array<[DrawerId | "home", readonly KeyDef[]]> = [
@@ -124,9 +129,8 @@ describe("Phase 2 keys that are not verified or wired stay inert (R25.2 to R25.4
 
   it("marks every unverified Sessions shortcut and every Stats key inert, and nothing else", () => {
     const inert = pages.flatMap(([, page]) => page.filter((k) => k.inert === true).map((k) => k.id));
-    // Previous Tab (26.2), Next Tab (26.3) and Find in Chat (26.4) are verified and live.
+    // Previous Tab (26.2), Next Tab (26.3), Find in Chat (26.4) and New Session (26.5) are verified and live.
     expect(inert).toEqual([
-      "sessions.new",
       "sessions.close",
       "stats.context",
       "stats.media",
@@ -153,7 +157,7 @@ describe("Phase 2 keys that are not verified or wired stay inert (R25.2 to R25.4
         expect(store.getSnapshot().router.drawer).toBe(drawer);
         for (let i = 1; i < 15; i += 1) {
           const id = LAYOUT.drawers[drawer][i]!.id;
-          if (VERIFIED.includes(id)) continue; // verified, tasks 26.2 to 26.4
+          if (VERIFIED.includes(id)) continue; // verified, tasks 26.2 to 26.5
           expect(store.press(posOfIndex(i))).toBeUndefined();
         }
         expect(store.getSnapshot().router.drawer).toBe(drawer);
@@ -220,7 +224,7 @@ describe("scene scheduler and the Sessions drawer (R14.11)", () => {
     const drawn = t.images.slice(opened);
     expect(drawn.some((c) => c.image.startsWith("tile:"))).toBe(false);
     // Inert shortcut keys draw their unavailable placeholder.
-    expect(t.images.some((c) => c.image === "img:sessions.new:false")).toBe(true);
+    expect(t.images.some((c) => c.image === "img:sessions.close:false")).toBe(true);
     expect(t.images.some((c) => c.image === "img:sessions.back:true")).toBe(true);
 
     const resumed = t.images.length;
