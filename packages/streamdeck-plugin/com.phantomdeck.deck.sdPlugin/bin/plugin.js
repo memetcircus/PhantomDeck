@@ -9353,6 +9353,56 @@ const PROMPT_CATALOGUE = {
 const PROMPTS = Object.fromEntries(Object.entries(PROMPT_CATALOGUE).filter(([id]) => !id.startsWith("snippet.")));
 const SNIPPETS = Object.fromEntries(Object.entries(PROMPT_CATALOGUE).filter(([id]) => id.startsWith("snippet.")));
 
+const CHAT_TAB_WHEN = "kiroAgent.chatFocus && !kiroAgent.attachedSessionWindow";
+const SESSIONS_SHORTCUTS = {
+    "sessions.new": {
+        id: "sessions.new",
+        label: "New Session",
+        candidate: { key: "t", modifiers: ["cmd"] },
+        command: "kiroAgent.newSession",
+        when: CHAT_TAB_WHEN,
+        verified: true,
+        note: "Verified by hand with the chat input focused on Kiro 1.4.178 (2026-11-13, task 26.5): it opens a new session with no file chip, so the active file is not attached (R25.5). The owner chose Cmd+T over Cmd+Shift+L, which opened a new session with no file chip on Kiro 1.4.86 (spike S5) and was not re-tested on 1.4.178. The unfocused case was not reported.",
+    },
+    "sessions.previous-tab": {
+        id: "sessions.previous-tab",
+        label: "Previous Tab",
+        candidate: { key: "left", modifiers: ["cmd", "opt"] },
+        command: "kiroAgent.chat.previousSessionTab",
+        when: CHAT_TAB_WHEN,
+        verified: true,
+        note: "Verified by hand with the chat input focused on Kiro 1.4.178 (2026-11-13, task 26.2). The unfocused case was not reported.",
+    },
+    "sessions.next-tab": {
+        id: "sessions.next-tab",
+        label: "Next Tab",
+        candidate: { key: "right", modifiers: ["cmd", "opt"] },
+        command: "kiroAgent.chat.nextSessionTab",
+        when: CHAT_TAB_WHEN,
+        verified: true,
+        note: "Verified by hand with the chat input focused on Kiro 1.4.178 (2026-11-13, task 26.3). The unfocused case was not reported.",
+    },
+    "sessions.close": {
+        id: "sessions.close",
+        label: "Close Session",
+        candidate: { key: "w", modifiers: ["cmd"] },
+        command: "kiroAgent.chat.closeSessionTab",
+        when: CHAT_TAB_WHEN,
+        verified: true,
+        note: "Verified by hand with the chat input focused on Kiro 1.4.178 (2026-11-13, task 26.6): it closes the session tab. The unfocused case was not reported; outside chat focus, Cmd+W may close an editor tab or a window. Open Question 9: the owner chose a single press, no double-press confirmation.",
+    },
+    "sessions.find-in-chat": {
+        id: "sessions.find-in-chat",
+        label: "Find in Chat",
+        candidate: { key: "f", modifiers: ["cmd"] },
+        command: "kiroAgent.chat.openSearch",
+        when: "kiroAgent.chatFocus",
+        verified: true,
+        note: "Verified by hand with the chat input focused on Kiro 1.4.178 (2026-11-13, task 26.4): it opens search in the chat. The unfocused case was not reported.",
+    },
+};
+const SESSIONS_SHORTCUT_IDS = Object.keys(SESSIONS_SHORTCUTS);
+
 const PAGE_SIZE = 15;
 const COLUMNS = 5;
 /** Tile index of a position: row * 5 + column. */
@@ -9428,12 +9478,16 @@ const ACTION_IDS = [
     "stats.credits",
     "stats.model",
 ];
+/** `isAvailable(key)`: shipped in `phase` and not inert (R3.6, R25.4). */
+const isKeyAvailable = (key, phase) => key.availableFrom <= phase && key.inert !== true;
 const withOptions = (key, opts) => {
     const out = { ...key, availableFrom: opts.phase ?? 1 };
     if (opts.art !== undefined)
         out.art = opts.art;
     if (opts.excludeFromAnimation)
         out.excludeFromAnimation = true;
+    if (opts.inert === true)
+        out.inert = true;
     return out;
 };
 const action = (id, label, actionId, opts = {}) => withOptions({ id, label, kind: "action", action: actionId, availableFrom: 1 }, opts);
@@ -9468,6 +9522,19 @@ function drawer(id, keys) {
     return page;
 }
 const PHASE_2 = { phase: 2 };
+/**
+ * Phase 2 key whose feature is not verified (Sessions shortcuts, R25.2 to R25.4)
+ * or not wired yet (Stats, task 27.4). It stays a placeholder and ignores presses.
+ */
+const PHASE_2_INERT = { phase: 2, inert: true };
+/**
+ * Sessions shortcut key. It is inert until its catalogue entry is verified
+ * (R25.2, R25.4), so a verification task flips one flag in the catalogue only.
+ */
+function sessionsKey(id, opts = {}, catalogue = SESSIONS_SHORTCUTS) {
+    const def = catalogue[id];
+    return action(id, def.label, id, def.verified ? { ...opts, ...PHASE_2 } : { ...opts, ...PHASE_2_INERT });
+}
 const LAYOUT = {
     home: [
         // Row 0
@@ -9523,11 +9590,11 @@ const LAYOUT = {
             action("git.log", "Git Log", "git.log", { art: "git_log" }),
         ]),
         sessions: drawer("sessions", [
-            action("sessions.new", "New Session", "sessions.new", { art: "new_session", ...PHASE_2 }),
-            action("sessions.previous-tab", "Previous Tab", "sessions.previous-tab", PHASE_2),
-            action("sessions.next-tab", "Next Tab", "sessions.next-tab", PHASE_2),
-            action("sessions.close", "Close Session", "sessions.close", PHASE_2),
-            action("sessions.find-in-chat", "Find in Chat", "sessions.find-in-chat", PHASE_2),
+            sessionsKey("sessions.new", { art: "new_session" }),
+            sessionsKey("sessions.previous-tab", { art: "previous" }),
+            sessionsKey("sessions.next-tab", { art: "next_tab" }),
+            sessionsKey("sessions.close", { art: "close_session" }),
+            sessionsKey("sessions.find-in-chat", { art: "Find_In" }),
         ]),
         specs: drawer("specs", [
             action("specs.start", "Start Spec", "specs.start", { art: "start_spec" }),
@@ -9540,10 +9607,10 @@ const LAYOUT = {
             action("specs.generate", "Generate Spec", "specs.generate", { art: "generate_spec" }),
         ]),
         stats: drawer("stats", [
-            stat("stats.context", "Context %", "stats.context", PHASE_2),
-            stat("stats.media", "Media count", "stats.media", PHASE_2),
-            stat("stats.credits", "Credits this session", "stats.credits", PHASE_2),
-            stat("stats.model", "Model", "stats.model", PHASE_2),
+            stat("stats.context", "Context %", "stats.context", PHASE_2_INERT),
+            stat("stats.media", "Media count", "stats.media", PHASE_2_INERT),
+            stat("stats.credits", "Credits this session", "stats.credits", PHASE_2_INERT),
+            stat("stats.model", "Model", "stats.model", PHASE_2_INERT),
         ]),
         // Stub for phantomdeck-cli, replaced through DrawerRegistry.contribute (R27).
         // It has no action id, so it is an `empty` key that carries a label.
@@ -9697,7 +9764,7 @@ function route(state, event, layout, phase) {
 function press(state, pos, layout, phase) {
     const page = state.drawer === null ? layout.home : layout.drawers[state.drawer];
     const key = page[posIndex(pos)];
-    if (key === undefined || key.kind === "empty" || key.availableFrom > phase) {
+    if (key === undefined || key.kind === "empty" || !isKeyAvailable(key, phase)) {
         return [state, null];
     }
     if (key.kind === "back") {
@@ -9740,11 +9807,15 @@ const STOP_SUPPRESSION_MS = 5000;
 function createWorkState() {
     return { sessions: new Map(), suppressUntil: 0, lastSubmitted: null };
 }
-/** Sets a deadline and moves the session to the end of the refresh order. */
-function refreshed(sessions, id, deadline) {
+/**
+ * Sets a deadline and moves the session to the end of the refresh order.
+ * A new `cwd` replaces the stored one; without one, the stored `cwd` is kept.
+ */
+function refreshed(sessions, id, deadline, cwd) {
+    const keptCwd = cwd ?? sessions.get(id)?.cwd;
     const next = new Map(sessions);
     next.delete(id);
-    next.set(id, { deadline });
+    next.set(id, keptCwd === undefined ? { deadline } : { deadline, cwd: keptCwd });
     return next;
 }
 /** Pure reducer. Returns a new state and never mutates its input. */
@@ -9757,7 +9828,7 @@ function reduceWork(state, event, options = {}) {
                 return state;
             return {
                 ...state,
-                sessions: refreshed(state.sessions, event.id, event.now + timeout),
+                sessions: refreshed(state.sessions, event.id, event.now + timeout, event.cwd),
                 lastSubmitted: event.id,
             };
         }
@@ -9788,6 +9859,7 @@ function reduceWork(state, event, options = {}) {
         }
     }
 }
+/** True while any tracked session, from any workspace, is working. */
 function workActive(state) {
     return state.sessions.size > 0;
 }
@@ -9848,6 +9920,8 @@ class PromptGuard {
 const HOOK_BODY_LIMIT_BYTES = 64 * 1024;
 const HOOK_BIND_HOST = "127.0.0.1";
 const UNKNOWN_SESSION = "unknown";
+/** Longest accepted payload `cwd` (macOS PATH_MAX). A longer value is dropped, not rejected. */
+const HOOK_CWD_MAX_LENGTH = 1024;
 const PROMPT_SUBMIT_PATH = "/v1/hook/prompt-submit";
 const AGENT_STOP_PATH = "/v1/hook/agent-stop";
 const HEALTH_PATH = "/v1/health";
@@ -9980,7 +10054,13 @@ function createHookServer(options) {
         }
         // 8. Working directory: kept in memory by the caller, never logged.
         const rawCwd = typeof parsed === "object" && parsed !== null ? parsed.cwd : undefined;
-        const cwd = typeof rawCwd === "string" && rawCwd.startsWith("/") && !/[\u0000-\u001f]/.test(rawCwd) ? rawCwd : undefined;
+        // Optional metadata only: never logged at info level and never used to build a file path.
+        const cwd = typeof rawCwd === "string" &&
+            rawCwd.length <= HOOK_CWD_MAX_LENGTH &&
+            rawCwd.startsWith("/") &&
+            !/[\u0000-\u001f]/.test(rawCwd)
+            ? rawCwd
+            : undefined;
         // 9. Tracker.
         await (cwd === undefined ? callback(sessionId) : callback(sessionId, cwd));
         logger.debug("hook event", pathname, sessionId);
@@ -10149,7 +10229,7 @@ function resolveView(state, layout, phase) {
         return layout.drawers[drawer].map((key) => ({ kind: "key", key, page: drawer }));
     }
     return layout.home.map((key) => {
-        if (state.mode === "working" && !(key.excludeFromAnimation === true && key.availableFrom <= phase)) {
+        if (state.mode === "working" && !(key.excludeFromAnimation === true && isKeyAvailable(key, phase))) {
             return { kind: "scene" };
         }
         return { kind: "key", key, page: "home" };
@@ -10668,7 +10748,7 @@ class Renderer {
         }
     }
     drawKey(pos, cell) {
-        const { image } = this.opts.imageFor(cell.key, cell.key.availableFrom <= this.opts.phase);
+        const { image } = this.opts.imageFor(cell.key, isKeyAvailable(cell.key, this.opts.phase));
         this.write(this.opts.deck.setImage(pos, image));
         this.write(this.opts.deck.setTitle(pos, ""));
     }
@@ -10679,9 +10759,9 @@ class Renderer {
 
 /**
  * Highest key phase shipped. `isAvailable(key) = key.availableFrom <= SHIPPED_PHASE`.
- * A constant, not a config-file field. The release that ships Phase 2 raises it.
+ * A constant, not a config-file field. Phase 2 raised it to 2 (task 24.1). Inert keys stay unavailable in every phase.
  */
-const SHIPPED_PHASE = 1;
+const SHIPPED_PHASE = 2;
 const DEFAULT_THRESHOLDS = Object.freeze({
     ctxWorried: 60,
     ctxOnfire: 75,
@@ -11694,6 +11774,31 @@ function createTermToChatFlow(automation) {
             return { feedback: "ok" };
         }),
     };
+}
+
+/**
+ * Sessions drawer key (R25): focus Kiro's chat through the injected configured
+ * focus strategy, then press the verified binding once. Kiro's session bindings
+ * only apply when the chat has focus; from a file editor they would hit editor
+ * tabs. The flow never builds Cmd+L or Cmd+Shift+L itself (R15.6): only the
+ * strategy sends them. A failed activation throws before any keystroke.
+ */
+function createSessionShortcutFlow(def, automation, focus) {
+    return {
+        submitsPrompt: false,
+        run: async () => {
+            await focus.ensure();
+            await automation.pressShortcut({ key: def.candidate.key, modifiers: [...def.candidate.modifiers] });
+            return { feedback: "ok" };
+        },
+    };
+}
+/** Flows for the verified Sessions shortcuts only; unverified keys get none (R25.4). */
+function createSessionShortcutFlows(automation, focus, catalogue = SESSIONS_SHORTCUTS) {
+    return SESSIONS_SHORTCUT_IDS.filter((id) => catalogue[id].verified).map((id) => [
+        id,
+        createSessionShortcutFlow(catalogue[id], automation, focus),
+    ]);
 }
 
 const PASTE$3 = { key: "v", modifiers: ["cmd"] };
@@ -22133,6 +22238,8 @@ const askKiroComposition = createAskKiroComposition({
     additionalFlows: new Map([
         ["stop", stopFlow],
         ["term-to-chat", createTermToChatFlow(automation)],
+        // Verified Sessions shortcuts only (R25.4); activation-only focus, no Cmd+L.
+        ...createSessionShortcutFlows(automation, createChatFocusStrategy(automation, config)),
     ]),
 });
 const actionRunner = askKiroComposition.runner;
@@ -22153,8 +22260,9 @@ library.preload(store.getSnapshot().mood);
 const hookServer = createHookServer({
     port: config.httpPort,
     logger,
-    onSubmit: (id) => {
-        store.hookEvent({ type: "SUBMIT", id });
+    // Events from every workspace count (Open Question 17); cwd is session metadata only.
+    onSubmit: (id, cwd) => {
+        store.hookEvent(cwd === undefined ? { type: "SUBMIT", id } : { type: "SUBMIT", id, cwd });
     },
     onStop: (id) => {
         store.hookEvent({ type: "STOP_HOOK", id });
