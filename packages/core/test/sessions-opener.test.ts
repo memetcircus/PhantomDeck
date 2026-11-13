@@ -114,6 +114,8 @@ describe("Sessions opener in Phase 2 (task 24.1)", () => {
   });
 });
 
+const VERIFIED: readonly string[] = ["sessions.previous-tab", "sessions.next-tab", "sessions.find-in-chat"];
+
 describe("Phase 2 keys that are not verified or wired stay inert (R25.2 to R25.4)", () => {
   const pages: Array<[DrawerId | "home", readonly KeyDef[]]> = [
     ["home", LAYOUT.home],
@@ -122,11 +124,10 @@ describe("Phase 2 keys that are not verified or wired stay inert (R25.2 to R25.4
 
   it("marks every unverified Sessions shortcut and every Stats key inert, and nothing else", () => {
     const inert = pages.flatMap(([, page]) => page.filter((k) => k.inert === true).map((k) => k.id));
-    // Previous Tab (task 26.2) and Next Tab (task 26.3) are verified and live.
+    // Previous Tab (26.2), Next Tab (26.3) and Find in Chat (26.4) are verified and live.
     expect(inert).toEqual([
       "sessions.new",
       "sessions.close",
-      "sessions.find-in-chat",
       "stats.context",
       "stats.media",
       "stats.credits",
@@ -152,7 +153,7 @@ describe("Phase 2 keys that are not verified or wired stay inert (R25.2 to R25.4
         expect(store.getSnapshot().router.drawer).toBe(drawer);
         for (let i = 1; i < 15; i += 1) {
           const id = LAYOUT.drawers[drawer][i]!.id;
-          if (id === "sessions.previous-tab" || id === "sessions.next-tab") continue; // verified, tasks 26.2 and 26.3
+          if (VERIFIED.includes(id)) continue; // verified, tasks 26.2 to 26.4
           expect(store.press(posOfIndex(i))).toBeUndefined();
         }
         expect(store.getSnapshot().router.drawer).toBe(drawer);
