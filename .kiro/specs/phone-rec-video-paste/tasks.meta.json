@@ -1,0 +1,153 @@
+{
+  "pbtResults": {
+    "2. Write preservation property tests before the fix": {
+      "status": "passed",
+      "lastRunTimestamp": 1794407833892
+    }
+  },
+  "executionHistory": {
+    "1. Write the bug-condition exploration tests before the fix": [
+      {
+        "executionId": "c471ca78-9d3d-4293-84e9-a9dea3507ccd",
+        "chatSessionId": "sess_1ec57b13-25d5-4d70-8283-6bfa3d82e634",
+        "timestamp": 1794407109266
+      },
+      {
+        "executionId": "c471ca78-9d3d-4293-84e9-a9dea3507ccd",
+        "chatSessionId": "sess_1ec57b13-25d5-4d70-8283-6bfa3d82e634",
+        "timestamp": 1794407119936
+      },
+      {
+        "executionId": "c471ca78-9d3d-4293-84e9-a9dea3507ccd",
+        "chatSessionId": "sess_1ec57b13-25d5-4d70-8283-6bfa3d82e634",
+        "timestamp": 1794407255237
+      }
+    ],
+    "2. Write preservation property tests before the fix": [
+      {
+        "executionId": "c471ca78-9d3d-4293-84e9-a9dea3507ccd",
+        "chatSessionId": "sess_1ec57b13-25d5-4d70-8283-6bfa3d82e634",
+        "timestamp": 1794407109304
+      },
+      {
+        "executionId": "c471ca78-9d3d-4293-84e9-a9dea3507ccd",
+        "chatSessionId": "sess_1ec57b13-25d5-4d70-8283-6bfa3d82e634",
+        "timestamp": 1794407363746
+      },
+      {
+        "executionId": "c471ca78-9d3d-4293-84e9-a9dea3507ccd",
+        "chatSessionId": "sess_1ec57b13-25d5-4d70-8283-6bfa3d82e634",
+        "timestamp": 1794407864173
+      }
+    ],
+    "3.1 Replace the startup notification with the exact approved instruction": [
+      {
+        "executionId": "c471ca78-9d3d-4293-84e9-a9dea3507ccd",
+        "chatSessionId": "sess_1ec57b13-25d5-4d70-8283-6bfa3d82e634",
+        "timestamp": 1794407109342
+      },
+      {
+        "executionId": "c471ca78-9d3d-4293-84e9-a9dea3507ccd",
+        "chatSessionId": "sess_1ec57b13-25d5-4d70-8283-6bfa3d82e634",
+        "timestamp": 1794407975616
+      },
+      {
+        "executionId": "c471ca78-9d3d-4293-84e9-a9dea3507ccd",
+        "chatSessionId": "sess_1ec57b13-25d5-4d70-8283-6bfa3d82e634",
+        "timestamp": 1794408061056
+      }
+    ],
+    "3.2 Make accepted-video extraction and paste completion explicit": [
+      {
+        "executionId": "c471ca78-9d3d-4293-84e9-a9dea3507ccd",
+        "chatSessionId": "sess_1ec57b13-25d5-4d70-8283-6bfa3d82e634",
+        "timestamp": 1794407109361
+      },
+      {
+        "executionId": "c471ca78-9d3d-4293-84e9-a9dea3507ccd",
+        "chatSessionId": "sess_1ec57b13-25d5-4d70-8283-6bfa3d82e634",
+        "timestamp": 1794408195889
+      },
+      {
+        "executionId": "c471ca78-9d3d-4293-84e9-a9dea3507ccd",
+        "chatSessionId": "sess_1ec57b13-25d5-4d70-8283-6bfa3d82e634",
+        "timestamp": 1794408386825
+      }
+    ],
+    "3.3 Route post-upload failures through safe visible feedback": [
+      {
+        "executionId": "c471ca78-9d3d-4293-84e9-a9dea3507ccd",
+        "chatSessionId": "sess_1ec57b13-25d5-4d70-8283-6bfa3d82e634",
+        "timestamp": 1794407109390
+      },
+      {
+        "executionId": "c471ca78-9d3d-4293-84e9-a9dea3507ccd",
+        "chatSessionId": "sess_1ec57b13-25d5-4d70-8283-6bfa3d82e634",
+        "timestamp": 1794408505935
+      },
+      {
+        "executionId": "c471ca78-9d3d-4293-84e9-a9dea3507ccd",
+        "chatSessionId": "sess_1ec57b13-25d5-4d70-8283-6bfa3d82e634",
+        "timestamp": 1794408700919
+      }
+    ],
+    "3.4 Rebuild and verify source/runtime bundle parity": [
+      {
+        "executionId": "c471ca78-9d3d-4293-84e9-a9dea3507ccd",
+        "chatSessionId": "sess_1ec57b13-25d5-4d70-8283-6bfa3d82e634",
+        "timestamp": 1794407109424
+      },
+      {
+        "executionId": "c471ca78-9d3d-4293-84e9-a9dea3507ccd",
+        "chatSessionId": "sess_1ec57b13-25d5-4d70-8283-6bfa3d82e634",
+        "timestamp": 1794408820667
+      },
+      {
+        "executionId": "c471ca78-9d3d-4293-84e9-a9dea3507ccd",
+        "chatSessionId": "sess_1ec57b13-25d5-4d70-8283-6bfa3d82e634",
+        "timestamp": 1794408956230
+      }
+    ],
+    "3.5 Re-run the bug-condition and preservation properties after the fix": [
+      {
+        "executionId": "c471ca78-9d3d-4293-84e9-a9dea3507ccd",
+        "chatSessionId": "sess_1ec57b13-25d5-4d70-8283-6bfa3d82e634",
+        "timestamp": 1794407109449
+      },
+      {
+        "executionId": "c471ca78-9d3d-4293-84e9-a9dea3507ccd",
+        "chatSessionId": "sess_1ec57b13-25d5-4d70-8283-6bfa3d82e634",
+        "timestamp": 1794409085212
+      },
+      {
+        "executionId": "c471ca78-9d3d-4293-84e9-a9dea3507ccd",
+        "chatSessionId": "sess_1ec57b13-25d5-4d70-8283-6bfa3d82e634",
+        "timestamp": 1794409163466
+      }
+    ],
+    "4. Checkpoint - Validate the complete Phone Rec bugfix": [
+      {
+        "executionId": "c471ca78-9d3d-4293-84e9-a9dea3507ccd",
+        "chatSessionId": "sess_1ec57b13-25d5-4d70-8283-6bfa3d82e634",
+        "timestamp": 1794407109477
+      },
+      {
+        "executionId": "c471ca78-9d3d-4293-84e9-a9dea3507ccd",
+        "chatSessionId": "sess_1ec57b13-25d5-4d70-8283-6bfa3d82e634",
+        "timestamp": 1794409289454
+      },
+      {
+        "executionId": "c471ca78-9d3d-4293-84e9-a9dea3507ccd",
+        "chatSessionId": "sess_1ec57b13-25d5-4d70-8283-6bfa3d82e634",
+        "timestamp": 1794409656919
+      }
+    ],
+    "3. Implement the Phone Rec notification and accepted-video handoff fix": [
+      {
+        "executionId": "c471ca78-9d3d-4293-84e9-a9dea3507ccd",
+        "chatSessionId": "sess_1ec57b13-25d5-4d70-8283-6bfa3d82e634",
+        "timestamp": 1794409163528
+      }
+    ]
+  }
+}
