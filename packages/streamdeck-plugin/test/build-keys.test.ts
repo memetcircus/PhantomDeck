@@ -5,7 +5,8 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import sharp from "sharp";
 import { LAYOUT } from "@phantomdeck/core";
-import { buildKeyIcons, referencedIcons } from "../scripts/build-assets";
+import { STATS_FRAME_FILE, STATS_FRAME_ICON } from "@phantomdeck/core";
+import { buildKeyIcons, buildStatsFrame, referencedIcons } from "../scripts/build-assets";
 
 const repoRoot = path.resolve(__dirname, "../../..");
 const iconsDir = path.join(repoRoot, "assets", "icons");
@@ -81,7 +82,7 @@ describe("key icon build step", () => {
     const warnings: string[] = [];
     const referenced = new Set(referencedIcons(LAYOUT));
     const onDisk = (await readdir(iconsDir)).filter((f) => f.endsWith(".png")).map((f) => f.slice(0, -4));
-    const expected = onDisk.filter((n) => !referenced.has(n));
+    const expected = onDisk.filter((n) => !referenced.has(n) && n !== STATS_FRAME_ICON);
     await buildKeyIcons({ layout: LAYOUT, iconsDir, outDir: await tmp(), warn: (m) => warnings.push(m) });
     expect(warnings.length).toBe(expected.length);
     for (const n of expected) expect(warnings.some((w) => w.includes(`${n}.png`))).toBe(true);
@@ -89,5 +90,27 @@ describe("key icon build step", () => {
 
   it("refuses to write into the icons directory", async () => {
     await expect(buildKeyIcons({ layout: LAYOUT, iconsDir, outDir: iconsDir })).rejects.toThrow();
+  });
+});
+describe("Stats bone frame build step", () => {
+  it("writes a transparent 144x144 stats-frame.png and leaves assets/ untouched", async () => {
+    const before = await hashTree(path.join(repoRoot, "assets"));
+    const outDir = await tmp();
+    const dest = await buildStatsFrame({ iconsDir, outDir });
+    expect(path.basename(dest)).toBe(STATS_FRAME_FILE);
+    const meta = await sharp(dest).metadata();
+    expect([meta.format, meta.width, meta.height, meta.hasAlpha]).toEqual(["png", 144, 144, true]);
+    expect(await hashTree(path.join(repoRoot, "assets"))).toBe(before);
+  });
+  it("keeps the inner area transparent so text stays readable", async () => {
+    const dest = await buildStatsFrame({ iconsDir, outDir: await tmp() });
+    const { data } = await sharp(dest).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    // Gauge text and bar live inside x 20..124, y 44..116.
+    for (let y = 44; y <= 116; y += 1) {
+      for (let x = 20; x <= 124; x += 1) expect(data[(y * 144 + x) * 4 + 3]).toBeLessThan(40);
+    }
+  });
+  it("refuses to write into the icons directory", async () => {
+    await expect(buildStatsFrame({ iconsDir, outDir: iconsDir })).rejects.toThrow();
   });
 });

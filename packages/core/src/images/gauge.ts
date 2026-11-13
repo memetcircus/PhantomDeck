@@ -2,7 +2,7 @@
 import { DEFAULT_THRESHOLDS, type Thresholds } from "../config/defaults.js";
 import { severity } from "../health/mood.js";
 import { escapeXml, normalTileSvg } from "./placeholder.js";
-import { estimateWidth, MAX_TEXT_WIDTH_PX, wrapLabel } from "./text-wrap.js";
+import { estimateWidth, wrapLabel } from "./text-wrap.js";
 
 /** Bar color steps, as fractions in [0, 1]. */
 export interface GaugeSteps {
@@ -29,10 +29,17 @@ export const GAUGE_COLORS = Object.freeze({
 export const UNKNOWN_VALUE = "--";
 
 /** Bar track geometry. */
-export const BAR_X = 16;
-export const BAR_Y = 114;
-export const BAR_WIDTH = 112;
+// Inner area of the bone frame (assets/icons/frame.png at 144 px), measured from its alpha:
+// x 19..124, y 21..125. Text and bar stay inside it so the bones do not cover them.
+export const INNER_LEFT = 20;
+export const INNER_RIGHT = 124;
+export const BAR_X = 24;
+export const BAR_Y = 104;
+export const BAR_WIDTH = 96;
 export const BAR_HEIGHT = 12;
+/** Widest value text that fits between the bones. */
+export const VALUE_MAX_WIDTH = 98;
+export const VALUE_CENTER_Y = 70;
 
 const TITLE_FONT_SIZE = 15;
 const VALUE_FONT_SIZES = [40, 34, 28] as const;
@@ -64,30 +71,31 @@ export function barFillWidth(fraction: number): number {
 
 function titleText(title: string): string {
   const text = title.replace(/\s+/g, " ").trim().toUpperCase();
-  const limit = Math.floor(MAX_TEXT_WIDTH_PX / estimateWidth(1, TITLE_FONT_SIZE) + 1e-9);
+  const limit = Math.floor(VALUE_MAX_WIDTH / estimateWidth(1, TITLE_FONT_SIZE) + 1e-9);
   const line = text.length <= limit ? text : text.slice(0, limit - 1).trimEnd() + ELLIPSIS;
-  return `<text x="72" y="32" ${FONT} font-size="${TITLE_FONT_SIZE}" letter-spacing="1" fill="${TEXT_COLOR}" fill-opacity="0.85">${escapeXml(line)}</text>`;
+  return `<text x="72" y="40" ${FONT} font-size="${TITLE_FONT_SIZE}" letter-spacing="1" fill="${TEXT_COLOR}" fill-opacity="0.85">${escapeXml(line)}</text>`;
 }
 
+/** True when `text` fits on one line at the smallest single-line value size. */
+export function fitsSingleLine(text: string): boolean {
+  return estimateWidth(text.length, VALUE_FONT_SIZES[VALUE_FONT_SIZES.length - 1]!) <= VALUE_MAX_WIDTH;
+}
+const PAINT = `fill="${TEXT_COLOR}" stroke="${OUTLINE}" stroke-width="3" paint-order="stroke"`;
+/** One `<text>` line. Every line is its own element: the deck's SVG renderer is not known to draw `<tspan>` with its own x and y. */
+export function valueLine(text: string, size: number, x: number, y: number, anchor: "middle" | "start" = "middle"): string {
+  const font = FONT.replace('text-anchor="middle"', `text-anchor="${anchor}"`);
+  return `<text x="${x}" y="${y.toFixed(1)}" ${font} font-size="${size}" ${PAINT}>${escapeXml(text)}</text>`;
+}
 function valueText(value: string): string {
   const text = value.replace(/\s+/g, " ").trim();
-  const centerY = 74;
-  const paint = `fill="${TEXT_COLOR}" stroke="${OUTLINE}" stroke-width="3" paint-order="stroke"`;
-  const single = VALUE_FONT_SIZES.find((size) => estimateWidth(text.length, size) <= MAX_TEXT_WIDTH_PX);
-  if (single !== undefined) {
-    const y = (centerY + single * 0.35).toFixed(1);
-    return `<text x="72" y="${y}" ${FONT} font-size="${single}" ${paint}>${escapeXml(text)}</text>`;
-  }
-  // Long values (for example a model id) wrap to at most two lines, like placeholder labels.
+  const single = VALUE_FONT_SIZES.find((size) => estimateWidth(text.length, size) <= VALUE_MAX_WIDTH);
+  if (single !== undefined) return valueLine(text, single, 72, VALUE_CENTER_Y + single * 0.35);
+  // Long values wrap to at most two lines, like placeholder labels (the model key scrolls instead).
   const w = wrapLabel(text);
   const lineHeight = Math.round(w.fontSize * 1.15);
-  const firstBaseline = centerY - (lineHeight * (w.lines.length - 1)) / 2 + w.fontSize * 0.35;
-  const tspans = w.lines
-    .map((line, i) => `<tspan x="72" y="${(firstBaseline + i * lineHeight).toFixed(1)}">${escapeXml(line)}</tspan>`)
-    .join("");
-  return `<text ${FONT} font-size="${w.fontSize}" ${paint}>${tspans}</text>`;
+  const firstBaseline = VALUE_CENTER_Y - (lineHeight * (w.lines.length - 1)) / 2 + w.fontSize * 0.35;
+  return w.lines.map((line, i) => valueLine(line, w.fontSize, 72, firstBaseline + i * lineHeight)).join("");
 }
-
 function barRects(fraction: number, steps: GaugeSteps): string {
   const width = barFillWidth(fraction);
   const r = BAR_HEIGHT / 2;
@@ -102,13 +110,21 @@ function barRects(fraction: number, steps: GaugeSteps): string {
  * a bottom bar filled to the fraction (clamped to [0, 1]). A null, undefined or blank value draws `--`.
  * `steps` selects the threshold axis; the default is the context axis.
  */
+export interface GaugeOptions {
+  /** PNG data URI of the bone frame. Without it the tile has the neon outline. */
+  frameUri?: string;
+  /** SVG that replaces the value text (the scrolling model name). */
+  valueLayer?: string;
+}
 export function gaugeSvg(
   title: string,
   value: string | null | undefined,
   fraction?: number,
   steps: GaugeSteps = contextGaugeSteps(),
+  options: GaugeOptions = {},
 ): string {
   const shown = value === null || value === undefined || value.trim() === "" ? UNKNOWN_VALUE : value;
   const f = clampFraction(fraction);
-  return normalTileSvg(titleText(title) + valueText(shown) + (f === undefined ? "" : barRects(f, steps)));
+  const layer = options.valueLayer ?? valueText(shown);
+  return normalTileSvg(titleText(title) + layer + (f === undefined ? "" : barRects(f, steps)), options.frameUri);
 }

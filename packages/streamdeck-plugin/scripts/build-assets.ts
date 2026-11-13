@@ -26,6 +26,8 @@ import {
   SCENE_FRAME_INTERVAL_MS,
   SCENE_PAUSE_MS,
   SCENE_SCALE,
+  STATS_FRAME_FILE,
+  STATS_FRAME_ICON,
   SOFT_SEAM_ENABLED,
   tileSvg,
 } from "@phantomdeck/core";
@@ -93,7 +95,8 @@ export async function buildKeyIcons(opts: BuildKeyIconsOptions): Promise<BuildKe
     .map((f) => f.slice(0, -4))
     .sort();
 
-  const unreferenced = onDisk.filter((n) => !referenced.includes(n));
+  // The Stats bone frame is not a key icon; buildStatsFrame handles it.
+  const unreferenced = onDisk.filter((n) => !referenced.includes(n) && n !== STATS_FRAME_ICON);
   for (const name of unreferenced) warn(`Unreferenced icon: ${name}.png is not used by the layout`);
 
   await mkdir(outDir, { recursive: true });
@@ -117,6 +120,25 @@ export async function buildKeyIcons(opts: BuildKeyIconsOptions): Promise<BuildKe
   return { written, unreferenced };
 }
 
+/**
+ * Downscales the Stats bone frame (`<iconsDir>/frame.png`, transparent) to 144x144 and writes
+ * `<outDir>/stats-frame.png`. The plugin embeds it in the gauge SVG. Never touches the original.
+ */
+export async function buildStatsFrame(opts: { iconsDir: string; outDir: string }): Promise<string> {
+  const iconsDir = path.resolve(opts.iconsDir);
+  const outDir = path.resolve(opts.outDir);
+  if (outDir === iconsDir || outDir.startsWith(iconsDir + path.sep)) {
+    throw new Error("Refusing to write the Stats frame into the icons source directory");
+  }
+  await mkdir(outDir, { recursive: true });
+  const png = await sharp(await readFile(path.join(iconsDir, `${STATS_FRAME_ICON}.png`)))
+    .resize(KEY_SIZE, KEY_SIZE, { kernel: sharp.kernel.lanczos3 })
+    .png({ compressionLevel: 9, adaptiveFiltering: false, palette: false, progressive: false })
+    .toBuffer();
+  const dest = path.join(outDir, STATS_FRAME_FILE);
+  await writeFile(dest, png);
+  return dest;
+}
 /** One generated tile the runtime resolver may ask for. */
 export interface TileSpec {
   kind: TileKind;
@@ -436,6 +458,8 @@ export async function main(): Promise<void> {
   process.stdout.write(`Wrote ${result.written.length} key icons\n`);
   const tiles = await buildPlaceholderTiles({ layout: LAYOUT, iconsDir: path.join(repoRoot, "assets", "icons"), outDir: out.keys });
   process.stdout.write(`Wrote ${tiles.length} placeholder tiles\n`);
+  await buildStatsFrame({ iconsDir: path.join(repoRoot, "assets", "icons"), outDir: out.keys });
+  process.stdout.write("Wrote the Stats bone frame\n");
   const scenes = await buildScenes({
     scenesSrcDir: path.join(repoRoot, "assets"),
     outDir: out.scenes,

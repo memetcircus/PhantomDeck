@@ -26,11 +26,16 @@ import {
   createStatsController,
   createStatsFlows,
   statsImageFor,
+  createStatsFrameLoader,
+  createModelFrameCache,
+  createModelMarquee,
+  STATS_FRAME_FILE,
+  STATS_MODEL_TITLE,
   loadConfig,
   sweepTempDirs,
   SHIPPED_PHASE,
 } from "@phantomdeck/core";
-import type { HealthPoller, Logger, StatsController } from "@phantomdeck/core";
+import type { HealthPoller, Logger, ModelMarquee, StatsController } from "@phantomdeck/core";
 import { PluginDeckPort } from "./deck-port";
 import { generatedKeysDir, generatedScenesDir } from "./generated-dir";
 import {
@@ -101,6 +106,7 @@ let lastWorkActive = false;
 let renderer: Renderer | undefined;
 let healthPoller: HealthPoller | undefined;
 let stats: StatsController | undefined;
+let modelMarquee: ModelMarquee | undefined;
 
 const store: DeckStore = new DeckStore({
   registry: drawers,
@@ -120,6 +126,8 @@ const store: DeckStore = new DeckStore({
     }
     // Starts and stops health polling with the work state (R11.7) and sets the mood (R12.7).
     healthPoller?.onSnapshot(snapshot);
+    // After the view: the marquee runs only on an open Stats drawer and stops on BACK, a lost key or work start.
+    modelMarquee?.sync();
   },
 });
 
@@ -143,11 +151,17 @@ stats = createStatsController({
   locator: healthSources.locator,
   reader: healthSources.reader,
   timer: nodeTimer,
-  onValues: () => renderer?.redrawStats(),
+  onValues: () => {
+    renderer?.redrawStats();
+    modelMarquee?.sync();
+  },
   logger,
 });
 const statsController = stats;
 
+// Bone frame behind the Stats keys, read once. Model frames are cached per label.
+const statsFrameUri = createStatsFrameLoader((path) => readFileSync(path), join(generatedKeysDir(pluginDir), STATS_FRAME_FILE));
+const modelFrames = createModelFrameCache(STATS_MODEL_TITLE, statsFrameUri);
 renderer = new Renderer({
   deck,
   registry: keyRegistry,
@@ -158,8 +172,24 @@ renderer = new Renderer({
   imageFor: createKeyImageResolver({
     keysDir: generatedKeysDir(pluginDir),
     readFile: (path) => readFileSync(path),
-    statImage: statsImageFor(() => statsController.values(), config.thresholds),
+    statImage: statsImageFor(() => statsController.values(), config.thresholds, {
+      frameUri: statsFrameUri,
+      modelFrames: (label) => modelFrames.get(label),
+    }),
   }),
+});
+// One timer for the scrolling model name. It draws only while the Stats drawer is open, idle and the key is visible.
+modelMarquee = createModelMarquee({
+  timer: nodeTimer,
+  target: () => {
+    const { router } = store.getSnapshot();
+    return router.mode === "idle" && router.drawer === "stats" ? renderer?.statsModelPos() : undefined;
+  },
+  frames: () => modelFrames.get(statsController.values().model),
+  draw: (pos, svg) => {
+    const uri = `data:image/svg+xml;base64,${Buffer.from(svg, "utf8").toString("base64")}`;
+    deck.setImage(pos, uri).catch(() => undefined);
+  },
 });
 renderer.attachScheduler(
   createSceneScheduler({
@@ -225,7 +255,10 @@ streamDeck.actions.registerAction(
     deck,
     runner: actionRunner,
     phoneGesture,
-    onKeyVisible: (pos) => renderer?.renderPosition(pos),
+    onKeyVisible: (pos) => {
+      renderer?.renderPosition(pos);
+      modelMarquee?.sync();
+    },
   }),
 );
 

@@ -13,6 +13,7 @@ import type { SessionLocator } from "../health/locator";
 import { DEFAULT_POLL_INTERVAL_MS, type PollTimer } from "../health/poller";
 import { sessionJsonPathFor, type HealthReader } from "../health/reader";
 import type { StoreSnapshot } from "../store";
+import { buildModelFrames, type MarqueeFrames } from "./marquee";
 import type { SessionId } from "../work/work-tracker";
 
 export interface StatsValues {
@@ -39,6 +40,35 @@ const TITLES: Readonly<Record<StatsActionId, string>> = {
   "stats.model": "Model",
 };
 
+/** Source icon name (`assets/icons/frame.png`) and generated file name of the bone frame behind the Stats keys. */
+export const STATS_FRAME_ICON = "frame";
+export const STATS_FRAME_FILE = "stats-frame.png";
+/**
+ * Loader for the downscaled bone frame as a PNG data URI. Reads the file once and caches the
+ * result, a failure included, so a missing file costs one read and the keys fall back to the neon outline.
+ */
+export function createStatsFrameLoader(readFile: (path: string) => Uint8Array, path: string): () => string | undefined {
+  let loaded = false;
+  let uri: string | undefined;
+  return () => {
+    if (!loaded) {
+      loaded = true;
+      try {
+        uri = `data:image/png;base64,${Buffer.from(readFile(path)).toString("base64")}`;
+      } catch {
+        uri = undefined;
+      }
+    }
+    return uri;
+  };
+}
+export interface StatsImageOptions {
+  /** Bone frame data URI, or undefined for the neon outline. */
+  frameUri?: () => string | undefined;
+  /** Cached model frames. Without it the frames are built on each call. */
+  modelFrames?: (label: string | null) => MarqueeFrames;
+}
+export const STATS_MODEL_TITLE = TITLES["stats.model"];
 const finite = (v: number | null): v is number => v !== null && Number.isFinite(v);
 
 /** Context percentage as a whole number with `%`, or null when unknown. */
@@ -65,21 +95,24 @@ export function statsKeySvg(
   id: StatsActionId,
   values: Readonly<StatsValues>,
   thresholds: Readonly<Thresholds> = DEFAULT_THRESHOLDS,
+  options: StatsImageOptions = {},
 ): string {
   const title = TITLES[id];
+  const frame = options.frameUri?.();
+  const gopts = frame === undefined ? {} : { frameUri: frame };
   switch (id) {
     case "stats.context": {
       const v = values.context;
-      return gaugeSvg(title, formatContext(v), finite(v) ? v / 100 : undefined, contextGaugeSteps(thresholds));
+      return gaugeSvg(title, formatContext(v), finite(v) ? v / 100 : undefined, contextGaugeSteps(thresholds), gopts);
     }
     case "stats.media": {
       const v = values.media;
-      return gaugeSvg(title, finite(v) ? String(v) : null, finite(v) ? v / 100 : undefined, mediaGaugeSteps(thresholds));
+      return gaugeSvg(title, finite(v) ? String(v) : null, finite(v) ? v / 100 : undefined, mediaGaugeSteps(thresholds), gopts);
     }
     case "stats.credits":
-      return gaugeSvg(title, formatCredits(values.credits));
+      return gaugeSvg(title, formatCredits(values.credits), undefined, undefined, gopts);
     case "stats.model":
-      return gaugeSvg(title, values.model);
+      return (options.modelFrames?.(values.model) ?? buildModelFrames(title, values.model, frame)).frames[0]!;
   }
 }
 
@@ -195,6 +228,7 @@ export function createStatsFlows(controller: Pick<StatsController, "refresh">): 
 export function statsImageFor(
   values: () => Readonly<StatsValues>,
   thresholds: Readonly<Thresholds> = DEFAULT_THRESHOLDS,
+  options: StatsImageOptions = {},
 ): (key: KeyDef) => string | undefined {
-  return (key) => (isStatsActionId(key.action) ? statsKeySvg(key.action, values(), thresholds) : undefined);
+  return (key) => (isStatsActionId(key.action) ? statsKeySvg(key.action, values(), thresholds, options) : undefined);
 }

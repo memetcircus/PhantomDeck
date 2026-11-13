@@ -83,8 +83,14 @@ export {
   statsSessionId,
   STATS_ACTION_IDS,
   UNKNOWN_STATS,
+  createStatsFrameLoader,
+  STATS_FRAME_FILE,
+  STATS_FRAME_ICON,
+  STATS_MODEL_TITLE,
 } from "./stats/stats";
-export type { StatsActionId, StatsController, StatsControllerOptions, StatsSessionSource, StatsValues } from "./stats/stats";
+export { buildModelFrames, createModelFrameCache, createModelMarquee } from "./stats/marquee";
+export type { MarqueeFrames, ModelMarquee } from "./stats/marquee";
+export type { StatsImageOptions, StatsActionId, StatsController, StatsControllerOptions, StatsSessionSource, StatsValues } from "./stats/stats";
 export type { FileStat, HealthFs, HealthReader, SessionHealth } from "./health/reader";
 export { loadConfig, defaultConfigPath, ensureDictationShortcut } from "./config/config";
 export { SHIPPED_PHASE, DEFAULT_THRESHOLDS } from "./config/defaults";

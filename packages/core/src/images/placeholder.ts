@@ -39,14 +39,19 @@ export function escapeXml(s: string): string {
     .replace(/'/g, "&apos;");
 }
 
-function tile(p: Palette, body: string): string {
+function tile(p: Palette, body: string, frameUri?: string): string {
+  // With a bone frame the frame replaces the neon outline: gradient, then the frame, then the body.
+  const outline =
+    frameUri === undefined
+      ? `<rect x="4" y="4" width="136" height="136" rx="14" ry="14" fill="none" stroke="${p.frame}" stroke-width="3" stroke-opacity="${p.frameOpacity}"/>`
+      : `<image x="0" y="0" width="${TILE_SIZE}" height="${TILE_SIZE}" href="${frameUri}" xlink:href="${frameUri}"/>`;
   return (
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${TILE_SIZE}" height="${TILE_SIZE}" viewBox="0 0 ${TILE_SIZE} ${TILE_SIZE}">` +
+    `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${TILE_SIZE}" height="${TILE_SIZE}" viewBox="0 0 ${TILE_SIZE} ${TILE_SIZE}">` +
     `<defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">` +
     `<stop offset="0" stop-color="${p.top}"/><stop offset="1" stop-color="${p.bottom}"/>` +
     `</linearGradient></defs>` +
     `<rect width="${TILE_SIZE}" height="${TILE_SIZE}" fill="url(#bg)"/>` +
-    `<rect x="4" y="4" width="136" height="136" rx="14" ry="14" fill="none" stroke="${p.frame}" stroke-width="3" stroke-opacity="${p.frameOpacity}"/>` +
+    outline +
     body +
     `</svg>`
   );
@@ -63,9 +68,12 @@ function labelBody(label: string, p: Palette): string {
   return `<text text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-weight="bold" font-size="${w.fontSize}" fill="${p.text}">${tspans}</text>`;
 }
 
-/** Normal dark-purple tile (gradient and neon frame) around `body`. Used by the Stats gauge. */
-export function normalTileSvg(body: string): string {
-  return tile(NORMAL, body);
+/**
+ * Normal dark-purple tile around `body`. Used by the Stats gauge. With `frameUri` (a PNG data URI,
+ * 144x144 with transparency) the bone frame is drawn over the gradient instead of the neon outline.
+ */
+export function normalTileSvg(body: string, frameUri?: string): string {
+  return tile(NORMAL, body, frameUri);
 }
 
 /** Key without finished art: dark-purple tile with a centered label. */

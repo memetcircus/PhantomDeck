@@ -94,6 +94,14 @@ export class Renderer {
     }
   }
 
+  /** Position of the visible, available Model key of the current view, or undefined. Used by the model marquee. */
+  statsModelPos(): Pos | undefined {
+    for (const pos of this.opts.registry.positions()) {
+      const cell = this.cells[posIndex(pos)];
+      if (cell?.kind === "key" && cell.key.action === "stats.model" && isKeyAvailable(cell.key, this.opts.phase)) return pos;
+    }
+    return undefined;
+  }
   /** Draws one position for the current state. Used when a key appears (R4.7, R14.10). */
   renderPosition(pos: Pos): void {
     const cell = this.cells[posIndex(pos)];
