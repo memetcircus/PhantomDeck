@@ -1,0 +1,92 @@
+/**
+ * Kiro IDE shortcuts behind the Sessions drawer keys (R25).
+ *
+ * Every candidate is a binding declared in the kiro-agent extension's
+ * `package.json` (1.1.873 on Kiro 1.4.154). A declared binding is not a tested
+ * one, so every entry starts `verified: false` (R25.2). A key whose entry is not
+ * verified renders its placeholder and ignores presses (R25.4): the layout
+ * derives the key's `inert` flag from this catalogue.
+ *
+ * Results of the manual checks live in `docs/kiro-shortcut-verification.md`
+ * (R25.3). A verification task flips `verified` only after it recorded the
+ * result and the Kiro version there.
+ *
+ * Cmd+L and Cmd+Shift+L never appear here as shortcuts: only the
+ * ChatFocusStrategy module sends them (R15.6, R16.7). The Cmd+Shift+L
+ * alternative for New Session is recorded as a note only (Open Question 10).
+ */
+import type { Shortcut } from "../automation/shortcut";
+import type { ActionId } from "../layout/types";
+
+export type SessionsActionId =
+  | "sessions.new"
+  | "sessions.previous-tab"
+  | "sessions.next-tab"
+  | "sessions.close"
+  | "sessions.find-in-chat";
+
+export interface ShortcutDef {
+  readonly id: SessionsActionId & ActionId;
+  readonly label: string;
+  /** Candidate binding, not a tested one. */
+  readonly candidate: Shortcut;
+  /** Command id declared in the kiro-agent `package.json`. */
+  readonly command: string;
+  /** Declared `when` condition. */
+  readonly when: string;
+  /** True only after a manual check is recorded in docs/kiro-shortcut-verification.md. */
+  readonly verified: boolean;
+  readonly note?: string;
+}
+
+const CHAT_TAB_WHEN = "kiroAgent.chatFocus && !kiroAgent.attachedSessionWindow";
+
+export const SESSIONS_SHORTCUTS: Readonly<Record<SessionsActionId, ShortcutDef>> = {
+  "sessions.new": {
+    id: "sessions.new",
+    label: "New Session",
+    candidate: { key: "t", modifiers: ["cmd"] },
+    command: "kiroAgent.newSession",
+    when: CHAT_TAB_WHEN,
+    verified: false,
+    note: "Needs chat focus first. Alternative: Cmd+Shift+L opened a new session with no file chip on Kiro 1.4.86 (spike S5). The choice is open.",
+  },
+  "sessions.previous-tab": {
+    id: "sessions.previous-tab",
+    label: "Previous Tab",
+    candidate: { key: "left", modifiers: ["cmd", "opt"] },
+    command: "kiroAgent.chat.previousSessionTab",
+    when: CHAT_TAB_WHEN,
+    verified: false,
+  },
+  "sessions.next-tab": {
+    id: "sessions.next-tab",
+    label: "Next Tab",
+    candidate: { key: "right", modifiers: ["cmd", "opt"] },
+    command: "kiroAgent.chat.nextSessionTab",
+    when: CHAT_TAB_WHEN,
+    verified: false,
+  },
+  "sessions.close": {
+    id: "sessions.close",
+    label: "Close Session",
+    candidate: { key: "w", modifiers: ["cmd"] },
+    command: "kiroAgent.chat.closeSessionTab",
+    when: CHAT_TAB_WHEN,
+    verified: false,
+    note: "Outside chat focus, Cmd+W may close an editor tab or a window (Open Question 9).",
+  },
+  "sessions.find-in-chat": {
+    id: "sessions.find-in-chat",
+    label: "Find in Chat",
+    candidate: { key: "f", modifiers: ["cmd"] },
+    command: "kiroAgent.chat.openSearch",
+    when: "kiroAgent.chatFocus",
+    verified: false,
+  },
+};
+
+export const SESSIONS_SHORTCUT_IDS = Object.keys(SESSIONS_SHORTCUTS) as SessionsActionId[];
+
+/** A Sessions key is live only when its shortcut is verified (R25.4). */
+export const isShortcutVerified = (id: SessionsActionId): boolean => SESSIONS_SHORTCUTS[id].verified;

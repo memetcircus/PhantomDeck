@@ -1,5 +1,7 @@
 import { action, back, empty, opener, stat } from "./types";
 import type { DrawerId, KeyDef, Layout, Page } from "./types";
+import { SESSIONS_SHORTCUTS } from "../catalogue/shortcuts";
+import type { SessionsActionId } from "../catalogue/shortcuts";
 
 /**
  * The single declaration of every page and key (R1). Reads like the tables in
@@ -20,6 +22,14 @@ const PHASE_2 = { phase: 2 } as const;
  * or not wired yet (Stats, task 27.4). It stays a placeholder and ignores presses.
  */
 const PHASE_2_INERT = { phase: 2, inert: true } as const;
+/**
+ * Sessions shortcut key. It is inert until its catalogue entry is verified
+ * (R25.2, R25.4), so a verification task flips one flag in the catalogue only.
+ */
+function sessionsKey(id: SessionsActionId, opts: { art?: string } = {}): KeyDef {
+  const def = SESSIONS_SHORTCUTS[id];
+  return action(id, def.label, id, def.verified ? { ...opts, ...PHASE_2 } : { ...opts, ...PHASE_2_INERT });
+}
 
 export const LAYOUT: Layout = {
   home: [
@@ -76,11 +86,11 @@ export const LAYOUT: Layout = {
       action("git.log", "Git Log", "git.log", { art: "git_log" }),
     ]),
     sessions: drawer("sessions", [
-      action("sessions.new", "New Session", "sessions.new", { art: "new_session", ...PHASE_2_INERT }),
-      action("sessions.previous-tab", "Previous Tab", "sessions.previous-tab", PHASE_2_INERT),
-      action("sessions.next-tab", "Next Tab", "sessions.next-tab", PHASE_2_INERT),
-      action("sessions.close", "Close Session", "sessions.close", PHASE_2_INERT),
-      action("sessions.find-in-chat", "Find in Chat", "sessions.find-in-chat", PHASE_2_INERT),
+      sessionsKey("sessions.new", { art: "new_session" }),
+      sessionsKey("sessions.previous-tab"),
+      sessionsKey("sessions.next-tab"),
+      sessionsKey("sessions.close"),
+      sessionsKey("sessions.find-in-chat"),
     ]),
     specs: drawer("specs", [
       action("specs.start", "Start Spec", "specs.start", { art: "start_spec" }),

@@ -3,6 +3,8 @@ export type { Logger } from "./logger";
 export { createSilentLogger } from "./logger";
 export { CATALOGUE, PROMPT_CATALOGUE, PROMPTS, SNIPPETS } from "./catalogue/prompts";
 export type { CatalogueEntryKind, PromptActionId, PromptDef } from "./catalogue/prompts";
+export { SESSIONS_SHORTCUTS, SESSIONS_SHORTCUT_IDS, isShortcutVerified } from "./catalogue/shortcuts";
+export type { SessionsActionId, ShortcutDef } from "./catalogue/shortcuts";
 export * from "./layout/types";
 export { LAYOUT } from "./layout/deck-layout";
 export { validateLayout, assertValidLayout } from "./layout/validate";
