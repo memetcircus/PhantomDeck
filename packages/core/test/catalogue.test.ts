@@ -9,6 +9,9 @@ const NEW_UNVERIFIED = [
   "git.resolve-conflicts",
   "specs.next-task",
   "specs.update",
+  "specs.check-done",
+  "specs.bugfix",
+  "specs.generate",
 ] as const satisfies readonly PromptActionId[];
 
 const promptActions = new Set<PromptActionId>([
@@ -24,6 +27,9 @@ const promptActions = new Set<PromptActionId>([
   "specs.understand-workspace",
   "specs.next-task",
   "specs.update",
+  "specs.check-done",
+  "specs.bugfix",
+  "specs.generate",
   "snippet.be-honest",
   "snippet.dont-code-yet",
   "snippet.show-options",

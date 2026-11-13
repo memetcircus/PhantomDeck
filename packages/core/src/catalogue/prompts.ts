@@ -52,7 +52,10 @@ export type PromptActionId =
   | "specs.start"
   | "specs.understand-workspace"
   | "specs.next-task"
-  | "specs.update";
+  | "specs.update"
+  | "specs.check-done"
+  | "specs.bugfix"
+  | "specs.generate";
 
 const snippet = (id: Exclude<PromptActionId, "go">, label: string, text: string): PromptDef => ({
   id,
@@ -67,12 +70,12 @@ const prompt = (
   id: Exclude<PromptActionId, `snippet.${string}`>,
   label: string,
   text: string,
-  options: Partial<Pick<PromptDef, "verified" | "fileContext">> = {},
+  options: Partial<Pick<PromptDef, "verified" | "fileContext" | "kind">> = {},
 ): PromptDef => ({
   id,
   label,
   text,
-  kind: "prompt",
+  kind: options.kind ?? "prompt",
   verified: options.verified ?? true,
   fileContext: options.fileContext ?? false,
 });
@@ -186,6 +189,27 @@ export const PROMPT_CATALOGUE: Readonly<Record<PromptActionId, PromptDef>> = {
     "Review the current implementation and update the spec to match what was built.",
     { verified: false },
   ),
+  // Activation-only Specs keys (R15.15-R15.21). None attaches the active editor file.
+  "specs.check-done": prompt(
+    "specs.check-done",
+    "Check Done",
+    "Check which tasks are already complete in the current spec, and mark the completed ones in tasks.md.",
+    { verified: false },
+  ),
+  // A template the user fills in: pasted without a leading space and without Enter.
+  "specs.bugfix": prompt(
+    "specs.bugfix",
+    "Bugfix Spec",
+    [
+      "Start a bugfix spec for this bug.",
+      "Reproduction steps:",
+      "Current behavior:",
+      "Expected behavior:",
+      "Must not change:",
+    ].join("\n"),
+    { verified: false, kind: "snippet" },
+  ),
+  "specs.generate": prompt("specs.generate", "Generate Spec", "Generate spec", { verified: false }),
 };
 
 /** Alias used by flows that treat prompts and snippets as one catalogue. */

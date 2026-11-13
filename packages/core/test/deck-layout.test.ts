@@ -55,7 +55,7 @@ describe("positions match the requirement tables (R1.5)", () => {
     rec: [[B, "Screen Rec", "Phone Rec", ".", "."], [".", ".", ".", ".", "."], [".", ".", ".", ".", "."]],
     git: [[B, "Commit", "Review Changes", "PR Description", "Resolve Conflicts"], ["Git Status", "Git Diff", "Git Log", ".", "."], [".", ".", ".", ".", "."]],
     sessions: [[B, "New Session", "Previous Tab", "Next Tab", "Close Session"], ["Find in Chat", ".", ".", ".", "."], [".", ".", ".", ".", "."]],
-    specs: [[B, "Start Spec", "Understand Workspace", "Next Task", "Update Spec"], [".", ".", ".", ".", "."], [".", ".", ".", ".", "."]],
+    specs: [[B, "Start Spec", "Understand Workspace", "Next Task", "Update Spec"], ["Check Done", "Bugfix Spec", "Generate Spec", ".", "."], [".", ".", ".", ".", "."]],
     stats: [[B, "Context %", "Media count", "Credits this session", "Model"], [".", ".", ".", ".", "."], [".", ".", ".", ".", "."]],
     // The stub key carries a label but is not a plain empty tile.
     "kiro-cli": [[B, "Kiro CLI", ".", ".", "."], [".", ".", ".", ".", "."], [".", ".", ".", ".", "."]],
@@ -106,6 +106,7 @@ describe("art versus placeholders match R3 (R3.7)", () => {
       "git:Commit=commit", "git:Review Changes=review_changes", "git:PR Description=pr_description", "git:Resolve Conflicts=resolve_conflicts",
       "git:Git Status=git_status", "git:Git Diff=git_diff", "git:Git Log=git_log",
       "specs:Start Spec=start_spec", "specs:Understand Workspace=understand", "specs:Next Task=next_task", "specs:Update Spec=update_spec",
+      "specs:Check Done=check_done", "specs:Bugfix Spec=bugfix_spec", "specs:Generate Spec=generate_spec",
       "sessions:New Session=new_session",
     ];
     expect([...withArt].sort()).toEqual([...backs, ...rest].sort());

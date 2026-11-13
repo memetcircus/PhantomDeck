@@ -7,6 +7,7 @@ import {
   createPromptSendFlows,
   createScreenshotFlow,
   createScreenRecordFlow,
+  createSnippetPasteFlow,
   createPhoneRecFlow,
   createStructFlow,
   createSnippetPasteFlows,
@@ -40,6 +41,8 @@ export interface AskKiroComposition {
   readonly runner: ActionRunner;
 }
 
+const ACTIVATION_ONLY_SPECS: ReadonlySet<string> = new Set(["specs.check-done", "specs.bugfix", "specs.generate"]);
+
 /** Creates the live prompt, snippet and Ask Kiro ActionRunner catalogue. */
 export function createAskKiroComposition(options: AskKiroCompositionOptions): AskKiroComposition {
   const focus = createChatFocusStrategy(options.automation, options.config);
@@ -49,12 +52,19 @@ export function createAskKiroComposition(options: AskKiroCompositionOptions): As
     focus,
     logger: options.logger,
   });
-  // Git prompts use the activation-only focus strategy; every other prompt uses the configured one.
+  // Git prompts and the Check Done, Bugfix Spec and Generate Spec keys use the
+  // activation-only focus strategy; every other prompt uses the configured one.
   const isGitPrompt = (id: string): boolean => id.startsWith("git.");
-  const promptFlows = [...createPromptSendFlows(options.automation, focus)].filter(([id]) => !isGitPrompt(id));
+  const isActivationOnly = (id: string): boolean => isGitPrompt(id) || ACTIVATION_ONLY_SPECS.has(id);
+  const promptFlows = [...createPromptSendFlows(options.automation, focus)].filter(([id]) => !isActivationOnly(id));
   const gitPromptFlows = Object.keys(PROMPTS)
     .filter(isGitPrompt)
     .map((id) => [id, createPromptSendFlow(PROMPTS[id as keyof typeof PROMPTS], options.automation, mediaFocus)] as const);
+  const specsFlows = [
+    ["specs.check-done", createPromptSendFlow(PROMPTS["specs.check-done"], options.automation, mediaFocus)],
+    ["specs.bugfix", createSnippetPasteFlow(PROMPTS["specs.bugfix"], options.automation, mediaFocus, { leadingSpace: false })],
+    ["specs.generate", createPromptSendFlow(PROMPTS["specs.generate"], options.automation, mediaFocus)],
+  ] as const;
   const snippetFlows = createSnippetPasteFlows(options.automation, mediaFocus);
   const phoneReceiver = options.phoneReceiver ?? createPhoneReceiver();
   const catalogue = new Map<string, ActionFlow>([
@@ -70,6 +80,7 @@ export function createAskKiroComposition(options: AskKiroCompositionOptions): As
     ...(options.phoneSetupFlow === undefined ? [] : [["rec.phone-setup", options.phoneSetupFlow] as const]),
     ...promptFlows,
     ...gitPromptFlows,
+    ...specsFlows,
     ["go", createPromptSendFlow(PROMPTS.go, options.automation, mediaFocus)],
     ["struct", createStructFlow(options.automation, mediaFocus)],
     ...snippetFlows,

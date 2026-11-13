@@ -355,3 +355,80 @@ describe("live Git drawer expansion", () => {
     }
   });
 });
+
+describe("live Specs drawer: Check Done, Bugfix Spec, Generate Spec", () => {
+  const NEW_SPEC_IDS = ["specs.check-done", "specs.bugfix", "specs.generate"] as const;
+
+  function recordingAutomation(): { automation: AutomationPort; calls: Array<{ method: string; args?: unknown[] }> } {
+    const automation = automationFixture();
+    const calls: Array<{ method: string; args?: unknown[] }> = [];
+    const snapshot = { kind: "pasteboard-snapshot", data: "clipboard before" } as const;
+    automation.activateKiro = async () => {
+      calls.push({ method: "activateKiro" });
+      return "ok";
+    };
+    automation.pasteboard.snapshot = async () => {
+      calls.push({ method: "pasteboard.snapshot" });
+      return snapshot;
+    };
+    automation.pasteboard.restore = async (value) => {
+      calls.push({ method: "pasteboard.restore", args: [value] });
+    };
+    automation.pasteboard.writeText = async (text) => {
+      calls.push({ method: "pasteboard.writeText", args: [text] });
+    };
+    automation.pressShortcut = async (shortcut) => {
+      calls.push({ method: "pressShortcut", args: [shortcut] });
+    };
+    return { automation, calls };
+  }
+
+  it("registers each new Specs action exactly once and every Specs key has a live flow", () => {
+    const composition = createAskKiroComposition({ automation: automationFixture(), config, logger });
+    const ids = [...composition.catalogue.keys()];
+    for (const id of NEW_SPEC_IDS) expect(ids.filter((x) => x === id)).toHaveLength(1);
+    for (const key of LAYOUT.drawers.specs) {
+      if (key.action !== undefined) expect(composition.catalogue.has(key.action)).toBe(true);
+    }
+  });
+
+  it.each(["specs.check-done", "specs.generate"] as const)(
+    "%s sends with activation-only focus under cmdL and restores the clipboard",
+    async (id) => {
+      const { automation, calls } = recordingAutomation();
+      const composition = createAskKiroComposition({ automation, config: { chatFocus: "cmdL" }, logger });
+      composition.runner.onSubmit();
+      await expect(composition.runner.run(id)).resolves.toEqual({ feedback: "ok" });
+      expect(calls).toEqual([
+        { method: "pasteboard.snapshot" },
+        { method: "activateKiro" },
+        { method: "pasteboard.writeText", args: [PROMPTS[id].text] },
+        { method: "pressShortcut", args: [{ key: "v", modifiers: ["cmd"] }] },
+        { method: "pressShortcut", args: [{ key: "return", modifiers: [] }] },
+        { method: "pasteboard.restore", args: [{ kind: "pasteboard-snapshot", data: "clipboard before" }] },
+      ]);
+    },
+  );
+
+  it("specs.bugfix pastes the exact template with no leading space and no Return under cmdL", async () => {
+    const { automation, calls } = recordingAutomation();
+    const composition = createAskKiroComposition({ automation, config: { chatFocus: "cmdL" }, logger });
+    await expect(composition.runner.run("specs.bugfix")).resolves.toEqual({ feedback: "ok" });
+    expect(calls).toEqual([
+      { method: "pasteboard.snapshot" },
+      { method: "activateKiro" },
+      { method: "pasteboard.writeText", args: [PROMPTS["specs.bugfix"].text] },
+      { method: "pressShortcut", args: [{ key: "v", modifiers: ["cmd"] }] },
+      { method: "pasteboard.restore", args: [{ kind: "pasteboard-snapshot", data: "clipboard before" }] },
+    ]);
+    expect(PROMPTS["specs.bugfix"].text.startsWith("Start a bugfix spec")).toBe(true);
+  });
+
+  it("keeps the configured focus strategy for the four existing Specs keys", async () => {
+    const { automation, calls } = recordingAutomation();
+    const composition = createAskKiroComposition({ automation, config: { chatFocus: "cmdL" }, logger });
+    composition.runner.onSubmit();
+    await expect(composition.runner.run("specs.start")).resolves.toEqual({ feedback: "ok" });
+    expect(calls).toContainEqual({ method: "pressShortcut", args: [{ key: "l", modifiers: ["cmd"] }] });
+  });
+});

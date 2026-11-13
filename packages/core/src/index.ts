@@ -103,6 +103,7 @@ export type {
   SnippetPasteActionId,
   SnippetPasteAutomation,
   SnippetPasteFocus,
+  SnippetPasteOptions,
 } from "./flows/paste-snippet";
 export { createStopFlow, createStopHandlers } from "./flows/stop";
 export {

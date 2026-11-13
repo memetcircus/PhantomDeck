@@ -18,20 +18,27 @@ const PASTE: Shortcut = { key: "v", modifiers: ["cmd"] };
  * Create a flow that inserts a snippet into Kiro without submitting it.
  *
  * ChatFocusStrategy owns Kiro activation and the configured focus shortcut.
- * The snippet flow only adds the leading space, pastes, and restores the
- * user's clipboard through the clipboard session.
+ * The snippet flow only adds the leading space (unless
+ * `options.leadingSpace` is false, as for the Bugfix Spec template), pastes,
+ * and restores the user's clipboard through the clipboard session.
  */
+export interface SnippetPasteOptions {
+  /** Prefix the text with one space. Defaults to true. */
+  readonly leadingSpace?: boolean;
+}
 export function createSnippetPasteFlow(
   snippet: PromptDef,
   automation: SnippetPasteAutomation,
   focus: SnippetPasteFocus,
+  options: SnippetPasteOptions = {},
 ): ActionFlow {
+  const text = options.leadingSpace === false ? snippet.text : ` ${snippet.text}`;
   return {
     submitsPrompt: false,
     run: async (): Promise<FlowResult> => {
       await withClipboard(automation, async () => {
         await focus.ensure();
-        await automation.pasteboard.writeText(` ${snippet.text}`);
+        await automation.pasteboard.writeText(text);
         await automation.pressShortcut(PASTE);
       });
       return { feedback: "ok" };

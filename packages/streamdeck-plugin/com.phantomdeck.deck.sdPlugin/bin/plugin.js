@@ -9299,7 +9299,7 @@ const prompt = (id, label, text, options = {}) => ({
     id,
     label,
     text,
-    kind: "prompt",
+    kind: options.kind ?? "prompt",
     verified: options.verified ?? true,
     fileContext: options.fileContext ?? false,
 });
@@ -9337,6 +9337,17 @@ const PROMPT_CATALOGUE = {
     "specs.understand-workspace": prompt("specs.understand-workspace", "Understand Workspace", "Analyze this workspace. Summarize what this project is, what the key folders and files are, and what context you need before helping me."),
     "specs.next-task": prompt("specs.next-task", "Next Task", "Review the current spec and identify the next task to implement.", { verified: false }),
     "specs.update": prompt("specs.update", "Update Spec", "Review the current implementation and update the spec to match what was built.", { verified: false }),
+    // Activation-only Specs keys (R15.15-R15.21). None attaches the active editor file.
+    "specs.check-done": prompt("specs.check-done", "Check Done", "Check which tasks are already complete in the current spec, and mark the completed ones in tasks.md.", { verified: false }),
+    // A template the user fills in: pasted without a leading space and without Enter.
+    "specs.bugfix": prompt("specs.bugfix", "Bugfix Spec", [
+        "Start a bugfix spec for this bug.",
+        "Reproduction steps:",
+        "Current behavior:",
+        "Expected behavior:",
+        "Must not change:",
+    ].join("\n"), { verified: false, kind: "snippet" }),
+    "specs.generate": prompt("specs.generate", "Generate Spec", "Generate spec", { verified: false }),
 };
 const PROMPTS = Object.fromEntries(Object.entries(PROMPT_CATALOGUE).filter(([id]) => !id.startsWith("snippet.")));
 const SNIPPETS = Object.fromEntries(Object.entries(PROMPT_CATALOGUE).filter(([id]) => id.startsWith("snippet.")));
@@ -9407,6 +9418,9 @@ const ACTION_IDS = [
     "specs.understand-workspace",
     "specs.next-task",
     "specs.update",
+    "specs.check-done",
+    "specs.bugfix",
+    "specs.generate",
     // stats (phase 2)
     "stats.context",
     "stats.media",
@@ -9519,6 +9533,10 @@ const LAYOUT = {
             action("specs.understand-workspace", "Understand Workspace", "specs.understand-workspace", { art: "understand" }),
             action("specs.next-task", "Next Task", "specs.next-task", { art: "next_task" }),
             action("specs.update", "Update Spec", "specs.update", { art: "update_spec" }),
+            // Row 1
+            action("specs.check-done", "Check Done", "specs.check-done", { art: "check_done" }),
+            action("specs.bugfix", "Bugfix Spec", "specs.bugfix", { art: "bugfix_spec" }),
+            action("specs.generate", "Generate Spec", "specs.generate", { art: "generate_spec" }),
         ]),
         stats: drawer("stats", [
             stat("stats.context", "Context %", "stats.context", PHASE_2),
@@ -11540,20 +11558,14 @@ function createStructFlow(automation, focus) {
 }
 
 const PASTE$5 = { key: "v", modifiers: ["cmd"] };
-/**
- * Create a flow that inserts a snippet into Kiro without submitting it.
- *
- * ChatFocusStrategy owns Kiro activation and the configured focus shortcut.
- * The snippet flow only adds the leading space, pastes, and restores the
- * user's clipboard through the clipboard session.
- */
-function createSnippetPasteFlow(snippet, automation, focus) {
+function createSnippetPasteFlow(snippet, automation, focus, options = {}) {
+    const text = options.leadingSpace === false ? snippet.text : ` ${snippet.text}`;
     return {
         submitsPrompt: false,
         run: async () => {
             await withClipboard(automation, async () => {
                 await focus.ensure();
-                await automation.pasteboard.writeText(` ${snippet.text}`);
+                await automation.pasteboard.writeText(text);
                 await automation.pressShortcut(PASTE$5);
             });
             return { feedback: "ok" };
@@ -21916,6 +21928,7 @@ function samePos(left, right) {
     return left.row === right.row && left.col === right.col;
 }
 
+const ACTIVATION_ONLY_SPECS = new Set(["specs.check-done", "specs.bugfix", "specs.generate"]);
 /** Creates the live prompt, snippet and Ask Kiro ActionRunner catalogue. */
 function createAskKiroComposition(options) {
     const focus = createChatFocusStrategy(options.automation, options.config);
@@ -21925,12 +21938,19 @@ function createAskKiroComposition(options) {
         focus,
         logger: options.logger,
     });
-    // Git prompts use the activation-only focus strategy; every other prompt uses the configured one.
+    // Git prompts and the Check Done, Bugfix Spec and Generate Spec keys use the
+    // activation-only focus strategy; every other prompt uses the configured one.
     const isGitPrompt = (id) => id.startsWith("git.");
-    const promptFlows = [...createPromptSendFlows(options.automation, focus)].filter(([id]) => !isGitPrompt(id));
+    const isActivationOnly = (id) => isGitPrompt(id) || ACTIVATION_ONLY_SPECS.has(id);
+    const promptFlows = [...createPromptSendFlows(options.automation, focus)].filter(([id]) => !isActivationOnly(id));
     const gitPromptFlows = Object.keys(PROMPTS)
         .filter(isGitPrompt)
         .map((id) => [id, createPromptSendFlow(PROMPTS[id], options.automation, mediaFocus)]);
+    const specsFlows = [
+        ["specs.check-done", createPromptSendFlow(PROMPTS["specs.check-done"], options.automation, mediaFocus)],
+        ["specs.bugfix", createSnippetPasteFlow(PROMPTS["specs.bugfix"], options.automation, mediaFocus, { leadingSpace: false })],
+        ["specs.generate", createPromptSendFlow(PROMPTS["specs.generate"], options.automation, mediaFocus)],
+    ];
     const snippetFlows = createSnippetPasteFlows(options.automation, mediaFocus);
     const phoneReceiver = options.phoneReceiver ?? createPhoneReceiver();
     const catalogue = new Map([
@@ -21946,6 +21966,7 @@ function createAskKiroComposition(options) {
         ...(options.phoneSetupFlow === undefined ? [] : [["rec.phone-setup", options.phoneSetupFlow]]),
         ...promptFlows,
         ...gitPromptFlows,
+        ...specsFlows,
         ["go", createPromptSendFlow(PROMPTS.go, options.automation, mediaFocus)],
         ["struct", createStructFlow(options.automation, mediaFocus)],
         ...snippetFlows,

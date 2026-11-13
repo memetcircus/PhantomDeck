@@ -77,6 +77,9 @@ export const ACTION_IDS = [
   "specs.understand-workspace",
   "specs.next-task",
   "specs.update",
+  "specs.check-done",
+  "specs.bugfix",
+  "specs.generate",
   // stats (phase 2)
   "stats.context",
   "stats.media",

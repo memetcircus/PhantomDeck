@@ -82,6 +82,10 @@ export const LAYOUT: Layout = {
       action("specs.understand-workspace", "Understand Workspace", "specs.understand-workspace", { art: "understand" }),
       action("specs.next-task", "Next Task", "specs.next-task", { art: "next_task" }),
       action("specs.update", "Update Spec", "specs.update", { art: "update_spec" }),
+      // Row 1
+      action("specs.check-done", "Check Done", "specs.check-done", { art: "check_done" }),
+      action("specs.bugfix", "Bugfix Spec", "specs.bugfix", { art: "bugfix_spec" }),
+      action("specs.generate", "Generate Spec", "specs.generate", { art: "generate_spec" }),
     ]),
     stats: drawer("stats", [
       stat("stats.context", "Context %", "stats.context", PHASE_2),
