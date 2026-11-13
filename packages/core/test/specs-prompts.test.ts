@@ -13,6 +13,7 @@ const BUGFIX_TEMPLATE = [
   "Current behavior:",
   "Expected behavior:",
   "Must not change:",
+  "Error or logs (optional):",
 ].join("\n");
 
 const PASTE = { key: "v", modifiers: ["cmd"] };

@@ -206,6 +206,7 @@ export const PROMPT_CATALOGUE: Readonly<Record<PromptActionId, PromptDef>> = {
       "Current behavior:",
       "Expected behavior:",
       "Must not change:",
+      "Error or logs (optional):",
     ].join("\n"),
     { verified: false, kind: "snippet" },
   ),

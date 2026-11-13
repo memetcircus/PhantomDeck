@@ -9346,6 +9346,7 @@ const PROMPT_CATALOGUE = {
         "Current behavior:",
         "Expected behavior:",
         "Must not change:",
+        "Error or logs (optional):",
     ].join("\n"), { verified: false, kind: "snippet" }),
     "specs.generate": prompt("specs.generate", "Generate Spec", "Generate spec", { verified: false }),
 };
