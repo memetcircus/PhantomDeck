@@ -7,5 +7,6 @@ Recorded on 2026-11-13. These are open release items the owner deferred.
 - [ ] Decide whether to add `@elgato/cli` (1.10.4 at time of writing) as a pinned devDependency. Today `npm run pack -w @phantomdeck/streamdeck-plugin` needs the global `streamdeck` CLI.
 - [ ] Recheck the Sessions drawer keys on the deck from an unfocused file editor after commit 086a94f (Cmd+L focus step). Order: Close Session, Previous Tab, Next Tab, Find in Chat, New Session (no file chip). Only Next Tab was checked by hand with Cmd+L.
 - [ ] Check what Cmd+L does when no chat session is open (untested).
+- [ ] Check the `session.json` `modelId` shape with Auto selected in the model menu (untested, see `docs/spikes/phase2-stats-sources.md`).
 - [ ] Before the repo goes public, run `npm audit` and the security review from the power-usage steering (hook server, iPhone receiver, process launching in `mac-automation.ts`).
 - [ ] Upload the packaged file to the GitHub Releases page (owner does this).

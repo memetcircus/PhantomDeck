@@ -83,3 +83,14 @@ The Explain `user` record had an empty `documents` array, and the turn made no t
 4. **Model label:** `claude-opus-5.5` is long for a 144 px key. Should the Model key draw `contextSnapshotModelDisplay.display` when present and fall back to `modelId`, or a shortened `modelId`? Either needs a small spec change to Requirement 26.4, which names only `modelId`.
 5. **Model when missing:** a missing or empty `modelId` draws `--` (Requirement 26.5). Is that enough, or should the key also show `--` while the session has never been prompted?
 6. **Auto model:** should someone check how `modelId` looks when Auto is selected in the model menu before task 27.4?
+
+## Owner decisions
+
+Recorded on 2026-11-13. The owner confirmed the findings above. Task 27.4 implements these decisions. This spike changed no code.
+
+1. **Credits format:** two decimals below 10 (for example `0.42`), a whole number from 10 up (for example `51`).
+2. **Credits when missing:** before the first finished turn (no `usage_summary` record), the Credits key shows `--`, not `0`.
+3. **Model label:** the Model key shows `session.json` `contextSnapshotModelDisplay.display` (for example `Claude Opus 5.5`). It falls back to the top-level `modelId` when `display` is missing or `null`, and shows `--` when both are missing. Requirement 26.4 names only `modelId`, so this is recorded in `docs/spec-deviations.md`.
+4. **Credits unit:** count only `promptTurnSummaries[]` items whose `unit` is `credit`. Ignore items with any other unit.
+
+Still open: the `modelId` shape with Auto selected in the model menu is untested. The owner may check it later. It is listed in `docs/release-checklist.md`.
