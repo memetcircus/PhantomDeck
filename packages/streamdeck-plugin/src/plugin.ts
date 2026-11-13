@@ -199,8 +199,9 @@ library.preload(store.getSnapshot().mood);
 const hookServer = createHookServer({
   port: config.httpPort,
   logger,
-  onSubmit: (id) => {
-    store.hookEvent({ type: "SUBMIT", id });
+  // Events from every workspace count (Open Question 17); cwd is session metadata only.
+  onSubmit: (id, cwd) => {
+    store.hookEvent(cwd === undefined ? { type: "SUBMIT", id } : { type: "SUBMIT", id, cwd });
   },
   onStop: (id) => {
     store.hookEvent({ type: "STOP_HOOK", id });

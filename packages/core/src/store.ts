@@ -11,7 +11,7 @@ export type Mood = "normal" | "worried" | "onfire";
 
 /** Hook-driven events. The store adds the clock reading. */
 export type HookEvent =
-  | { type: "SUBMIT"; id: SessionId }
+  | { type: "SUBMIT"; id: SessionId; cwd?: string }
   | { type: "STOP_HOOK"; id: SessionId }
   | { type: "ACTIVITY"; id: SessionId };
 

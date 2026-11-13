@@ -2,7 +2,7 @@ import http from "node:http";
 import net from "node:net";
 import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createHookServer, HOOK_BODY_LIMIT_BYTES, type HookServer } from "../src/hooks/server";
+import { createHookServer, HOOK_BODY_LIMIT_BYTES, HOOK_CWD_MAX_LENGTH, type HookServer } from "../src/hooks/server";
 import type { Logger } from "../src/logger";
 
 interface Reply {
@@ -274,5 +274,30 @@ describe("hook server cwd forwarding", () => {
       await s.stop();
     }
     expect(seen).toEqual(["/work/repo", undefined, undefined]);
+  });
+
+  it("drops a cwd longer than HOOK_CWD_MAX_LENGTH or of a non-string type, still accepts the event, and never logs cwd", async () => {
+    const seen: Array<[string, string | undefined]> = [];
+    const log = recordingLogger();
+    const s = createHookServer({ port: 0, logger: log, onSubmit: (id, cwd) => void seen.push([id, cwd]), onStop: () => {} });
+    expect(await s.start()).toBe(true);
+    const p = s.port()!;
+    const atLimit = "/" + "a".repeat(HOOK_CWD_MAX_LENGTH - 1);
+    const overLimit = "/" + "b".repeat(HOOK_CWD_MAX_LENGTH);
+    try {
+      for (const cwd of [atLimit, overLimit, 42, null]) {
+        const r = await send(p, { method: "POST", path: SUBMIT, body: JSON.stringify({ session_id: "sess_abc-1", cwd }) });
+        expect(r.status).toBe(204);
+      }
+    } finally {
+      await s.stop();
+    }
+    expect(seen).toEqual([
+      ["sess_abc-1", atLimit],
+      ["sess_abc-1", undefined],
+      ["sess_abc-1", undefined],
+      ["sess_abc-1", undefined],
+    ]);
+    expect(JSON.stringify(log.calls)).not.toContain("aaaa");
   });
 });

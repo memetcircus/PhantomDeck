@@ -3,15 +3,25 @@ export type SessionId = string;
 export const DEFAULT_INACTIVITY_TIMEOUT_MS = 600_000;
 export const STOP_SUPPRESSION_MS = 5000;
 
+/**
+ * One working session. Sessions are keyed on `session_id` only, so the global and the
+ * workspace copy of the same hook event count once. `cwd` is metadata and never a key.
+ */
+export interface SessionEntry {
+  deadline: number;
+  /** Workspace the last submit came from, when the hook payload carried one. */
+  cwd?: string;
+}
+
 export interface WorkState {
   /** Insertion order is refresh order: the last entry was refreshed most recently. */
-  sessions: ReadonlyMap<SessionId, { deadline: number }>;
+  sessions: ReadonlyMap<SessionId, SessionEntry>;
   suppressUntil: number;
   lastSubmitted: SessionId | null;
 }
 
 export type WorkEvent =
-  | { type: "SUBMIT"; id: SessionId; now: number }
+  | { type: "SUBMIT"; id: SessionId; now: number; cwd?: string }
   | { type: "STOP_HOOK"; id: SessionId; now: number }
   | { type: "STOP_KEY"; now: number }
   | { type: "ACTIVITY"; id: SessionId; now: number }
@@ -26,15 +36,20 @@ export function createWorkState(): WorkState {
   return { sessions: new Map(), suppressUntil: 0, lastSubmitted: null };
 }
 
-/** Sets a deadline and moves the session to the end of the refresh order. */
+/**
+ * Sets a deadline and moves the session to the end of the refresh order.
+ * A new `cwd` replaces the stored one; without one, the stored `cwd` is kept.
+ */
 function refreshed(
-  sessions: ReadonlyMap<SessionId, { deadline: number }>,
+  sessions: ReadonlyMap<SessionId, SessionEntry>,
   id: SessionId,
   deadline: number,
-): Map<SessionId, { deadline: number }> {
+  cwd?: string,
+): Map<SessionId, SessionEntry> {
+  const keptCwd = cwd ?? sessions.get(id)?.cwd;
   const next = new Map(sessions);
   next.delete(id);
-  next.set(id, { deadline });
+  next.set(id, keptCwd === undefined ? { deadline } : { deadline, cwd: keptCwd });
   return next;
 }
 
@@ -51,7 +66,7 @@ export function reduceWork(
       if (event.now < state.suppressUntil) return state;
       return {
         ...state,
-        sessions: refreshed(state.sessions, event.id, event.now + timeout),
+        sessions: refreshed(state.sessions, event.id, event.now + timeout, event.cwd),
         lastSubmitted: event.id,
       };
     }
@@ -69,7 +84,7 @@ export function reduceWork(
     }
     case "TICK": {
       let expired = false;
-      const sessions = new Map<SessionId, { deadline: number }>();
+      const sessions = new Map<SessionId, SessionEntry>();
       for (const [id, entry] of state.sessions) {
         if (entry.deadline <= event.now) expired = true;
         else sessions.set(id, entry);
@@ -79,6 +94,7 @@ export function reduceWork(
   }
 }
 
+/** True while any tracked session, from any workspace, is working. */
 export function workActive(state: WorkState): boolean {
   return state.sessions.size > 0;
 }

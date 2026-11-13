@@ -130,3 +130,41 @@ describe("WorkTracker", () => {
     );
   });
 });
+
+describe("WorkTracker: several workspaces (task 25.2, Open Question 17)", () => {
+  it("stores cwd as metadata, keys on session_id only, and keeps cwd across ACTIVITY", () => {
+    let s = run([
+      { type: "SUBMIT", id: "a", now: 0, cwd: "/work/alpha" },
+      { type: "SUBMIT", id: "b", now: 1, cwd: "/work/beta" },
+    ]);
+    expect(s.sessions.get("a")).toEqual({ deadline: T, cwd: "/work/alpha" });
+    expect(s.sessions.get("b")).toEqual({ deadline: 1 + T, cwd: "/work/beta" });
+
+    // Global and workspace copy of the same event: one entry, not two.
+    s = run([{ type: "SUBMIT", id: "a", now: 2, cwd: "/work/alpha" }], s);
+    expect(s.sessions.size).toBe(2);
+    // ACTIVITY and a SUBMIT without cwd keep the stored cwd.
+    s = run([{ type: "ACTIVITY", id: "a", now: 3 }, { type: "SUBMIT", id: "b", now: 4 }], s);
+    expect(s.sessions.get("a")).toEqual({ deadline: 3 + T, cwd: "/work/alpha" });
+    expect(s.sessions.get("b")).toEqual({ deadline: 4 + T, cwd: "/work/beta" });
+    // A session without any cwd has no cwd field.
+    expect(run([{ type: "SUBMIT", id: "c", now: 0 }]).sessions.get("c")).toEqual({ deadline: T });
+  });
+
+  it("cwd never changes working state, the mood source or the deadlines", () => {
+    const cwdArb = fc.option(fc.constantFrom("/work/alpha", "/work/beta"), { nil: undefined });
+    fc.assert(
+      fc.property(fc.array(fc.tuple(eventArb, cwdArb), { maxLength: 40 }), (pairs) => {
+        const plain = run(pairs.map(([e]) => e));
+        const withCwd = run(
+          pairs.map(([e, cwd]) => (e.type === "SUBMIT" && cwd !== undefined ? { ...e, cwd } : e)),
+        );
+        expect(workActive(withCwd)).toBe(workActive(plain));
+        expect(healthSession(withCwd)).toBe(healthSession(plain));
+        expect([...withCwd.sessions].map(([id, e]) => [id, e.deadline])).toEqual(
+          [...plain.sessions].map(([id, e]) => [id, e.deadline]),
+        );
+      }),
+    );
+  });
+});

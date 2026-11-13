@@ -6,6 +6,7 @@ import { SHIPPED_PHASE } from "../src/config/defaults";
 import { createSessionLocator } from "../src/health/locator";
 import { createHealthPoller, type PollTimer } from "../src/health/poller";
 import { createHealthReader } from "../src/health/reader";
+import { AGENT_STOP_PATH, createHookServer, PROMPT_SUBMIT_PATH } from "../src/hooks/server";
 import { KeyRegistry } from "../src/key-registry";
 import { createSilentLogger } from "../src/logger";
 import { LAYOUT } from "../src/layout/deck-layout";
@@ -410,5 +411,143 @@ describe("multiple sessions: store-level property (R10)", () => {
       }),
       { numRuns: 300 },
     );
+  });
+});
+
+/**
+ * Task 25.2: several workspaces and sessions at once (Open Question 17, owner decision
+ * 2026-11-13). Events reach the store through the real hook server, wired as in plugin.ts.
+ * Events from every workspace count; the tracker keys on session_id; cwd is metadata only.
+ */
+describe("several workspaces at once (task 25.2)", () => {
+  const ALPHA = "/work/alpha";
+  const BETA = "/work/beta";
+
+  async function withServer(run: (t: ReturnType<typeof setup>, post: (kind: "submit" | "stop", id: Id, cwd: string) => Promise<void>) => Promise<void>): Promise<void> {
+    const t = setup();
+    const server = createHookServer({
+      port: 0,
+      logger: createSilentLogger(),
+      onSubmit: (id, cwd) => t.store.hookEvent(cwd === undefined ? { type: "SUBMIT", id } : { type: "SUBMIT", id, cwd }),
+      onStop: (id) => t.store.hookEvent({ type: "STOP_HOOK", id }),
+    });
+    expect(await server.start()).toBe(true);
+    const port = server.port()!;
+    const post = async (kind: "submit" | "stop", id: Id, cwd: string): Promise<void> => {
+      const path = kind === "submit" ? PROMPT_SUBMIT_PATH : AGENT_STOP_PATH;
+      const res = await fetch(`http://127.0.0.1:${port}${path}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_id: id, hook_event_name: kind, cwd }),
+      });
+      expect(res.status).toBe(204);
+    };
+    try {
+      await run(t, post);
+    } finally {
+      await server.stop();
+    }
+  }
+
+  /** **Validates: Requirements 10.2, 10.3** */
+  it("two workspaces working: STOP_HOOK for one keeps the working screen, the second returns home", async () => {
+    await withServer(async (t, post) => {
+      const snap = () => t.store.getSnapshot();
+      // Neither workspace was seen before; its first submit still starts the working screen.
+      await post("submit", "sess_a", ALPHA);
+      expect(snap().router).toEqual({ mode: "working", drawer: null });
+      await post("submit", "sess_b", BETA);
+      const startEpoch = snap().epoch;
+
+      await post("stop", "sess_a", ALPHA);
+      expect(snap().workActive).toBe(true);
+      expect(snap().router).toEqual({ mode: "working", drawer: null });
+      expect(snap().epoch).toBe(startEpoch);
+      await expectScene(t, "normal");
+
+      await post("stop", "sess_b", BETA);
+      expect(snap().router).toEqual({ mode: "idle", drawer: null });
+      expectHome(t.deckImages);
+    });
+  });
+
+  /** **Validates: Requirements 10.2, 10.3** */
+  it("the global and the workspace copy of one hook event count once", async () => {
+    await withServer(async (t, post) => {
+      const snap = () => t.store.getSnapshot();
+      // Each submit arrives twice (global hook and workspace hook).
+      await post("submit", "sess_a", ALPHA);
+      await post("submit", "sess_a", ALPHA);
+      await post("submit", "sess_b", BETA);
+      await post("submit", "sess_b", BETA);
+      const startEpoch = snap().epoch;
+
+      // Both copies of A's Stop: B still works.
+      await post("stop", "sess_a", ALPHA);
+      await post("stop", "sess_a", ALPHA);
+      expect(snap().router).toEqual({ mode: "working", drawer: null });
+      expect(snap().epoch).toBe(startEpoch);
+
+      // One copy of B's Stop is enough: the doubled submit was one session, not two.
+      await post("stop", "sess_b", BETA);
+      expect(snap().router).toEqual({ mode: "idle", drawer: null });
+      const homeEpoch = snap().epoch;
+      await post("stop", "sess_b", BETA);
+      expect(snap().epoch).toBe(homeEpoch);
+    });
+  });
+
+  /** **Validates: Requirements 10.4** */
+  it("mood follows the most recently submitted working session, whatever its workspace", async () => {
+    await withServer(async (t, post) => {
+      const snap = () => t.store.getSnapshot();
+      t.append("sess_a", usageLine(10)); // normal
+      t.append("sess_b", usageLine(80)); // onfire
+
+      await post("submit", "sess_a", ALPHA);
+      t.timer.advance(0);
+      expect(snap().mood).toBe("normal");
+
+      await post("submit", "sess_b", BETA);
+      expect(snap().healthSession).toBe("sess_b");
+      t.timer.advance(POLL_MS);
+      expect(snap().mood).toBe("onfire");
+      await expectScene(t, "onfire");
+
+      // A new prompt in the other workspace makes A the mood source again (R10.4).
+      await post("submit", "sess_a", ALPHA);
+      expect(snap().healthSession).toBe("sess_a");
+      t.timer.advance(POLL_MS);
+      expect(snap().mood).toBe("normal");
+
+      await post("stop", "sess_a", ALPHA);
+      expect(snap().healthSession).toBe("sess_b");
+      t.timer.advance(POLL_MS);
+      expect(snap().mood).toBe("onfire");
+    });
+  });
+
+  /** **Validates: Requirements 10.6** */
+  it("the timeout of a session in one workspace does not end a session in another", async () => {
+    await withServer(async (t, post) => {
+      const snap = () => t.store.getSnapshot();
+      const t0 = t.timer.now;
+      await post("submit", "sess_a", ALPHA);
+      t.timer.advance(TIMEOUT / 2);
+      await post("submit", "sess_b", BETA);
+      const startEpoch = snap().epoch;
+
+      // A's deadline passes; B is half a timeout from its own.
+      t.timer.advance(t0 + TIMEOUT + TICK_MS - t.timer.now);
+      expect(snap().workActive).toBe(true);
+      expect(snap().healthSession).toBe("sess_b");
+      expect(snap().router).toEqual({ mode: "working", drawer: null });
+      expect(snap().epoch).toBe(startEpoch);
+
+      // B expires one timeout after its submit.
+      t.timer.advance(TIMEOUT / 2);
+      expect(snap().router).toEqual({ mode: "idle", drawer: null });
+      expectHome(t.deckImages);
+    });
   });
 });

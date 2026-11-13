@@ -6,6 +6,8 @@ import { isValidSessionId } from "../work/session-id";
 export const HOOK_BODY_LIMIT_BYTES = 64 * 1024;
 export const HOOK_BIND_HOST = "127.0.0.1";
 export const UNKNOWN_SESSION = "unknown";
+/** Longest accepted payload `cwd` (macOS PATH_MAX). A longer value is dropped, not rejected. */
+export const HOOK_CWD_MAX_LENGTH = 1024;
 
 export const PROMPT_SUBMIT_PATH = "/v1/hook/prompt-submit";
 export const AGENT_STOP_PATH = "/v1/hook/agent-stop";
@@ -15,7 +17,10 @@ export interface HookServerOptions {
   /** Port to listen on. 0 picks a free port (tests). */
   port: number;
   logger: Logger;
-  /** `cwd` is the hook payload working directory, passed only when it is an absolute path. */
+  /**
+   * `cwd` is the hook payload working directory, passed only when it is an absolute path of at
+   * most HOOK_CWD_MAX_LENGTH characters. Events from every workspace are forwarded (no allowlist).
+   */
   onSubmit: (sessionId: string, cwd?: string) => void | Promise<void>;
   onStop: (sessionId: string, cwd?: string) => void | Promise<void>;
 }
@@ -170,7 +175,14 @@ export function createHookServer(options: HookServerOptions): HookServer {
 
     // 8. Working directory: kept in memory by the caller, never logged.
     const rawCwd = typeof parsed === "object" && parsed !== null ? (parsed as Record<string, unknown>).cwd : undefined;
-    const cwd = typeof rawCwd === "string" && rawCwd.startsWith("/") && !/[\u0000-\u001f]/.test(rawCwd) ? rawCwd : undefined;
+    // Optional metadata only: never logged at info level and never used to build a file path.
+    const cwd =
+      typeof rawCwd === "string" &&
+      rawCwd.length <= HOOK_CWD_MAX_LENGTH &&
+      rawCwd.startsWith("/") &&
+      !/[\u0000-\u001f]/.test(rawCwd)
+        ? rawCwd
+        : undefined;
     // 9. Tracker.
     await (cwd === undefined ? callback(sessionId) : callback(sessionId, cwd));
     logger.debug("hook event", pathname, sessionId);
