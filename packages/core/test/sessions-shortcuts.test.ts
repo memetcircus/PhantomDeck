@@ -6,7 +6,7 @@ import { SHIPPED_PHASE } from "../src/config/defaults";
 import { ActionRunner } from "../src/flows/action-runner";
 import type { ActionFlow } from "../src/flows/action-runner";
 import { LAYOUT, sessionsKey } from "../src/layout/deck-layout";
-import { createMediaChatFocusStrategy } from "../src/automation/chat-focus";
+import { createChatFocusStrategy } from "../src/automation/chat-focus";
 import { createSessionShortcutFlow, createSessionShortcutFlows } from "../src/flows/session-shortcut";
 import { DrawerRegistry } from "../src/layout/drawer-registry";
 import { ACTION_IDS, isKeyAvailable, posOfIndex } from "../src/layout/types";
@@ -15,6 +15,7 @@ import { FakeAutomation } from "./fakes/fake-automation";
 import { unverifiedCatalogue, unverifiedSessionsLayout } from "./helpers/unverified-sessions-layout";
 
 /** Task 26.1: verification catalogue and inert Sessions keys. */
+const CMD_L = { key: "l", modifiers: ["cmd"] };
 const ICONS_DIR = join(dirname(fileURLToPath(import.meta.url)), "../../../assets/icons");
 /** Verified in docs/kiro-shortcut-verification.md (tasks 26.2 to 26.6). */
 const VERIFIED_IDS = [
@@ -132,15 +133,15 @@ describe("Previous Tab (R25.2, R25.3, R25.6)", () => {
   // **Validates: Requirements 25.2, 25.3**
   it("the flow activates Kiro and sends exactly Cmd+Opt+Left", async () => {
     const automation = new FakeAutomation();
-    const flow = createSessionShortcutFlow(prev, automation, createMediaChatFocusStrategy(automation));
+    const flow = createSessionShortcutFlow(prev, automation, createChatFocusStrategy(automation, { chatFocus: "cmdL" }));
     await expect(flow.run()).resolves.toEqual({ feedback: "ok" });
-    expect(automation.methodNames).toEqual(["activateKiro", "pressShortcut"]);
-    expect(keystrokes(automation)).toEqual([{ key: "left", modifiers: ["cmd", "opt"] }]);
+    expect(automation.methodNames).toEqual(["activateKiro", "pressShortcut", "pressShortcut"]);
+    expect(keystrokes(automation)).toEqual([CMD_L, { key: "left", modifiers: ["cmd", "opt"] }]);
   });
 
   it("sends no keystroke when Kiro is not running", async () => {
     const automation = new FakeAutomation({ kiroRunning: false });
-    const flow = createSessionShortcutFlow(prev, automation, createMediaChatFocusStrategy(automation));
+    const flow = createSessionShortcutFlow(prev, automation, createChatFocusStrategy(automation, { chatFocus: "cmdL" }));
     await expect(flow.run()).rejects.toThrow();
     expect(keystrokes(automation)).toEqual([]);
   });
@@ -152,7 +153,7 @@ describe("Previous Tab (R25.2, R25.3, R25.6)", () => {
     expect(key.inert).toBe(true);
     expect(isKeyAvailable(key, SHIPPED_PHASE)).toBe(false);
     const automation = new FakeAutomation();
-    const ids = createSessionShortcutFlows(automation, createMediaChatFocusStrategy(automation), unverified).map(
+    const ids = createSessionShortcutFlows(automation, createChatFocusStrategy(automation, { chatFocus: "cmdL" }), unverified).map(
       ([id]) => id,
     );
     expect(ids).not.toContain("sessions.previous-tab");
@@ -160,7 +161,7 @@ describe("Previous Tab (R25.2, R25.3, R25.6)", () => {
 
   it("only verified shortcuts get a flow", () => {
     const automation = new FakeAutomation();
-    const ids = createSessionShortcutFlows(automation, createMediaChatFocusStrategy(automation)).map(([id]) => id);
+    const ids = createSessionShortcutFlows(automation, createChatFocusStrategy(automation, { chatFocus: "cmdL" })).map(([id]) => id);
     expect(ids).toEqual(VERIFIED_IDS);
   });
 
@@ -169,7 +170,7 @@ describe("Previous Tab (R25.2, R25.3, R25.6)", () => {
     for (const working of [false, true]) {
       const automation = new FakeAutomation();
       const runner = new ActionRunner({
-        flows: Object.fromEntries(createSessionShortcutFlows(automation, createMediaChatFocusStrategy(automation))),
+        flows: Object.fromEntries(createSessionShortcutFlows(automation, createChatFocusStrategy(automation, { chatFocus: "cmdL" }))),
       });
       const pending: Promise<unknown>[] = [];
       const registry = new DrawerRegistry(LAYOUT, { iconsDir: ICONS_DIR, flowIds: ACTION_IDS });
@@ -186,7 +187,7 @@ describe("Previous Tab (R25.2, R25.3, R25.6)", () => {
       store.press(posOfIndex(LAYOUT.drawers.sessions.findIndex((k) => k.id === "sessions.previous-tab")));
       await Promise.all(pending);
       expect(pending).toHaveLength(1);
-      expect(keystrokes(automation)).toEqual([{ key: "left", modifiers: ["cmd", "opt"] }]);
+      expect(keystrokes(automation)).toEqual([CMD_L, { key: "left", modifiers: ["cmd", "opt"] }]);
       expect(store.getSnapshot().router.drawer).toBe("sessions");
     }
   });
@@ -200,15 +201,15 @@ describe("Next Tab (R25.2, R25.3, R25.6)", () => {
   // **Validates: Requirements 25.2, 25.3**
   it("the flow activates Kiro and sends exactly Cmd+Opt+Right", async () => {
     const automation = new FakeAutomation();
-    const flow = createSessionShortcutFlow(next, automation, createMediaChatFocusStrategy(automation));
+    const flow = createSessionShortcutFlow(next, automation, createChatFocusStrategy(automation, { chatFocus: "cmdL" }));
     await expect(flow.run()).resolves.toEqual({ feedback: "ok" });
-    expect(automation.methodNames).toEqual(["activateKiro", "pressShortcut"]);
-    expect(keystrokes(automation)).toEqual([{ key: "right", modifiers: ["cmd", "opt"] }]);
+    expect(automation.methodNames).toEqual(["activateKiro", "pressShortcut", "pressShortcut"]);
+    expect(keystrokes(automation)).toEqual([CMD_L, { key: "right", modifiers: ["cmd", "opt"] }]);
   });
 
   it("sends no keystroke when Kiro is not running", async () => {
     const automation = new FakeAutomation({ kiroRunning: false });
-    const flow = createSessionShortcutFlow(next, automation, createMediaChatFocusStrategy(automation));
+    const flow = createSessionShortcutFlow(next, automation, createChatFocusStrategy(automation, { chatFocus: "cmdL" }));
     await expect(flow.run()).rejects.toThrow();
     expect(keystrokes(automation)).toEqual([]);
   });
@@ -220,7 +221,7 @@ describe("Next Tab (R25.2, R25.3, R25.6)", () => {
     expect(key.inert).toBe(true);
     expect(isKeyAvailable(key, SHIPPED_PHASE)).toBe(false);
     const automation = new FakeAutomation();
-    const ids = createSessionShortcutFlows(automation, createMediaChatFocusStrategy(automation), unverified).map(
+    const ids = createSessionShortcutFlows(automation, createChatFocusStrategy(automation, { chatFocus: "cmdL" }), unverified).map(
       ([id]) => id,
     );
     expect(ids).not.toContain("sessions.next-tab");
@@ -231,7 +232,7 @@ describe("Next Tab (R25.2, R25.3, R25.6)", () => {
     for (const working of [false, true]) {
       const automation = new FakeAutomation();
       const runner = new ActionRunner({
-        flows: Object.fromEntries(createSessionShortcutFlows(automation, createMediaChatFocusStrategy(automation))),
+        flows: Object.fromEntries(createSessionShortcutFlows(automation, createChatFocusStrategy(automation, { chatFocus: "cmdL" }))),
       });
       const pending: Promise<unknown>[] = [];
       const registry = new DrawerRegistry(LAYOUT, { iconsDir: ICONS_DIR, flowIds: ACTION_IDS });
@@ -248,7 +249,7 @@ describe("Next Tab (R25.2, R25.3, R25.6)", () => {
       store.press(posOfIndex(LAYOUT.drawers.sessions.findIndex((k) => k.id === "sessions.next-tab")));
       await Promise.all(pending);
       expect(pending).toHaveLength(1);
-      expect(keystrokes(automation)).toEqual([{ key: "right", modifiers: ["cmd", "opt"] }]);
+      expect(keystrokes(automation)).toEqual([CMD_L, { key: "right", modifiers: ["cmd", "opt"] }]);
       expect(store.getSnapshot().router.drawer).toBe("sessions");
     }
   });
@@ -262,15 +263,15 @@ describe("Find in Chat (R25.2, R25.3, R25.6)", () => {
   // **Validates: Requirements 25.2, 25.3**
   it("the flow activates Kiro and sends exactly Cmd+F", async () => {
     const automation = new FakeAutomation();
-    const flow = createSessionShortcutFlow(find, automation, createMediaChatFocusStrategy(automation));
+    const flow = createSessionShortcutFlow(find, automation, createChatFocusStrategy(automation, { chatFocus: "cmdL" }));
     await expect(flow.run()).resolves.toEqual({ feedback: "ok" });
-    expect(automation.methodNames).toEqual(["activateKiro", "pressShortcut"]);
-    expect(keystrokes(automation)).toEqual([{ key: "f", modifiers: ["cmd"] }]);
+    expect(automation.methodNames).toEqual(["activateKiro", "pressShortcut", "pressShortcut"]);
+    expect(keystrokes(automation)).toEqual([CMD_L, { key: "f", modifiers: ["cmd"] }]);
   });
 
   it("sends no keystroke when Kiro is not running", async () => {
     const automation = new FakeAutomation({ kiroRunning: false });
-    const flow = createSessionShortcutFlow(find, automation, createMediaChatFocusStrategy(automation));
+    const flow = createSessionShortcutFlow(find, automation, createChatFocusStrategy(automation, { chatFocus: "cmdL" }));
     await expect(flow.run()).rejects.toThrow();
     expect(keystrokes(automation)).toEqual([]);
   });
@@ -282,7 +283,7 @@ describe("Find in Chat (R25.2, R25.3, R25.6)", () => {
     expect(key.inert).toBe(true);
     expect(isKeyAvailable(key, SHIPPED_PHASE)).toBe(false);
     const automation = new FakeAutomation();
-    const ids = createSessionShortcutFlows(automation, createMediaChatFocusStrategy(automation), unverified).map(
+    const ids = createSessionShortcutFlows(automation, createChatFocusStrategy(automation, { chatFocus: "cmdL" }), unverified).map(
       ([id]) => id,
     );
     expect(ids).not.toContain("sessions.find-in-chat");
@@ -293,7 +294,7 @@ describe("Find in Chat (R25.2, R25.3, R25.6)", () => {
     for (const working of [false, true]) {
       const automation = new FakeAutomation();
       const runner = new ActionRunner({
-        flows: Object.fromEntries(createSessionShortcutFlows(automation, createMediaChatFocusStrategy(automation))),
+        flows: Object.fromEntries(createSessionShortcutFlows(automation, createChatFocusStrategy(automation, { chatFocus: "cmdL" }))),
       });
       const pending: Promise<unknown>[] = [];
       const registry = new DrawerRegistry(LAYOUT, { iconsDir: ICONS_DIR, flowIds: ACTION_IDS });
@@ -310,7 +311,7 @@ describe("Find in Chat (R25.2, R25.3, R25.6)", () => {
       store.press(posOfIndex(LAYOUT.drawers.sessions.findIndex((k) => k.id === "sessions.find-in-chat")));
       await Promise.all(pending);
       expect(pending).toHaveLength(1);
-      expect(keystrokes(automation)).toEqual([{ key: "f", modifiers: ["cmd"] }]);
+      expect(keystrokes(automation)).toEqual([CMD_L, { key: "f", modifiers: ["cmd"] }]);
       expect(store.getSnapshot().router.drawer).toBe("sessions");
     }
   });
@@ -324,24 +325,25 @@ describe("New Session (R25.2, R25.3, R25.5, R25.6)", () => {
   // **Validates: Requirements 25.2, 25.3**
   it("the flow activates Kiro and sends exactly Cmd+T", async () => {
     const automation = new FakeAutomation();
-    const flow = createSessionShortcutFlow(newSession, automation, createMediaChatFocusStrategy(automation));
+    const flow = createSessionShortcutFlow(newSession, automation, createChatFocusStrategy(automation, { chatFocus: "cmdL" }));
     await expect(flow.run()).resolves.toEqual({ feedback: "ok" });
-    expect(automation.methodNames).toEqual(["activateKiro", "pressShortcut"]);
-    expect(keystrokes(automation)).toEqual([{ key: "t", modifiers: ["cmd"] }]);
+    expect(automation.methodNames).toEqual(["activateKiro", "pressShortcut", "pressShortcut"]);
+    expect(keystrokes(automation)).toEqual([CMD_L, { key: "t", modifiers: ["cmd"] }]);
   });
 
   // **Validates: Requirements 25.5**
-  it("sends no focus shortcut (no Cmd+L, no Cmd+Shift+L) and pastes nothing", async () => {
+  it("focus comes only from ChatFocusStrategy (Cmd+L, never Cmd+Shift+L) and no file-attaching step is added", async () => {
     const automation = new FakeAutomation();
-    const flow = createSessionShortcutFlow(newSession, automation, createMediaChatFocusStrategy(automation));
+    const flow = createSessionShortcutFlow(newSession, automation, createChatFocusStrategy(automation, { chatFocus: "cmdL" }));
     await flow.run();
-    for (const s of keystrokes(automation) as Array<{ key: string }>) expect(s.key).not.toBe("l");
+    expect(keystrokes(automation)).toEqual([CMD_L, { key: "t", modifiers: ["cmd"] }]);
+    expect(keystrokes(automation)).not.toContainEqual({ key: "l", modifiers: ["cmd", "shift"] });
     expect(automation.methodNames.filter((m) => m !== "activateKiro" && m !== "pressShortcut")).toEqual([]);
   });
 
   it("sends no keystroke when Kiro is not running", async () => {
     const automation = new FakeAutomation({ kiroRunning: false });
-    const flow = createSessionShortcutFlow(newSession, automation, createMediaChatFocusStrategy(automation));
+    const flow = createSessionShortcutFlow(newSession, automation, createChatFocusStrategy(automation, { chatFocus: "cmdL" }));
     await expect(flow.run()).rejects.toThrow();
     expect(keystrokes(automation)).toEqual([]);
   });
@@ -353,7 +355,7 @@ describe("New Session (R25.2, R25.3, R25.5, R25.6)", () => {
     expect(key.inert).toBe(true);
     expect(isKeyAvailable(key, SHIPPED_PHASE)).toBe(false);
     const automation = new FakeAutomation();
-    const ids = createSessionShortcutFlows(automation, createMediaChatFocusStrategy(automation), unverified).map(
+    const ids = createSessionShortcutFlows(automation, createChatFocusStrategy(automation, { chatFocus: "cmdL" }), unverified).map(
       ([id]) => id,
     );
     expect(ids).not.toContain("sessions.new");
@@ -364,7 +366,7 @@ describe("New Session (R25.2, R25.3, R25.5, R25.6)", () => {
     for (const working of [false, true]) {
       const automation = new FakeAutomation();
       const runner = new ActionRunner({
-        flows: Object.fromEntries(createSessionShortcutFlows(automation, createMediaChatFocusStrategy(automation))),
+        flows: Object.fromEntries(createSessionShortcutFlows(automation, createChatFocusStrategy(automation, { chatFocus: "cmdL" }))),
       });
       const pending: Promise<unknown>[] = [];
       const registry = new DrawerRegistry(LAYOUT, { iconsDir: ICONS_DIR, flowIds: ACTION_IDS });
@@ -381,7 +383,7 @@ describe("New Session (R25.2, R25.3, R25.5, R25.6)", () => {
       store.press(posOfIndex(LAYOUT.drawers.sessions.findIndex((k) => k.id === "sessions.new")));
       await Promise.all(pending);
       expect(pending).toHaveLength(1);
-      expect(keystrokes(automation)).toEqual([{ key: "t", modifiers: ["cmd"] }]);
+      expect(keystrokes(automation)).toEqual([CMD_L, { key: "t", modifiers: ["cmd"] }]);
       expect(store.getSnapshot().router.drawer).toBe("sessions");
     }
   });
@@ -398,7 +400,7 @@ describe("Close Session (R25.2, R25.3, R25.6)", () => {
 
   function deck(automation: FakeAutomation) {
     const runner = new ActionRunner({
-      flows: Object.fromEntries(createSessionShortcutFlows(automation, createMediaChatFocusStrategy(automation))),
+      flows: Object.fromEntries(createSessionShortcutFlows(automation, createChatFocusStrategy(automation, { chatFocus: "cmdL" }))),
     });
     const pending: Promise<unknown>[] = [];
     const registry = new DrawerRegistry(LAYOUT, { iconsDir: ICONS_DIR, flowIds: ACTION_IDS });
@@ -416,17 +418,17 @@ describe("Close Session (R25.2, R25.3, R25.6)", () => {
   }
 
   // **Validates: Requirements 25.2, 25.3**
-  it("the flow activates Kiro and sends exactly Cmd+W, once, with no focus shortcut", async () => {
+  it("the flow activates Kiro and sends Cmd+L through the strategy, then exactly one Cmd+W", async () => {
     const automation = new FakeAutomation();
-    const flow = createSessionShortcutFlow(close, automation, createMediaChatFocusStrategy(automation));
+    const flow = createSessionShortcutFlow(close, automation, createChatFocusStrategy(automation, { chatFocus: "cmdL" }));
     await expect(flow.run()).resolves.toEqual({ feedback: "ok" });
-    expect(automation.methodNames).toEqual(["activateKiro", "pressShortcut"]);
-    expect(keystrokes(automation)).toEqual([CMD_W]);
+    expect(automation.methodNames).toEqual(["activateKiro", "pressShortcut", "pressShortcut"]);
+    expect(keystrokes(automation)).toEqual([CMD_L, CMD_W]);
   });
 
   it("sends no keystroke when Kiro is not running", async () => {
     const automation = new FakeAutomation({ kiroRunning: false });
-    const flow = createSessionShortcutFlow(close, automation, createMediaChatFocusStrategy(automation));
+    const flow = createSessionShortcutFlow(close, automation, createChatFocusStrategy(automation, { chatFocus: "cmdL" }));
     await expect(flow.run()).rejects.toThrow();
     expect(keystrokes(automation)).toEqual([]);
   });
@@ -438,7 +440,7 @@ describe("Close Session (R25.2, R25.3, R25.6)", () => {
     expect(key.inert).toBe(true);
     expect(isKeyAvailable(key, SHIPPED_PHASE)).toBe(false);
     const automation = new FakeAutomation();
-    const ids = createSessionShortcutFlows(automation, createMediaChatFocusStrategy(automation), unverified).map(
+    const ids = createSessionShortcutFlows(automation, createChatFocusStrategy(automation, { chatFocus: "cmdL" }), unverified).map(
       ([id]) => id,
     );
     expect(ids).not.toContain("sessions.close");
@@ -454,8 +456,8 @@ describe("Close Session (R25.2, R25.3, R25.6)", () => {
       store.press(closePos);
       await Promise.all(pending);
       expect(pending).toHaveLength(1);
-      expect(automation.methodNames).toEqual(["activateKiro", "pressShortcut"]);
-      expect(keystrokes(automation)).toEqual([CMD_W]);
+      expect(automation.methodNames).toEqual(["activateKiro", "pressShortcut", "pressShortcut"]);
+      expect(keystrokes(automation)).toEqual([CMD_L, CMD_W]);
       expect(store.getSnapshot().router.drawer).toBe("sessions");
     }
   });
@@ -466,11 +468,11 @@ describe("Close Session (R25.2, R25.3, R25.6)", () => {
     store.press(posOfIndex(homeIndex("home.sessions")));
     store.press(closePos);
     await Promise.all(pending);
-    expect(keystrokes(automation)).toEqual([CMD_W]);
+    expect(keystrokes(automation)).toEqual([CMD_L, CMD_W]);
     advance(10_000);
     store.press(closePos);
     await Promise.all(pending);
     expect(pending).toHaveLength(2);
-    expect(keystrokes(automation)).toEqual([CMD_W, CMD_W]);
+    expect(keystrokes(automation)).toEqual([CMD_L, CMD_W, CMD_L, CMD_W]);
   });
 });

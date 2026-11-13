@@ -7,10 +7,11 @@ import type { ActionFlow, FlowResult } from "./action-runner";
 export type SessionShortcutAutomation = Pick<AutomationPort, "pressShortcut">;
 
 /**
- * Sessions drawer key (R25): bring Kiro to the front through the injected
- * focus strategy, then press the verified binding once. The strategy is the
- * activation-only one, so the flow never sends Cmd+L or Cmd+Shift+L (R15.6).
- * A failed activation throws before any keystroke.
+ * Sessions drawer key (R25): focus Kiro's chat through the injected configured
+ * focus strategy, then press the verified binding once. Kiro's session bindings
+ * only apply when the chat has focus; from a file editor they would hit editor
+ * tabs. The flow never builds Cmd+L or Cmd+Shift+L itself (R15.6): only the
+ * strategy sends them. A failed activation throws before any keystroke.
  */
 export function createSessionShortcutFlow(
   def: ShortcutDef,

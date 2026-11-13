@@ -8,3 +8,4 @@
 
 | 2026-11-13 | Sessions drawer keys Previous Tab, Next Tab, Close Session and Find in Chat use finished art (`previous`, `next_tab`, `close_session`, `Find_In`) | R3 lists these four keys as generated placeholders; the owner added the art, so only the Kiro CLI stub key remains a placeholder. |
 All earlier deviations were folded into `phantomdeck-core` requirements and design on 2026-11-13 (Phase 1 checkpoint).
+| 2026-11-13 | Sessions keys focus the chat first (fix) | Sessions keys now focus the chat via ChatFocusStrategy (configured `chatFocus`, default `cmdL`) before the shortcut, because the bindings only apply with chat focus; this replaces the activation-only choice recorded on the earlier 26.2 line. | Hardware finding: with a file tab focused, Next Tab switched the file tab. |

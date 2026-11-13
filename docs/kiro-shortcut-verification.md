@@ -33,3 +33,4 @@ Shared condition for New Session, Previous Tab, Next Tab and Close Session: `kir
 | Find in Chat | Cmd+F | `kiroAgent.chat.openSearch` | verified (chat focused) | Kiro 1.4.178 (VS Code base 1.131.0) | 2026-11-13 | Owner pressed it by hand with the chat input focused: it opened search in the chat. The not-focused case was not reported. The key activates Kiro and sends only Cmd+F; it sends no focus shortcut (task 26.4). |
 
 2026-11-13: The owner confirmed all five Sessions keys work on the physical deck (Stream Deck MK.2) with Kiro 1.4.178.
+2026-11-13: Owner check on Kiro 1.4.178 (VS Code base 1.131.0) with a file tab focused: Cmd+L then Cmd+Opt+Right switched the SESSION tab, and Cmd+L added no file chip. Only Next Tab was checked with the Cmd+L step; the other four keys use the same ChatFocusStrategy step but were not rechecked from an unfocused editor.
