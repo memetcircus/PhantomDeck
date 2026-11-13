@@ -29,6 +29,7 @@ These go beyond or sharpen the approved requirements. Everything else follows th
 3. **Config file.** One JSON file `~/.config/phantomdeck/config.json` holds ports, thresholds and the Dictation shortcut. The hook installer reads the same file, so ports cannot disagree (R8.7). No Property Inspector in this spec.
 4. **Phone receiver token.** A persistent random token is generated on first use, stored in the config file and used as the upload path, so the iPhone Shortcut URL stays fixed while other LAN devices cannot guess it. This is not in the requirements (Open Question 12). It is cheap, and it does not affect the hook server, which stays token-free.
 5. **Runtime SVG for generated images.** Placeholders and Stats gauges are SVG strings produced at runtime by pure functions. The plugin bundle then needs no native image library. `sharp` is a build-time dev dependency only.
+6. **Phone URL QR setup.** The existing `rec.phone` key keeps its short-press Phone Rec behavior and gains a long-press setup gesture (750 ms). A short press launches the existing receiver flow on key release without generating a QR or resolving a network identity. A long press launches a separate QR setup flow and does not start a receiver. This preserves the exact two-key Rec drawer from R1 while giving the owner an explicit, reversible setup action. The Stream Deck SDK exposes `SingletonAction.onKeyUp`; the plugin adapter owns the gesture timing, while the core owns URL selection, QR generation and cleanup.
 
 ### Resolved values (previously deferred)
 
@@ -152,6 +153,7 @@ The interfaces are defined in the sections named below. All live in `packages/co
 | SceneLibrary, SceneScheduler | `tile`, `frameCount`, tick rules | Scene library and scheduler |
 | DeckPort (plugin implements) | `setImage`, `setTitle`, `showOk`, `showAlert` | Scene library and scheduler |
 | AutomationPort (plugin implements) | keystrokes, pasteboard, capture, temp dirs | Flows and the Automation Layer |
+| ReceiverUrlResolver, QrCodeGenerator, QrPresentationPort | stable host selection, URL construction, PNG generation, macOS presentation | Phone setup flow |
 | ClipboardSession, Basket | `withClipboard`, `decide` | Flows and the Automation Layer |
 | ActionRunner, PromptGuard, StopHandlers | `run(action) -> FlowResult` | State flow, Flows, Error Handling |
 | DrawerRegistry | `contribute`, `setAutoClose` | Navigation Router |
@@ -186,6 +188,8 @@ Config file (every field optional; defaults in `config/defaults.ts`; invalid fie
 
 `chatFocus` is one of `cmdL` (default), `assumeFocused` and `cmdShiftL`; any other value falls back to `cmdL` and is reported (R6.2). `wsPort` is reserved and unused in this spec (Open Question 11). `dictationShortcut` has no default in the file; an absent value means the Voice key shows the setup notification (R23.2). The example value above is illustrative.
 
+The QR setup does not add a second token or a second port to the config. It reads `receiverPort` and `receiverToken` from the same config service as Phone Rec. If the token is absent, the config service generates one matching `^[A-Za-z0-9_-]{1,128}$`, persists it with the existing mode-0600 atomic config write, and returns it to both flows. The QR flow never accepts a token from the key event or from a URL field.
+
 ## Package structure
 
 ```
@@ -206,6 +210,7 @@ PhantomDeck/
         flows/        send-prompt.ts  paste-snippet.ts  basket.ts  struct.ts
                       screenshot.ts  screen-rec.ts  phone-rec.ts  voice.ts  stop.ts
         receiver/     phone-receiver.ts
+        qr/           receiver-url.ts  qr-setup.ts
         config/       config.ts  defaults.ts
         store.ts      DeckStore: wires tracker, router, effects
         index.ts
@@ -297,6 +302,12 @@ export const LAYOUT = {
 ### Validation (R1.7)
 
 `validateLayout(layout, { iconsDir })` is a pure function plus one file-existence check. It returns a list of problems; the build script, the vitest suite and the plugin start-up all call it, and any problem aborts. It checks: 15 entries per page; unique ids; `back` at index 0 of every drawer and nowhere else; `opens` points to a known drawer; `art` file exists; every `action` has a flow in the catalogue; exactly two `excludeFromAnimation` keys; no `availableFrom` other than 1 or 2.
+
+### Action catalogue and Git layout entries (R1, R3, R15)
+
+The Git drawer declares `git.status`, `git.diff` and `git.log` as action keys in the Layout, with art `git_status`, `git_diff` and `git_log`. The existing `git.commit`, `git.review-changes`, `git.pr-description` and `git.resolve-conflicts` entries remain unchanged; no Pull, Push, Discard, Stash or branch-switching action is added.
+
+The catalogue is the sole source of prompt text and flow metadata. It adds read-only entries for Git Status, Git Diff and Git Log with `submitsPrompt: true`, `fileContext: false` and the existing prompt-flow behavior. The text requests repository status, raw repository diff and recent repository history respectively, and does not ask Kiro to attach or inspect the active editor file. Each entry resolves to exactly one registered flow. Layout validation rejects any action id missing from this catalogue and flow registry.
 
 ### Availability
 
@@ -1099,7 +1110,7 @@ async function withClipboard<T>(ap: AutomationPort, fn: () => Promise<T>): Promi
 }
 ```
 
-If the mutex is held, `withClipboard` rejects at once with `BusyError`, and the `ActionRunner` maps it to `showAlert`. The snapshot reads every pasteboard item and each type's data (base64 over stdout) so images and files survive (R16.2). The development-only S4 harness exercises this transaction with a temporary text overwrite; the owner must still confirm restoration of an image, a Finder file reference and rich text on a real Mac.
+If the mutex is held, `withClipboard` rejects at once with `BusyError`, and the `ActionRunner` maps it to `ignored` without a notification (R16.3). Flows hold the mutex only for the write and paste, never for a later cleanup delay: Screenshot restores the clipboard right after Cmd+V and waits for file cleanup outside `withClipboard`. The snapshot reads every pasteboard item and each type's data (base64 over stdout) so images and files survive (R16.2). The development-only S4 harness exercises this transaction with a temporary text overwrite; the owner must still confirm restoration of an image, a Finder file reference and rich text on a real Mac.
 
 ### Chat focus (R16.7, R16.8, Open Question 2)
 
@@ -1121,20 +1132,24 @@ Rules:
 - The config validator (`config.ts`, `defaults.ts`) accepts exactly `cmdL`, `assumeFocused` and `cmdShiftL`, with `cmdL` as the default. The current code accepts only `assumeFocused` and `cmdShiftL` with `assumeFocused` as default, so it needs a change (see tasks).
 - Untested, so the default is provisional: Cmd+L while the chat input already has focus, Cmd+L with the chat panel closed or no open session, and any Kiro version other than 1.4.86. If a later test shows Cmd+L misbehaves in one of these cases, set the default back to `assumeFocused` and update R16.7.
 
+`createMediaChatFocusStrategy` returns the activation-only strategy (R16.9): it activates Kiro and presses nothing. It is used where the owner saw Cmd+L attach the active editor file as a context chip. The configured `chatFocus` strategy still serves Kiro Ops, the Ask Kiro basket and the row 0 Specs keys.
+
 ### Flow table
 
-| Flow | Steps | Focus step | Clipboard |
+| Flow | Steps | Focus | Clipboard |
 |---|---|---|---|
-| Snippet | activate Kiro, `focus.ensure()`, `writeText(' ' + text)`, Cmd+V | yes | session |
+| Snippet | activate Kiro, `focus.ensure()`, `writeText(' ' + text)`, Cmd+V | activation-only | session |
 | Ops prompt | activate Kiro, `focus.ensure()`, `writeText`, Cmd+V, Return | yes | session |
-| Git, Specs, Go! | activate Kiro, `focus.ensure()`, `writeText`, Cmd+V, Return | yes | session |
+| Git, Go! | activate Kiro, `focus.ensure()`, `writeText`, Cmd+V, Return | activation-only | session |
+| Specs row 0 | activate Kiro, `focus.ensure()`, `writeText`, Cmd+V, Return | configured | session |
+| Check Done, Generate Spec, Bugfix Spec | see the Specs drawer section | activation-only | session |
 | Ask Kiro | see Basket (flush calls `focus.ensure()` before the paste) | yes | session |
-| Struct | frontmost check, `focus.ensure()`, Cmd+A, Cmd+C, read, build instruction, Cmd+V, Return | yes | session |
-| Screenshot | create unique private temp dir and output path, `captureRegion(outputPath)`, `toJpeg(1920, 80)`, `writeFileRefs`, `focus.ensure()`, Cmd+V | yes | session |
-| Screen Rec | dialog, N captures, `toJpeg(1280, 70)`, per frame `writeFileRefs`, `focus.ensure()` and Cmd+V | yes | session |
-| Phone Rec | receive, photo or `extractFrames`, `writeFileRefs`, `focus.ensure()`, Cmd+V | yes | session |
-| Term to Chat | Cmd+Shift+R (no focus step, R22.3) | no | none |
-| Voice | send configured shortcut | no | none |
+| Struct | frontmost check, `focus.ensure()`, Cmd+A, Cmd+C, read, build instruction, Cmd+V, Return | activation-only | session |
+| Screenshot | create unique private temp dir and output path, `captureRegion(outputPath)`, `toJpeg(1920, 80)`, `writeFileRefs`, `focus.ensure()`, Cmd+V | activation-only | session, released before cleanup |
+| Screen Rec | dialog, N captures, `toJpeg(1280, 70)`, per frame `writeFileRefs`, `focus.ensure()` and Cmd+V | activation-only | session |
+| Phone Rec | receive, photo or `extractFrames`, `writeFileRefs`, `focus.ensure()`, Cmd+V | activation-only | session |
+| Term to Chat | Cmd+Shift+R, wait 100 ms, read the chat input, remove the leading `Help me with this terminal output` phrase only when `#[[terminal]]` is present, write it back, no Return (R22.1) | none | session |
+| Voice | `focus.ensure()`, microphone check, send the Dictation shortcut (default `ctrl+opt+d`) | activation-only | none |
 | Stop | tracker `STOP_KEY` | no | none |
 
 ### Screenshot flow (R19)
@@ -1146,6 +1161,54 @@ After the command exits successfully, the flow checks the requested output path.
 For a captured image, the flow writes the JPEG as a file reference, calls `focus.ensure()`, sends Cmd+V, and waits the configured 250 ms restore delay inside `withClipboard`. The clipboard snapshot and restoration therefore cover the complete paste transaction, including failures. Successful temporary files remain available for the existing delayed cleanup after Kiro has had time to read the attachment; startup still removes stale PhantomDeck temporary directories. The owner has approved the direct-path requirements amendment. The macOS floating screenshot thumbnail behavior remains open and must be verified before finalizing the implementation.
 
 `submitsPrompt` is true for Ops, Git, Specs, Go! and Struct, so the PromptGuard applies to them. A unit test scans the source and fails if a keystroke `'l'` with `cmd`, with or without `shift`, appears anywhere except the `ChatFocusStrategy` module (R15.6).
+
+### Git prompt flows (R15.8-R15.14, R29)
+
+`GitPromptFlow` is the shared flow used by `git.status`, `git.diff` and `git.log`. It receives the catalogue entry, `AutomationPort`, the activation-only `ChatFocusStrategy` and `Logger`, then follows the existing prompt sequence exactly: activate Kiro, call `focus.ensure()` (the injected strategy is `assumeFocused`, so this step sends no Cmd+L or Cmd+Shift+L), snapshot the full pasteboard, write the catalogue text, paste with Cmd+V, wait 250 ms, press Return, and restore the snapshot in `finally`. Activation failure stops before any keystroke. The flow never sends Cmd+L or Cmd+Shift+L itself and never adds an active-file attachment step. The three flows remain read-only and leave the Git drawer open after completion.
+
+Open Repo was removed on 2026-11-12 (R15.11): Kiro gives no reliable signal for the focused workspace, so the flow either opened nothing or risked opening the wrong repository. Its `RepositoryRootPort`, `OriginValidator` and `AutomationPort.runProcess` seams were removed with it.
+
+### Specs drawer: Check Done, Bugfix Spec and Generate Spec (R15.15-R15.21)
+
+Three keys join the Specs drawer on row 1. The four row 0 keys (Start Spec, Understand Workspace, Next Task, Update Spec) are unchanged and keep the configured chat focus strategy; the owner verified that they do not attach the open file.
+
+| Position | ActionId | Label | Art | Flow | Enter |
+|---|---|---|---|---|---|
+| (1,0) | `specs.check-done` | Check Done | `check_done` | `createPromptSendFlow` | yes |
+| (1,1) | `specs.bugfix` | Bugfix Spec | `bugfix_spec` | `createSnippetPasteFlow` with `leadingSpace: false` | no |
+| (1,2) | `specs.generate` | Generate Spec | `generate_spec` | `createPromptSendFlow` | yes |
+
+Catalogue texts, all `verified: false` and `fileContext: false` (R15.20):
+
+- `specs.check-done`: `Check which tasks are already complete in the current spec, and mark the completed ones in tasks.md.` The opening words match the request name in Kiro's documentation (R15.16).
+- `specs.generate`: `Generate spec` (R15.18).
+- `specs.bugfix`, a six-line template joined with `\n` and no trailing newline (R15.17):
+
+  ```text
+  Start a bugfix spec for this bug.
+  Reproduction steps:
+  Current behavior:
+  Expected behavior:
+  Must not change:
+  Error or logs (optional):
+  ```
+
+  Its catalogue `kind` is `snippet`, because it is pasted without submitting. Its id keeps the `specs.` prefix, so it appears in the `PROMPTS` view and not in `SNIPPETS`.
+
+Flows:
+
+- All three receive the activation-only strategy from `createMediaChatFocusStrategy`, so `focus.ensure()` activates Kiro and sends no Cmd+L or Cmd+Shift+L, whatever `chatFocus` is configured (R15.19). They never add an attachment step.
+- Check Done and Generate Spec reuse `createPromptSendFlow` unchanged: snapshot, activate, `writeText(text)`, Cmd+V, Return, restore in `withClipboard`.
+- Bugfix Spec reuses the snippet flow. `createSnippetPasteFlow(def, automation, focus, options?)` gains `options.leadingSpace` (default `true`). With `false` it writes `def.text` without the leading space, then pastes with Cmd+V and presses no Return. Existing snippet calls pass no option and behave as before. `submitsPrompt` stays `false`, so the PromptGuard does not apply.
+- `createAskKiroComposition` filters these three ids out of the configured-focus prompt flows and registers them once with `mediaFocus`, next to the Git prompts. Each id appears exactly once in the live catalogue.
+
+Tests:
+
+- Catalogue: the three exact texts and labels, `verified: false` and `fileContext: false`; the catalogue, `ACTION_IDS` and Layout id lists include the three ids.
+- Layout: the Specs grid shows Check Done, Bugfix Spec and Generate Spec at (1,0), (1,1) and (1,2) with art `check_done`, `bugfix_spec` and `generate_spec`; no new placeholder; `availableFrom` 1.
+- Snippet flow: with `leadingSpace: false` the written text equals `def.text` exactly, no Return, clipboard restored on success and on paste failure; the default still writes the leading space.
+- Live composition with `chatFocus: "cmdL"`: each id is registered once; Check Done and Generate Spec run snapshot, activate, write exact text, Cmd+V, exactly one Return, restore; Bugfix Spec runs snapshot, activate, write the exact template, Cmd+V, restore, with no Return. No run sends Cmd+L or Cmd+Shift+L.
+- The existing SlotAction reachability test covers the three keys through the `PROMPTS` id list.
 
 ### Basket (R17)
 
@@ -1231,8 +1294,116 @@ The focused integration seam uses injected fakes, not the top-level Stream Deck 
 - Binds `0.0.0.0` on `config.receiverPort` (default 9959, to avoid the reference's 9849 which sits next to the MX range) only after Phone Rec is pressed, closes on first valid upload or after 60 s. A second start while listening is ignored.
 - POST only on `/upload/<token>`; anything else is 404. Method other than POST on that path: 405. Content types `multipart/form-data`, `image/*`, `video/*` only, else 415. `busboy` parses multipart with a 50 MB `fileSize` limit; raw bodies are streamed to disk with the same limit.
 - The upload goes into a private temp directory under a generated name, never the client's file name.
-- Video: `extractFrames` runs `ffmpeg -vf fps=1,scale=1280:-2` (plus `transpose=1` for portrait, detected with `ffprobe`), keeps 8 frames spread evenly including the first and last, JPEG quality `-q:v 4`. A missing `ffmpeg` raises a notification that names it.
-- The notification shows host name and LAN addresses (from `os.networkInterfaces()`), IPv4 non-internal only.
+
+#### Phone Rec media-tool resolution
+
+Phone Rec resolves `ffprobe` and `ffmpeg` through an injected `ExecutableResolver` before probing or extracting media. The resolver returns an absolute executable path and its source, or a typed missing-tool result:
+
+```ts
+type ExecutableResolution =
+  | { status: "found"; path: string; source: "process-path" | "homebrew-default" }
+  | { status: "missing"; name: "ffprobe" | "ffmpeg" };
+
+interface ExecutableResolver {
+  resolve(name: "ffprobe" | "ffmpeg"): ExecutableResolution;
+}
+```
+
+The default resolver uses this deterministic search order for each executable, after removing duplicate candidate paths:
+
+1. Each absolute directory in the current process `PATH`, in the order supplied by the process environment.
+2. `/opt/homebrew/bin`.
+3. `/usr/local/bin`.
+
+The resolver checks each candidate as an executable file and returns its normalized absolute path. It does not invoke `which`, a shell, or a login shell, and it does not infer a path from Terminal's environment. A candidate found in a standard Homebrew directory while that directory is absent from the GUI process `PATH` is reported with source `homebrew-default`; this identifies the GUI PATH mismatch and allows the plugin to use the installation anyway. If no candidate exists in the process `PATH` or either standard Homebrew directory, the resolver returns `status: "missing"`, and `ToolMissing` retains the genuinely-not-found classification. An installation in another directory cannot be distinguished from a GUI PATH mismatch unless the owner adds that directory to the Stream Deck process environment.
+
+The probe command uses the resolved absolute `ffprobe` path as `argv[0]`, and the extraction command uses the resolved absolute `ffmpeg` path as `argv[0]`. The existing ffprobe arguments and the existing extraction arguments remain unchanged, including `-vf fps=1,scale=1280:-2`, portrait `transpose=1`, the eight-frame selection, and JPEG quality `-q:v 4`. Both commands pass argument vectors to `execFile` without shell interpolation. Resolution happens before any media-processing temporary files are created, and the existing `try/finally` cleanup behavior remains unchanged.
+
+A `status: "missing"` result produces a fixed notification that names the missing executable and states: `ffprobe and ffmpeg are both supplied by the ffmpeg package. Install with brew install ffmpeg, then restart or reload Stream Deck so the plugin can see the installation.` When a tool resolves from `homebrew-default`, the design treats the condition as a GUI PATH mismatch rather than a missing installation and does not show a missing-installation notification. If a later launch error still indicates that the GUI cannot access the resolved Homebrew executable, the notification states that the installation was found outside the inherited Stream Deck GUI PATH and repeats the install and restart/reload guidance. Notifications contain no secrets, URLs, command arguments, file contents or temporary paths.
+
+Phone Rec's start notification shows only the fixed instruction of R21.1 and never the host name, addresses or Upload URL. The Upload URL comes from the same `ReceiverUrlResolver` and is shown only by QR setup.
+
+### Phone setup QR (R21.2-R21.4)
+
+The setup flow is deliberately separate from the transfer flow. A short press of `Phone Rec` starts the existing one-shot receiver and does not wait for setup. A long press of the same key, held for `PHONE_SETUP_LONG_PRESS_MS = 750`, runs `PhoneSetupFlow` and does not start the receiver. The Rec drawer remains unchanged: `Screen Rec` and `Phone Rec` are the only non-empty actions. This gesture is implemented in the plugin adapter with `onKeyDown` and `onKeyUp`; the core receives an explicit `setup` or `capture` decision from `PhoneRecGesture` and does not inspect SDK events.
+
+#### URL construction and host selection
+
+`ReceiverUrlResolver` takes the persisted receiver port and token plus two injected identity readers:
+
+```ts
+interface ReceiverUrlResolver {
+  resolve(input: {
+    receiverPort: number;
+    receiverToken: string;
+    localHostName?: string;
+    lanIpv4Addresses: readonly string[];
+  }): { host: string; url: string; source: "local-hostname" | "lan-ipv4" };
+}
+```
+
+The resolver applies these rules in order:
+
+1. The config service validates the port and token before the resolver runs. The token must match the receiver's strict token pattern, and the port must be an integer from 1 through 65535.
+2. The macOS identity adapter runs `scutil --get LocalHostName` with `execFile` and no shell. It trims one trailing dot, rejects empty output and rejects values that are not `[A-Za-z0-9-]{1,63}`. A valid value is lower-cased and suffixed with `.local`, unless it already ends in `.local`.
+3. If the local hostname command fails or returns an invalid value, the resolver filters the injected addresses to non-internal IPv4 literals and sorts them numerically by octet. The first address becomes the fallback host. Sorting prevents interface enumeration order from changing the URL between runs.
+4. If neither identity is available, the flow raises `NetworkIdentityUnavailable` and does not present a QR or print a URL. It does not guess a hostname, use `0.0.0.0`, or use an IPv6 literal.
+5. The complete URL is exactly `http://${host}:${receiverPort}/upload/${receiverToken}`. The resolver constructs it from validated components, not from a shell or a user-supplied string. The token pattern makes URL escaping unnecessary; a defensive URL-construction assertion still rejects control characters, slashes and backslashes in the host and token.
+
+The same resolver is used by normal Phone Rec for its notification and by QR setup. Therefore the notification URL and the QR payload cannot disagree. The receiver continues to require the same tokenized POST path, and the receiver remains the only LAN listener.
+
+#### QR generation and macOS presentation
+
+The core adds `qrcode` (`node-qrcode`, pinned through `package-lock.json`) as a runtime dependency of `@phantomdeck/core`. No `qrencode` executable, browser, clipboard image or network service is introduced. The library's server API is used through an injected adapter:
+
+```ts
+interface QrCodeGenerator {
+  toPng(text: string, options: {
+    errorCorrectionLevel: "H";
+    width: 1024;
+    margin: 4;
+  }): Promise<Uint8Array>;
+}
+
+interface QrPresentationPort {
+  presentPng(path: string): Promise<void>;
+}
+
+interface QrArtifactStore {
+  create(): Promise<TempDir>;
+  writePng(dir: TempDir, bytes: Uint8Array): Promise<string>;
+}
+```
+
+The default `QrArtifactStore` writes only `phone-rec-upload.png` beneath the newly created directory with `writeFile(..., { flag: "wx", mode: 0o600 })`, then verifies the resulting file is a regular non-empty file. Tests inject this store, so no QR test needs to touch the host filesystem.
+
+The default generator calls `QRCode.toBuffer(text, { type: "png", errorCorrectionLevel: "H", width: 1024, margin: 4 })`. High error correction and a four-module quiet zone make the phone scan tolerant of the Preview window and ordinary room lighting. The output is a PNG buffer; the URL is never passed through a shell.
+
+`MacAutomation.presentPng` calls `execFile("open", ["-a", "Preview", path])`. It does not use `shell: true`, `osascript` string interpolation or the clipboard. `open` is used without `-W`, so the flow returns after Preview has accepted the file and does not block the receiver or the plugin on a GUI window. If Preview cannot be launched, the adapter raises `QrPresentationError`. The error path reports `Could not open the Phone Rec QR code in Preview` through the normal key alert and contains no URL, token or command arguments.
+
+`PhoneSetupFlow` performs the following sequence:
+
+1. Read or create the persistent receiver token through the existing config service and read the configured receiver port. It does not call `receiver.start()`.
+2. Resolve the stable `.local` host or sorted LAN IPv4 fallback and construct the complete tokenized upload URL.
+3. Create a private `phantomdeck-qr-*` directory with mode 0700 through the existing `TempDir` seam, write `phone-rec-upload.png` with mode 0600, and pass only that path to `QrPresentationPort`.
+4. Present the PNG in Preview. A successful flow returns `ok` and may show `Scan the QR code in Preview` as key feedback; it does not display the URL in a log line.
+5. Schedule disposal of the temporary directory after `QR_CLEANUP_DELAY_MS = 30_000`. If generation or presentation fails, dispose in `finally` immediately. The setup flow never deletes or changes the persistent config token.
+
+The QR PNG contains the complete upload URL so the owner can scan it once into the existing iPhone Shortcut. Later Phone Rec presses only start the receiver, resolve the same URL for the notification, await the upload and process media; they do not regenerate or present a QR code.
+
+#### Logging and security
+
+The URL, receiver token, upload path and QR PNG bytes are secret-bearing setup data. The logger records only event names and safe outcomes such as `phone QR presented`, `phone QR cancelled`, or `phone QR setup failed`; it never records the URL, token, upload path, QR file path, command arguments, notification body or generator error text. Error mapping uses typed errors and fixed messages. The token remains in the mode-0600 config and mode-0700 temporary directory only. Preview receives a path through an argument vector, and no URL or token is interpolated into a shell, AppleScript or log message.
+
+#### Test seams
+
+`phone-media-tools.test.ts` injects the process `PATH`, executable-file checks and the `execFile` adapter. It verifies the deterministic order of process-PATH entries, `/opt/homebrew/bin`, and `/usr/local/bin`; duplicate candidate removal; absolute-path results; the `homebrew-default` source for a GUI PATH mismatch; missing results when no candidate exists; unchanged ffprobe and ffmpeg argument vectors; and the absence of shell interpolation. Notification tests verify that missing-tool guidance names the missing executable, identifies both tools as supplied by the `ffmpeg` package, contains the exact `brew install ffmpeg` command and restart/reload instruction, and contains no paths, arguments, secrets or file contents. Media-flow tests also verify that resolver failure occurs before temporary media files are created and that existing cleanup still runs after probe or extraction failures.
+
+`receiver-url.test.ts` tests the pure resolver with examples and generated valid identities: a valid `.local` name always wins, sorted IPv4 fallback is stable under address-order permutations, invalid identities are rejected, and the resulting URL contains the exact persisted tokenized POST path. The test never reads the host machine's interfaces.
+
+`qr-setup.test.ts` injects a fake `QrCodeGenerator`, fake `TempDir`, fake binary writer and fake `QrPresentationPort`. It asserts that the exact URL passed to the generator is also the URL written to the private PNG, that the configured QR options are fixed, that a generator or presentation failure disposes the directory, that successful setup schedules one cleanup, and that normal Phone Rec does not call the QR generator or presentation port. The fake presentation port records a path only; it never opens Preview, writes the clipboard or launches a GUI. A separate adapter test injects `execFile` and verifies `open -a Preview <path>` argument separation and sanitized error handling.
+
+The `PhoneRecGesture` tests inject a clock and runner. A release before 750 ms invokes only the existing `rec.phone` flow; a hold reaching 750 ms invokes only QR setup; cancellation on key disappearance invokes neither; and no short press performs hostname lookup or QR generation. These tests use synthetic key events and do not require a physical Stream Deck.
 
 ### Screen Rec (R20)
 
@@ -1250,15 +1421,18 @@ Flows return a `FlowResult` or throw a typed error. `ActionRunner.run()` is the 
 
 | Error | Source | Handling |
 |---|---|---|
-| `BusyError` | clipboard mutex, basket busy | `ignored` with `showAlert`; no state change |
+| `BusyError` | clipboard mutex, basket busy | `ignored` with no notification and no key feedback; the running flow completes; no state change (R16.3) |
 | `KiroNotRunning` | `activateKiro` | notification `Open Kiro first`; no keystroke; `alert` |
 | `NotFrontmost` | Ask Kiro flush, Struct | notification `Switch to Kiro first`; `alert` |
 | `PermissionError` | osascript error codes for Accessibility (`1002`, `-25211`), Automation (`-1743`), empty screen capture | notification naming the permission and the System Settings pane; `alert` |
-| `ToolMissing` | `ffmpeg`, `ffprobe` | notification naming the tool; `alert` |
+| `ToolMissing` | Phone Rec media-tool resolver when `ffprobe` or `ffmpeg` has no executable candidate | Name the missing executable and state that both tools are supplied by the `ffmpeg` package; instruct `brew install ffmpeg`, then restart or reload Stream Deck. If a standard Homebrew candidate is found outside the inherited GUI `PATH`, use the GUI PATH mismatch wording instead of claiming a missing installation; never include paths, arguments or file contents in the notification or logs. |
 | `PasteFailed` | any step after the snapshot | clipboard restored by `finally`; basket items restored; `alert` |
 | `Cancelled` | screenshot Esc, Screen Rec Cancel | `ignored`; nothing left on disk |
 | `HookBadRequest` | hook server | 4xx; no state change; log at warn without body |
 | `PortInUse` | hook or receiver listen | log once; plugin keeps running; receiver key shows `alert` |
+| `NetworkIdentityUnavailable` | Phone setup or Phone Rec URL selection | no listener change; notification `No usable .local hostname or LAN IPv4 address`; `alert` |
+| `QrGenerationError` | node-qrcode adapter | dispose QR temp directory; notification `Could not generate the Phone Rec QR code`; `alert` |
+| `QrPresentationError` | `open -a Preview` adapter | dispose QR temp directory; notification `Could not open the Phone Rec QR code in Preview`; `alert` |
 | `HealthReadError` | file removed or unreadable | keep last cached values for that path; log at debug |
 | `SceneTileMissing` | scene library | keep current image; log once per tile |
 | `ProfileSwitchError` | `switchToProfile` | warn and continue (R28.3) |
@@ -1268,7 +1442,7 @@ A permission error is distinguished from a generic failure by the exit code and 
 
 ### Temporary files
 
-`tempDir()` creates `os.tmpdir()/phantomdeck-<random>` with mode 0700 using `mkdtemp`. Flows own the directory with `try/finally` removal. Screenshots and recorded frames are removed 30 s after the last paste, and a start-up sweep removes `phantomdeck-*` directories older than one hour (R19.6, R20.6, R29.3). The 30 s delay is long enough for Kiro to read the attachment; the reference used 30 s for frames and 5 s for photos.
+`tempDir()` creates `os.tmpdir()/phantomdeck-<random>` with mode 0700 using `mkdtemp`. Flows own the directory with `try/finally` removal. Screenshots and recorded frames are removed 30 s after the last paste, and a start-up sweep removes `phantomdeck-*` directories older than one hour (R19.6, R20.6, R29.3). QR setup uses the same private-directory helper, writes one mode-0600 PNG, and schedules removal after 30 s because `open` returns when Preview launches rather than when the owner finishes scanning. The startup sweep also removes abandoned `phantomdeck-qr-*` directories older than one hour. The cleanup code never follows symlinks outside its generated directory and ignores a missing directory. The 30 s delay is long enough for Kiro to read the attachment; the reference used 30 s for frames and 5 s for photos.
 
 ### Logging
 
@@ -1295,6 +1469,8 @@ onKeyDown(ev)       {
 ```
 
 Coordinates come from `ev.payload.coordinates`; events without coordinates (multi-action) are ignored, as in the reference. The `runner` is the only ActionRunner delivery path. `onKeyDown` never calls `store.press` twice, and the store's effect observer never runs an action.
+
+`PhoneRecGesture` is the only exception to immediate effect delivery. When the resolved effect is `RUN rec.phone`, `SlotAction` records the key-down time and arms a 750 ms injected timer instead of calling the normal runner. If `onKeyUp` arrives before the timer, it cancels the timer and runs `rec.phone` once. If the timer fires first, it runs `PhoneSetupFlow` once and marks the gesture consumed; the later key-up only clears the gesture state. A key disappearance cancels the timer and consumes the gesture without starting either flow. Every other action keeps the existing key-down path. This keeps setup local to the Rec drawer and ensures a short Phone Rec press never generates or presents a QR.
 
 ### DeckStore
 
@@ -1360,11 +1536,36 @@ For any Basket outcome with a Requirement 17 notification message, the Basket em
 
 **Validates: Requirements 33.1, 33.4, 33.8**
 
+### Property 10: Persistent tokenized Phone Rec URL
+
+For any valid persisted receiver token, configured receiver port and available network identity, URL resolution selects the same `.local` hostname whenever that hostname is valid, otherwise selects the same numerically sorted LAN IPv4 address regardless of interface enumeration order, and produces exactly one URL whose path contains that unchanged token. QR setup passes that URL to the generator and never emits the token, URL or QR artifact path through the logger.
+
+**Validates: Requirements 21.2, 21.3, 21.4, 29.5, 29.6**
+
 ## Testing Strategy
 
 ### Tooling
 
 vitest `5.1.0` and fast-check `4.10.2` (current `npm view` results), run with `vitest run`, no watch mode. No test sends a keystroke, writes the real pasteboard or opens a real network port outside `127.0.0.1` with port 0. Clocks and timers are injected. `AutomationPort`, `DeckPort`, `SceneLibrary` and the file system (for the health reader) have in-memory fakes in `packages/core/test/fakes/`. Test files match `**/*.test.ts` so the `testing.md` steering file loads when they are edited.
+
+### QR setup tests (`qr-setup.test.ts`, `receiver-url.test.ts`, `phone-rec-gesture.test.ts`)
+
+The pure URL resolver and gesture classifier use fast-check where input variation is meaningful, with at least 100 runs and a `Feature: phantomdeck-core, Property 10: Persistent tokenized Phone Rec URL` comment. The setup flow itself uses example-based tests because QR generation, Preview and file cleanup are side-effect boundaries.
+
+The test doubles cover these cases:
+
+- a valid `scutil` local name becomes one lower-case `.local` host and takes precedence over every IPv4 address;
+- invalid or unavailable local names fall back to the numerically smallest non-internal IPv4 address, independent of interface order;
+- invalid tokens, ports, hosts and paths fail before QR generation or presentation;
+- the URL is exactly `http://host:port/upload/token`, and the same value reaches `QrCodeGenerator.toPng`;
+- the generator receives high error correction, 1024-pixel output and a four-module quiet zone;
+- setup reads or persists one token through the existing config service, does not start `PhoneReceiver`, presents one private PNG and schedules one cleanup;
+- generation, file-write and Preview failures leave no QR directory and return fixed, secret-free error messages;
+- normal Phone Rec never invokes QR generation, Preview or QR setup cleanup beyond its existing media cleanup;
+- short press and long press are mutually exclusive, key disappearance cancels the pending gesture, and injected timers make the 750 ms boundary deterministic; and
+- the `MacAutomation` adapter uses `execFile("open", ["-a", "Preview", path])` and never includes the URL or token in logger calls.
+
+The QR property does not test `node-qrcode`'s encoding algorithm or Preview's GUI. One adapter smoke test may verify that a real `toBuffer` call returns a non-empty PNG in the build environment; it is skipped when the optional native GUI is unavailable. No test opens Preview, touches the real clipboard, starts a LAN listener or writes outside an injected temporary directory.
 
 ### Live Ask Kiro integration (`packages/streamdeck-plugin/test/ask-kiro-integration.test.ts`)
 
@@ -1380,6 +1581,12 @@ The focused cases are:
 - the store records one effect observer call without creating a second ActionRunner path.
 
 These tests complement the existing Basket model properties and ActionRunner unit tests. They verify the live composition and call cardinality at the narrowest seams, while OS automation remains mocked.
+
+### Git flow tests (`git-prompts.test.ts`)
+
+Use fakes for `AutomationPort`, `ChatFocusStrategy`, `Logger` and the clipboard. The tests never invoke real Git, send keystrokes or touch the real pasteboard.
+
+The catalogue and Layout tests assert that Git Status, Git Diff and Git Log each have one Layout entry with its art, one catalogue entry and one registered flow; the existing four Git actions remain present; and no mutating action is registered. Prompt-flow tests assert activation, the activation-only focus seam with no Cmd+L or Cmd+Shift+L, the exact catalogue text, Cmd+V, Return, clipboard restoration on success and failure, and no request to attach or inspect the active editor file. A source-level guard continues to reject direct Cmd+L or Cmd+Shift+L outside `ChatFocusStrategy`.
 
 ### Properties checked with fast-check
 

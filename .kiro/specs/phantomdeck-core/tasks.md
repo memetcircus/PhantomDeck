@@ -466,6 +466,23 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - Add `packages/streamdeck-plugin/test/prompt-snippet-integration.test.ts` with injected fakes. Prove that every prompt and snippet `ActionId` is registered in the live catalogue and reachable through a valid `SlotAction` key press and `ActionRunner` call, with no duplicate registration or observer dispatch.
     - Tests: the plugin integration test, the existing core `send-prompt.test.ts` and `paste-snippet.test.ts`, and `npm run typecheck` pass. The manual hardware verification remains in `14.6` and is not complete from this task alone.
     - _Requirements: 15.1, 15.2, 15.3, 15.4, 15.5, 15.6, 15.7, 16.1, 16.7_
+  - [x] 14.8 Git drawer expansion and live integration
+    - Note (2026-11-12): Open Repo was implemented here and later removed, because Kiro gives no reliable signal for the focused workspace (R15.11). Git Status, Git Diff and Git Log remain.
+    - Extend the approved Git drawer layout with Git Status, Git Diff, Git Log and Open Repo entries, keeping their generated dark-purple placeholder art expectations and preserving the existing Commit, Review Changes, PR Description and Resolve Conflicts entries. Reuse the Layout/profile/placeholder machinery from `2.2`, `5.2`, `6.2` and `6.4`; do not add mutating Git actions.
+    - Register Git Status, Git Diff and Git Log through the existing shared prompt flow using activation-only focus (`assumeFocused` in the injected focus seam), catalogue text, full clipboard snapshot/restoration and Return. Preserve the existing Git actions and register each action exactly once at the live composition boundary from `14.7`.
+    - Implement Open Repo through injected `RepositoryRootPort`, `AutomationPort` and `OriginValidator` seams. Resolve the current repository origin with argument-array process execution, accept only a safe HTTPS URL, normalize one trailing `.git`, invoke `open` with exactly the validated URL, and use the fixed `No safe origin remote found` alert notification for missing or unsafe remotes. Do not use a shell, hardcode a repository URL, or log unsafe paths, remotes, credentials, prompt text or secrets. Extend `AutomationPort` and `MacAutomation` only as needed for the existing process seam, with argument-array integration coverage.
+    - Add or update focused Git prompt, Open Repo, origin-validator, live-registration, layout/profile, placeholder-asset and automation integration tests. Cover exact Git/Open process arguments, HTTPS validation and `.git` normalization, rejected schemes and credentials, fixed failure notification, no browser launch on failure, clipboard restoration, activation-only focus, exact prompt text, one registration per action, placeholder resolution, preserved existing Git actions, and absence of Pull, Push, Discard, Stash and branch-switching actions.
+    - Tests: focused Git/layout/asset tests, the existing prompt and automation tests, `npm run test:fast`, `npm run typecheck`, the plugin build, and diff checks all pass. The task must not modify requirements.md or design.md.
+    - _Requirements: 15.8, 15.9, 15.10, 15.11, 15.12, 15.13, 15.14, 16.1, 16.5, 16.6, 16.7, 29.1, 29.2, 29.5, 29.6, 29.7, 30.1, 30.8_
+  - [x] 14.9 Specs drawer: Check Done, Bugfix Spec, Generate Spec
+    - Add the ActionIds `specs.check-done`, `specs.bugfix` and `specs.generate` to `ACTION_IDS`, and Layout entries in the Specs drawer at (1,0), (1,1) and (1,2) with art `check_done`, `bugfix_spec` and `generate_spec`. Keep the four row 0 Specs keys unchanged.
+    - Add the three catalogue entries with the exact design texts, `verified: false` and `fileContext: false`; `specs.bugfix` has kind `snippet`.
+    - Add `leadingSpace` (default `true`) to `createSnippetPasteFlow`; Bugfix Spec uses it with `false`, pastes the exact template and presses no Return. Check Done and Generate Spec reuse `createPromptSendFlow`.
+    - In `createAskKiroComposition`, register the three flows once each with the activation-only `createMediaChatFocusStrategy`, never Cmd+L or Cmd+Shift+L; clipboard save and restore through `withClipboard`.
+    - Tests: catalogue texts and flags, Layout grid and art lists, snippet flow without leading space, live registration once per id, activation-only focus under `cmdL`, exactly one Return for Check Done and Generate Spec, none for Bugfix Spec, clipboard restored.
+    - Commit the owner PNGs `assets/icons/check_done.png`, `bugfix_spec.png` and `generate_spec.png` unedited; rebuild keys with `npm run build:keys -w packages/streamdeck-plugin` and rebuild the plugin bundle.
+    - Validation: `npm run check-layout -w packages/streamdeck-plugin`, the focused tests, `npm run typecheck`, `npm run test:fast`, `npm run build` and `git diff --cached --check` pass.
+    - _Requirements: 15.15, 15.16, 15.17, 15.18, 15.19, 15.20, 15.21_
 
 - [x] 15. Ask Kiro basket
   - [x] 15.1 Basket decision function
@@ -491,82 +508,101 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - Tests: `npm test -- --run packages/streamdeck-plugin/test/ask-kiro-integration.test.ts` and `npm run typecheck` pass.
     - _Requirements: 33.1, 33.2, 33.3, 33.4, 33.5, 33.6, 33.7, 33.8, 33.9_
 
-- [ ] 16. Struct
-  - [ ] 16.1 Struct flow
+- [x] 16. Struct
+  - [x] 16.1 Struct flow
     - Frontmost check, `focus.ensure()`, Cmd+A, Cmd+C, read, empty text alerts, build the rewrite instruction with the quoted text, paste, Return, restore clipboard.
     - Tests: sequence with the fake port; empty input produces `alert` and no paste; not frontmost produces the notification and no keystroke; clipboard restored on every path.
     - _Requirements: 18.1, 18.2, 18.3, 18.4_
 
-- [ ] 17. Voice and Term to Chat
-  - [ ] 17.1 Voice flow
+- [x] 17. Voice and Term to Chat
+  - [x] 17.1 Voice flow
     - Send the configured Dictation shortcut to the frontmost app; without a configured shortcut show the setup notification and `showAlert` and send nothing.
     - Tests: configured shortcut is sent exactly once; missing shortcut sends nothing and notifies.
     - _Requirements: 23.1, 23.2, 23.4_
-  - [ ] 17.2 (spike, manual) S8a: verify Term to Chat shortcut
+  - [x] 17.2 (spike, manual) S8a: verify Term to Chat shortcut
     - Verify Cmd+Shift+R (`kiroAgent.sendTerminalToChat`) by hand on the installed Kiro. Record the result and version in `docs/kiro-shortcut-verification.md`.
     - Tests: owner confirms; the document has a row with the Kiro version and the observed behavior.
     - _Requirements: 22.2_
-  - [ ] 17.3 Term to Chat flow
+  - [x] 17.3 Term to Chat flow
     - Send Cmd+Shift+R to Kiro. No focus step, no clipboard writes. If 17.2 failed, the key stays inert and the failure is recorded.
     - Tests: the fake port records exactly one shortcut and no pasteboard call.
     - _Requirements: 22.1, 22.3_
 
-- [ ] 18. Screenshot
-  - [ ] 18.1 Screenshot flow with folder watching
+- [x] 18. Screenshot
+  - [x] 18.1 Screenshot flow with folder watching
     - `ScreenCapturePort.captureRegion` (folder from `defaults read com.apple.screencapture location`, trigger interactive capture, accept any new png, jpg or heic file within 30 s, no name filter); flow: capture, private temp dir, `toJpeg(1920, 80)`, `writeFileRefs`, `focus.ensure()`, Cmd+V inside `withClipboard`, cleanup after delay.
     - Tests: fake folder: a new file with a non-English name is accepted; no new file means cancelled with nothing left on disk and the clipboard untouched; JPEG parameters passed; temp directory removed; clipboard restored.
     - _Requirements: 19.1, 19.2, 19.3, 19.4, 19.5, 19.6, 19.7_
-  - [ ] 18.2 (spike, manual) S3: `screencapture -i`
+  - [x] 18.2 (spike, manual) S3: `screencapture -i`
     - Test `screencapture -i <private path>` as capture method: cancel leaves no file, needs which permission, behavior with the floating thumbnail. If it works, ask the owner to amend R19.1 to R19.3, then replace the watcher in a follow-up task.
     - Tests: owner confirms; result in `docs/spikes/S3-screencapture.md`.
     - _Requirements: 19.1, 19.2, 19.3_
-  - [ ] 18.3 (manual) Screenshot on hardware
-    - Owner takes a screenshot, cancels one, and checks the chat attachment, the Desktop and the clipboard.
+  - [x] 18.4 Implement the approved direct-path screenshot capture
+    - Depends on the owner-confirmed result in `18.2` and explicit owner approval of the direct-path design; do not start this task while either prerequisite is pending. Update `packages/core/src/automation/port.ts` so `ScreenCapturePort.captureRegion` and the inherited `AutomationPort` contract accept an explicit private output path, and update `packages/streamdeck-plugin/src/mac-automation.ts` to invoke `/usr/sbin/screencapture -i <outputPath>` without reading `com.apple.screencapture` or watching Desktop folders.
+    - Treat an exit code of 0 with no output at the requested path as cancellation, return the captured output path only when a non-empty file exists, and preserve permission and other capture errors through the existing error handling. Keep temporary capture directories mode 0700 through `packages/core/src/automation/temp-dir.ts`; preserve `toJpeg(source, destination, 1920, 80)`, NSURL file references, `focus.ensure()`, Cmd+V inside `withClipboard`, delayed cleanup, clipboard restoration, and cleanup on success, cancellation, and failure in `packages/core/src/flows/screenshot.ts`.
+    - Update `packages/streamdeck-plugin/test/mac-automation.test.ts` for the explicit output path, direct `screencapture` arguments, successful capture, Escape cancellation, empty-output cancellation, and error cases. Update `packages/core/test/screenshot.test.ts` for the revised contract and preservation of JPEG conversion, file-reference paste, focus, delayed cleanup, clipboard restoration, and failure cleanup. Update the screenshot registration/integration coverage in `packages/streamdeck-plugin/test/prompt-snippet-integration.test.ts` and any affected registration fixtures so the live `screenshot` flow remains registered and reachable through `packages/streamdeck-plugin/src/ask-kiro-composition.ts`.
+    - Run `npm run typecheck`, the affected screenshot and registration tests with Vitest, and the full `npm test` suite before marking the task complete.
+    - _Requirements: 19.1, 19.2, 19.3, 19.4, 19.5, 19.6, 19.7_
+  - [x] 18.3 (manual) Screenshot on hardware
+    - Depends on the completed implementation in `18.4`; do not start this task while `18.4` is pending. Owner takes a screenshot, cancels one, and checks the chat attachment, the Desktop and the clipboard.
     - Tests: owner confirms; recorded in `docs/spikes/phase1-screenshot.md`.
     - _Requirements: 19.3, 19.4, 19.5_
 
-- [ ] 19. Screen Rec
-  - [ ] 19.1 Screen Rec flow
+- [x] 19. Screen Rec
+  - [x] 19.1 Screen Rec flow
     - Dialog (Cancel, Long, Quick); Quick 5 frames at 500 ms, Long 10 frames at 800 ms; capture first, then `toJpeg(1280, 70)`; paste each frame one after another (`focus.ensure()` before the first paste) inside one `withClipboard`; cleanup after 30 s and at start-up; missing permission produces the named notification.
     - Tests: fake port: frame counts and intervals for each choice; Cancel does nothing; paste order; an empty capture file raises the permission notification; temp directory removed; clipboard restored once.
     - _Requirements: 20.1, 20.2, 20.3, 20.4, 20.5, 20.6, 20.7_
 
-- [ ] 20. Phone Rec
-  - [ ] 20.1 Receiver
+- [x] 20. Phone Rec
+  - [x] 20.1 Receiver
     - `receiver/phone-receiver.ts`: starts on demand on `receiverPort`, `0.0.0.0`, path `/upload/<token>`, POST only, content types multipart, `image/*`, `video/*`, 50 MB limit with `busboy`, private temp dir, generated file name, closes on first valid upload or after 60 s, one start at a time. Generate and store the token on first use.
     - Tests: real server on port 0: wrong path 404, wrong method 405, wrong type 415, oversize rejected, success closes the server, timeout closes it, second start ignored, client file name never used.
     - _Requirements: 21.1, 21.2, 21.3, 21.4, 21.5_
-  - [ ] 20.2 Phone Rec flow
+  - [x] 20.2 Phone Rec flow
     - Notification with host name and LAN IPv4 addresses and the full URL; photo pasted as a file reference after `focus.ensure()`; video through `ffprobe` and `ffmpeg` (1 fps, width 1280, portrait rotated), 8 frames spread evenly including first and last, pasted one by one; missing `ffmpeg` raises the named notification; cleanup.
     - Tests: frame selection function (property: result has at most 8 items, includes first and last, is ordered, evenly spread); fake port sequences for photo and video; missing tool path.
     - _Requirements: 21.1, 21.6, 21.7, 21.8, 21.9_
-  - [ ] 20.3 (manual) Phone Rec on hardware
-    - Owner builds the iPhone Shortcut for the URL, sends a photo and a short video, checks the attachments, and confirms the receiver closes afterwards.
+  - [x] 20.2.1 QR setup implementation
+    - Depends on completed `20.1` and `20.2`. Implement the approved secure Phone Rec QR setup without changing the existing capture flow. Add `ReceiverUrlResolver` to validate the configured receiver port and persistent token, invoke `scutil --get LocalHostName` through `execFile` without a shell, prefer its validated output as a lower-case `.local` hostname, and otherwise select the numerically smallest non-internal LAN IPv4 address deterministically. Reuse the persisted token and receiver port during setup without starting the receiver.
+    - Add `PhoneRecGesture` on the existing Phone Rec key: a 750 ms hold opens QR setup, while a release before 750 ms runs the normal Phone Rec capture flow exactly once; key disappearance cancels both outcomes. Add `node-qrcode` as a pinned runtime dependency through `package-lock.json` and use its server API to generate the complete tokenized URL at 1024 px with high error correction and a four-module quiet zone. Store the PNG in a private mode-0700 temporary directory as a mode-0600 file, then open it with `execFile("open", ["-a", "Preview", path])` without a shell or clipboard. Keep URLs, tokens, upload paths and artifact paths out of logs.
+    - Add delayed QR artifact cleanup and startup sweeping for stale generated artifacts. Use injected seams for identity lookup, token/config access, QR generation, temporary storage, presentation, timers and gesture execution. Add unit and fast-check coverage for hostname and IPv4 selection, exact URL construction, token persistence and receiver non-start, QR options and presentation arguments, private permissions and cleanup on success/failure, stale-artifact sweeping, and short/long-press behavior.
+    - Tests: focused QR setup, URL resolver and gesture tests pass; `npm run typecheck`, the full `npm test` suite and the plugin build pass before the task is complete.
+    - _Requirements: 21.1, 21.2, 21.3, 21.4, 21.5, 21.6, 21.7, 21.8, 21.9_
+  - [x] 20.2.2 Phone Rec executable resolution follow-up
+    - Depends on the completed Phone Rec capture flow in `20.2`. Add an injected `ExecutableResolver` that searches the current process `PATH` in order, then `/opt/homebrew/bin`, then `/usr/local/bin`, removes duplicate candidates, checks executable files without invoking `which` or a shell, and returns normalized absolute paths with a `homebrew-default` source when applicable.
+    - Update the Phone Rec media flow to use the resolved absolute paths as `argv[0]` for both `ffprobe` and `ffmpeg`, passing argument arrays with no shell interpolation. Preserve the existing ffprobe and ffmpeg arguments, 1 fps extraction, width 1280 scaling, portrait handling, eight-frame selection, temporary-file cleanup, and `ToolMissing` classification.
+    - Update the fixed user notification to name the missing executable, state that ffprobe and ffmpeg are supplied by the `ffmpeg` package, include `brew install ffmpeg`, and instruct the user to restart or reload Stream Deck. When a standard Homebrew executable is found outside the inherited GUI `PATH`, report the GUI PATH mismatch instead of claiming that the installation is missing. Keep paths, arguments, secrets, and file contents out of notifications and logs.
+    - Add resolver, media-flow, and notification tests for deterministic search order, duplicate candidates, Homebrew fallback, missing tools, unchanged command arguments, shell-free execution, resolver failure before temporary-file creation, cleanup on failures, exact notification guidance, and existing Phone Rec photo/video integration.
+    - Run the focused Phone Rec tests, `npm run typecheck`, the full `npm test` suite, and the plugin build before marking the task complete.
+    - _Requirements: 21.7, 21.8_
+  - [x] 20.3 (manual) Phone Rec on hardware
+    - Depends on completed `20.2.1` and `20.2.2`; do not start this task while QR setup or executable-resolution implementation and their focused/full verification are pending. Owner builds the iPhone Shortcut from the presented QR URL, sends a photo and a short video, checks the attachments, and confirms the receiver closes afterwards.
     - Tests: owner confirms; Shortcut steps recorded for the docs task.
     - _Requirements: 21.3, 21.6, 21.7_
 
-- [ ] 21. (spike, manual) S6: media count validity
-  - [ ] 21.1 Check whether file-reference attachments count as images
+- [x] 21. (spike, manual) S6: media count validity
+  - [x] 21.1 Check whether file-reference attachments count as images
     - Send a screenshot through the Screenshot key, then read the session's `messages.jsonl` and see whether `images` grew.
     - Tests: owner confirms; result in `docs/spikes/S6-media-count.md`. If not counted, record the consequence for the media mood and ask the owner how to proceed.
     - _Requirements: 11.1, 12.3_
 
-- [ ] 22. Phase 1 documentation and steering
-  - [ ] 22.1 README and setup guide
+- [x] 22. Phase 1 documentation and steering
+  - [x] 22.1 README and setup guide
     - Rewrite the README: macOS only, honest Stop description, installing the plugin, installing the hooks, Dictation shortcut, macOS permissions, ffmpeg, the iPhone Shortcut, the `chatFocus` setting (`cmdL` default, `assumeFocused` needs the chat input focused by hand, `cmdShiftL` opens a new session on every press) and that Cmd+L was verified on Kiro 1.4.86 only.
     - Tests: a docs check script verifies the README contains no claim of Windows support and no sentence describing Stop as cancelling IDE work; links resolve.
     - _Requirements: 23.3, 24.2, 24.6, 31.1, 31.2, 31.3_
-  - [ ] 22.2 Attribution
+  - [x] 22.2 Attribution
     - Update `NOTICE` with the reference projects and the copyright holders read from their LICENSE files; add source file header comments where code is adapted.
     - Tests: a check script finds a NOTICE entry for each reference project from which a file declares adapted code.
     - _Requirements: 31.4_
-  - [ ] 22.3 Steering updates
+  - [x] 22.3 Steering updates
     - Update `product.md` (Sessions drawer content and layout, phases) and `kiro-gotchas.md` (installed Kiro version, the S5 findings for Cmd+L and Cmd+Shift+L, hook format finding, results of spikes) and fix the "Kiro 1.3.0" statements in `product.md` after owner review.
     - Tests: none (docs); owner approves the diff.
     - _Requirements: 25.7_
 
-- [ ] 23. Phase 1 checkpoint
-  - [ ] 23.1 Full verification
+- [x] 23. Phase 1 checkpoint
+  - [x] 23.1 Full verification
     - Run the full suite, typecheck, `check-layout`, asset build and plugin build. Owner runs the end-to-end list: profile switch on Kiro launch, every Phase 1 key, working screen with all three moods, Stop, hook install and uninstall.
     - Tests: all green; owner confirms the list; record in `docs/spikes/phase1-acceptance.md`.
     - _Requirements: 9.9, 28.2, 30.1_
@@ -1221,167 +1257,185 @@ Every wave holds one task, because each task is its own commit and push. Order f
   {
    "id": 93,
    "tasks": [
-    "18.3"
+    "18.4"
    ]
   },
   {
    "id": 94,
    "tasks": [
-    "19.1"
+    "18.3"
    ]
   },
   {
    "id": 95,
    "tasks": [
-    "20.1"
+    "19.1"
    ]
   },
   {
    "id": 96,
    "tasks": [
-    "20.2"
+    "20.1"
    ]
   },
   {
    "id": 97,
    "tasks": [
-    "20.3"
+    "20.2"
    ]
   },
   {
    "id": 98,
    "tasks": [
-    "21.1"
+    "20.2.1"
    ]
   },
   {
    "id": 99,
    "tasks": [
-    "22.1"
+    "20.2.2"
    ]
   },
   {
    "id": 100,
    "tasks": [
-    "22.2"
+    "20.3"
    ]
   },
   {
    "id": 101,
    "tasks": [
-    "22.3"
+    "21.1"
    ]
   },
   {
    "id": 102,
    "tasks": [
-    "23.1"
+    "22.1"
    ]
   },
   {
    "id": 103,
    "tasks": [
-    "24.1"
+    "22.2"
    ]
   },
   {
    "id": 104,
    "tasks": [
-    "24.2"
+    "22.3"
    ]
   },
   {
    "id": 105,
    "tasks": [
-    "25.1"
+    "23.1"
    ]
   },
   {
    "id": 106,
    "tasks": [
-    "25.2"
+    "24.1"
    ]
   },
   {
    "id": 107,
    "tasks": [
-    "26.1"
+    "24.2"
    ]
   },
   {
    "id": 108,
    "tasks": [
-    "26.2"
+    "25.1"
    ]
   },
   {
    "id": 109,
    "tasks": [
-    "26.3"
+    "25.2"
    ]
   },
   {
    "id": 110,
    "tasks": [
-    "26.4"
+    "26.1"
    ]
   },
   {
    "id": 111,
    "tasks": [
-    "26.5"
+    "26.2"
    ]
   },
   {
    "id": 112,
    "tasks": [
-    "26.6"
+    "26.3"
    ]
   },
   {
    "id": 113,
    "tasks": [
-    "27.1"
+    "26.4"
    ]
   },
   {
    "id": 114,
    "tasks": [
-    "27.2"
+    "26.5"
    ]
   },
   {
    "id": 115,
    "tasks": [
-    "27.3"
+    "26.6"
    ]
   },
   {
    "id": 116,
    "tasks": [
-    "27.4"
+    "27.1"
    ]
   },
   {
    "id": 117,
    "tasks": [
-    "28.1"
+    "27.2"
    ]
   },
   {
    "id": 118,
    "tasks": [
-    "29.1"
+    "27.3"
    ]
   },
   {
    "id": 119,
    "tasks": [
-    "29.2"
+    "27.4"
    ]
   },
   {
    "id": 120,
+   "tasks": [
+    "28.1"
+   ]
+  },
+  {
+   "id": 121,
+   "tasks": [
+    "29.1"
+   ]
+  },
+  {
+   "id": 122,
+   "tasks": [
+    "29.2"
+   ]
+  },
+  {
+   "id": 123,
    "tasks": [
     "15.5"
    ]

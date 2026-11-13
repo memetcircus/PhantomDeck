@@ -69,6 +69,8 @@ In scope: macOS, Kiro IDE, classic MK.2. Out of scope on purpose: MCP, Windows, 
 - **Key feedback**: the Stream Deck confirmation or alert shown on the pressed Position through `showOk` or `showAlert`.
 - **Live plugin**: the running `packages/streamdeck-plugin` process that connects the DeckStore, ActionRunner, SlotAction and Automation Layer.
 - **Receiver**: the temporary LAN HTTP server of the Phone Rec key.
+- **Receiver token**: the persistent secret required by the Receiver's upload URL to authorize a Phone Rec upload; the token remains unchanged across captures.
+- **Upload URL**: the complete Receiver URL, including the Receiver token, that the iPhone Shortcut uses for Phone Rec uploads.
 
 ## Requirements
 
@@ -101,9 +103,9 @@ Drawers (BACK is at `(0,0)` in all; slots not listed are `empty`):
 | Snippets | Be Honest, Don't Code Yet, Show Options, Explain Why | Keep Short, No Tests | paste text, do not send |
 | Kiro Ops | Criticize, Refactor, Write Tests, Explain | Fix Bug, Optimize, Review, Document, Simplify | file-context prompts, sent after the chat focus step |
 | Rec | Screen Rec, Phone Rec | none | capture flows |
-| Git | Commit, Review Changes, PR Description, Resolve Conflicts | none | plain prompts, sent |
+| Git | Commit, Review Changes, PR Description, Resolve Conflicts | Git Status, Git Diff, Git Log | Commit, Review Changes, PR Description and Resolve Conflicts use plain prompts, sent; Git Status, Git Diff and Git Log are read-only prompts, sent |
 | Sessions (Phase 2) | New Session, Previous Tab, Next Tab, Close Session | Find in Chat | keyboard shortcuts, all untested |
-| Specs | Start Spec, Understand Workspace, Next Task, Update Spec | none | plain prompts, sent, quality untested |
+| Specs | Start Spec, Understand Workspace, Next Task, Update Spec | Check Done, Bugfix Spec, Generate Spec | plain prompts, sent, quality untested; Bugfix Spec pastes a template and does not send |
 | Stats (Phase 2) | Context %, Media count, Credits this session, Model | none | live values drawn on the key |
 | Kiro CLI (Phase 2 stub) | one placeholder key at `(0,1)` | none | contents come from `phantomdeck-cli` |
 
@@ -142,16 +144,14 @@ Keys with finished art (use the file by name; image content was not visually che
 | Snippets | Be Honest (`be_honest`), Don't Code Yet (`dont_code_yet`), Show Options (`show_options`), Explain Why (`explain_why`), Keep Short (`keep_short`), No Tests (`no_tests`) |
 | Kiro Ops | Criticize (`criticize`), Refactor (`refactor`), Write Tests (`write_tests`), Explain (`explain`), Fix Bug (`fix_bug`), Optimize (`optimize`), Review (`review`), Document (`document`), Simplify (`simplify`) |
 | Rec | Screen Rec (`screen_rec`), Phone Rec (`phone_rec`) |
-| Git | Commit (`commit`) |
-| Specs | Start Spec (`start_spec`), Understand Workspace (`understand`) |
+| Git | Commit (`commit`), Review Changes (`review_changes`), PR Description (`pr_description`), Resolve Conflicts (`resolve_conflicts`), Git Status (`git_status`), Git Diff (`git_diff`), Git Log (`git_log`) |
+| Specs | Start Spec (`start_spec`), Understand Workspace (`understand`), Next Task (`next_task`), Update Spec (`update_spec`), Check Done (`check_done`), Bugfix Spec (`bugfix_spec`), Generate Spec (`generate_spec`) |
 | Sessions | New Session (`new_session`) |
 
 Keys that need a generated text placeholder:
 
 | Page | Keys |
 |---|---|
-| Git | Review Changes, PR Description, Resolve Conflicts |
-| Specs | Next Task, Update Spec |
 | Sessions | Previous Tab, Next Tab, Close Session, Find in Chat |
 | Kiro CLI stub | the stub key at `(0,1)` |
 
@@ -367,13 +367,27 @@ Proposal: when the user switches to another chat while one session works, the de
 
 #### Acceptance Criteria
 
-1. THE core SHALL hold all prompt, snippet and command texts in one catalogue, keeping the reference texts for Criticize, Refactor, Write Tests, Explain, Fix Bug, Optimize, Review, Document, Simplify, Commit, Start Spec, Understand Workspace and the six snippets.
-2. WHEN a Snippets key is pressed, THE core SHALL activate Kiro, obtain chat focus through the chat focus strategy (Requirement 16.7), paste the snippet text prefixed with one space at the cursor, and SHALL NOT press Enter.
+1. THE core SHALL hold all prompt, snippet and command texts in one catalogue, keeping the reference texts for Criticize, Refactor, Write Tests, Explain, Fix Bug, Optimize, Review, Document, Simplify, Commit, Git Status, Git Diff, Git Log, Start Spec, Understand Workspace and the six snippets.
+2. WHEN a Snippets key is pressed, THE core SHALL obtain focus with activation-only focus (Requirement 16.9), paste the snippet text prefixed with one space at the cursor, and SHALL NOT press Enter.
 3. WHEN a Kiro Ops key is pressed, THE core SHALL activate Kiro, obtain chat focus through the chat focus strategy (Requirement 16.7), paste the prompt and press Enter. THE core SHALL NOT attach the active file by any extra step, because Kiro 1.4.86 answered a question about the active editor file with no attachment (spike S5). THE prompt texts SHALL refer to the open file in words, for example "this file".
-4. WHEN a Git, Specs or Go! key is pressed, THE core SHALL activate Kiro, obtain chat focus through the chat focus strategy (Requirement 16.7), paste the text and press Enter. Go! sends the literal text `Go!`.
+4. WHEN a Specs key of row 0 (Start Spec, Understand Workspace, Next Task, Update Spec) is pressed, THE core SHALL activate Kiro, obtain chat focus through the chat focus strategy (Requirement 16.7), paste the text and press Enter. WHEN a Git key or Go! is pressed, THE core SHALL obtain focus with activation-only focus (Requirement 16.9), paste the text and press Enter. Go! sends the literal text `Go!`.
 5. THE catalogue SHALL mark Review Changes, PR Description, Resolve Conflicts, Next Task and Update Spec as `verified: false` (quality untested). Their texts are written in design.
 6. THE catalogue SHALL mark the Kiro Ops entries `fileContext: true`, meaning only that the prompt text refers to the active file. The flag SHALL NOT change any keystroke. A test SHALL fail if any flow sends Cmd+L or Cmd+Shift+L other than through the chat focus strategy.
 7. EACH of these flows SHALL follow Requirement 16.
+8. WHEN Git Status is pressed, THE core SHALL obtain focus with activation-only focus (Requirement 16.9), paste a read-only request to show the repository working-tree status, and press Enter. THE request SHALL NOT ask Kiro to attach or inspect the active editor file.
+9. WHEN Git Diff is pressed, THE core SHALL obtain focus with activation-only focus (Requirement 16.9), paste a read-only request to inspect the current raw repository diff, and press Enter. THE request SHALL NOT ask Kiro to attach or inspect the active editor file.
+10. WHEN Git Log is pressed, THE core SHALL obtain focus with activation-only focus (Requirement 16.9), paste a read-only request to inspect recent repository commit history, and press Enter. THE request SHALL NOT ask Kiro to attach or inspect the active editor file.
+11. Removed on 2026-11-12. Open Repo is not provided: Kiro gives no reliable signal for the focused workspace, so the key either opened nothing or risked opening the wrong repository (owner decision).
+12. Removed on 2026-11-12, together with criterion 11.
+13. Git Status, Git Diff and Git Log SHALL be read-only capabilities. THE Git drawer SHALL preserve the existing Git Commit, Review Changes, PR Description and Resolve Conflicts behavior.
+14. THE Git drawer SHALL not provide Pull, Push, Discard, Stash or branch-switching actions, because those actions mutate or publish repository state.
+15. THE Specs drawer SHALL hold three more keys on row 1, after the row 0 keys Start Spec, Understand Workspace, Next Task and Update Spec: Check Done at `(1,0)` (art `check_done`), Bugfix Spec at `(1,1)` (art `bugfix_spec`, file `assets/icons/bugfix_spec.png`) and Generate Spec at `(1,2)` (art `generate_spec`). THE catalogue SHALL hold one entry for each of them. Their exact texts are written in design.
+16. WHEN Check Done is pressed, THE core SHALL activate Kiro, paste a complete prompt that asks Kiro to check which tasks of the current spec are already implemented and to mark those tasks complete, and press Enter. Kiro's documentation at kiro.dev names this chat request "Check which tasks are already complete".
+17. WHEN Bugfix Spec is pressed, THE core SHALL activate Kiro, paste a bug-report template into the chat input WITHOUT the leading space that snippets add, and SHALL NOT press Enter, otherwise following the snippet paste behavior of criterion 2, so that the user fills in the template and sends it. THE template SHALL have four labelled parts: reproduction steps, current behavior, expected behavior, and behavior that must not change, followed by an optional part for error messages or logs.
+18. WHEN Generate Spec is pressed, THE core SHALL activate Kiro, paste the literal text `Generate spec` and press Enter, so that Kiro offers to turn the current vibe session into a spec.
+19. Check Done, Bugfix Spec and Generate Spec SHALL obtain focus by activating Kiro only, the same activation-only focus used for Go!, Git and snippets. They SHALL NOT press Cmd+L or Cmd+Shift+L, SHALL NOT go through the configured chat focus strategy of Requirement 16.7, and SHALL NOT attach the active editor file. For these three keys this criterion prevails over criterion 4. EACH of the three flows SHALL save and restore the clipboard as in Requirement 16.
+20. THE catalogue SHALL mark Check Done, Bugfix Spec and Generate Spec as `verified: false`, because their quality is untested on hardware.
+21. THE Specs drawer SHALL NOT provide keys for Run all Tasks, Sync Files, Analyze Requirements, Quick Spec or Design-First workflow selection, or `#spec` references. These are Kiro UI controls or pickers that a key cannot press, or their chat behavior is untested. They are out of scope.
 
 ### Requirement 16: Chat focus and clipboard safety
 
@@ -383,12 +397,14 @@ Proposal: when the user switches to another chat while one session works, the de
 
 1. WHEN a flow writes the clipboard, THE Automation Layer SHALL snapshot all pasteboard items and types first, and SHALL restore them afterwards on success, failure and cancellation.
 2. THE restore SHALL preserve non-text content (images, files), not only plain text.
-3. THE Automation Layer SHALL run one clipboard flow at a time, and WHEN a second flow is requested while one runs, it SHALL be rejected with `showAlert`.
+3. THE Automation Layer SHALL run one clipboard flow at a time. WHEN a second flow is requested while one runs, THE core SHALL ignore the second request without a notification and without key feedback, and the running flow SHALL complete. A flow SHALL hold the clipboard only while it writes and pastes, not during later cleanup delays.
 4. THE flow SHALL wait for the paste to complete before restoring the clipboard. The wait is set in design (reference: 200 ms).
 5. THE core SHALL deliver text to the clipboard through a pipe or the pasteboard API, and SHALL NOT splice prompt, clipboard or path text into AppleScript or shell source.
 6. IF Kiro is not running, THEN THE flow SHALL show a notification and send no keystroke.
 7. THE core SHALL obtain chat focus only through the chat focus strategy, selected by the config field `chatFocus`: `cmdL` presses Cmd+L (default), `assumeFocused` presses nothing, and `cmdShiftL` presses Cmd+Shift+L. On Kiro 1.4.86 (kiro-agent 1.1.718) Cmd+L focuses the chat input of the current session and adds no file chip. Cmd+Shift+L runs the same command with `newSession: true`, so every press opens a new session. No flow SHALL press either shortcut directly.
 8. WHERE `chatFocus` is `assumeFocused`, THE documentation SHALL state that the chat input must already have focus. THE documentation SHALL state that `cmdL` was verified on Kiro 1.4.86 only, that `cmdShiftL` opens a new session on each press, and that Cmd+L while the chat input already has focus is untested (Open Question 2).
+
+9. THE core SHALL provide activation-only focus: it activates Kiro and presses neither Cmd+L nor Cmd+Shift+L. Snippets, Go!, the Git keys, Check Done, Bugfix Spec, Generate Spec, Struct, Voice, Screenshot, Screen Rec and Phone Rec SHALL use it. Kiro Ops, the Ask Kiro basket and the row 0 Specs keys keep the configured strategy of criterion 7. Reason: on the owner's deck (2026-11-12) every flow that pressed Cmd+L attached the active editor file as a context chip, except the row 0 Specs keys, which the owner verified attach no file. The Kiro version of that observation was not recorded; Kiro 1.4.178 was installed on 2026-11-13.
 
 ### Requirement 17: Ask Kiro clipboard basket
 
@@ -412,7 +428,7 @@ Proposal: when the user switches to another chat while one session works, the de
 
 #### Acceptance Criteria
 
-1. WHEN Struct is pressed and Kiro is frontmost, THE core SHALL obtain chat focus through the chat focus strategy (Requirement 16.7), select all in the chat input, copy it, and read the text.
+1. WHEN Struct is pressed and Kiro is frontmost, THE core SHALL obtain focus with activation-only focus (Requirement 16.9), select all in the chat input, copy it, and read the text.
 2. IF the text is empty, THEN THE core SHALL restore the clipboard, do nothing else, and show `showAlert`.
 3. IF the text is not empty, THEN THE core SHALL replace the chat input with the fixed rewrite instruction followed by the quoted text, press Enter, and restore the clipboard.
 4. IF Kiro is not frontmost, THEN THE core SHALL show `Switch to Kiro first` and send no keystroke.
@@ -440,7 +456,7 @@ Proposal: when the user switches to another chat while one session works, the de
 1. WHEN Screen Rec is pressed, THE core SHALL show a dialog with Quick, Long and Cancel.
 2. WHEN Quick is chosen, THE core SHALL capture 5 frames at 500 ms intervals. WHEN Long is chosen, THE core SHALL capture 10 frames at 800 ms intervals. (These are the values the reference code uses; its comments state different numbers.)
 3. THE core SHALL convert each frame to JPEG at a maximum width of 1280 px and quality 70, in a private temporary directory.
-4. THE core SHALL paste each frame into the chat as a file reference, one after the other, following Requirement 16, including the chat focus strategy.
+4. THE core SHALL paste each frame into the chat as a file reference, one after the other, following Requirement 16, with activation-only focus (Requirement 16.9).
 5. WHEN Cancel is chosen, THE core SHALL do nothing.
 6. THE core SHALL delete the frames after a delay and at the next startup.
 7. IF the macOS Screen Recording permission is missing, THEN THE core SHALL show a notification that names the permission.
@@ -451,15 +467,22 @@ Proposal: when the user switches to another chat while one session works, the de
 
 #### Acceptance Criteria
 
-1. WHEN Phone Rec is pressed, THE core SHALL start the Receiver on its own configurable port, separate from the Hook Server, and show a notification with the host name and the LAN addresses.
-2. THE Receiver is the only listener allowed on a LAN interface. Binding to all interfaces is a conscious exception, needed because the iPhone connects over the LAN. This requirement is the spec decision for it.
-3. THE Receiver SHALL listen only while a transfer is awaited, SHALL close after the first valid upload or after 60 seconds, and SHALL accept only one start at a time.
-4. THE Receiver SHALL accept POST only, accept `multipart/form-data`, `image/*` and `video/*`, cap the body at 50 MB, and answer a bad type with 415.
-5. THE Receiver SHALL store the upload in a private temporary directory, and SHALL NOT use the client's file name.
-6. WHEN a photo arrives, THE core SHALL paste it as a file reference.
-7. WHEN a video arrives, THE core SHALL extract frames with ffmpeg at 1 frame per second, scale to a width of 1280 px, rotate portrait video to landscape, cap at 8 frames spread evenly including the first and last, and paste each as a file reference.
-8. IF `ffmpeg` is not installed, THEN THE core SHALL show a notification that names it.
-9. THE paste steps SHALL follow Requirement 16, and THE core SHALL delete all temporary files afterwards.
+1. WHEN Phone Rec is pressed, THE core SHALL start the one-shot Receiver on its own configurable port, separate from the Hook Server, wait for the existing iPhone Shortcut upload, and show the notification `Open Shortcuts and run “PhantomDeck Record”. Record a short clip, then stop recording. To set up the Shortcut, hold Phone Rec for 1 second to show the QR code.` THE notification SHALL NOT show the host name, addresses or Upload URL; the QR setup of criterion 4 shows the URL.
+2. THE Receiver token SHALL remain persistent across captures and plugin restarts, and THE core SHALL NOT regenerate the Receiver token for each capture.
+3. THE Upload URL SHALL use the stable Mac `.local` hostname when available and SHALL use a LAN IPv4 address as the fallback when the hostname is unavailable. THE Upload URL SHALL remain unchanged between Phone Rec runs unless the configuration or network identity changes.
+4. THE core SHALL provide a one-time setup presentation of the complete tokenized Upload URL as a QR code so that the owner can scan the Upload URL into the iPhone Shortcut. The requirements SHALL NOT prescribe how the QR code is presented.
+5. THE Receiver is the only listener allowed on a LAN interface. Binding to all interfaces is a conscious exception, needed because the iPhone connects over the LAN. This requirement is the spec decision for it.
+6. THE Receiver SHALL listen only while a transfer is awaited, SHALL close after the first valid upload or after 60 seconds, and SHALL accept only one start at a time.
+7. THE Receiver SHALL require the Receiver token for every upload and SHALL reject an upload with a missing or incorrect token before processing media.
+8. THE Receiver SHALL accept POST only, accept `multipart/form-data`, `image/*` and `video/*`, cap the body at 50 MB, and answer a bad type with 415. WHEN a multipart file part declares a generic type such as `application/octet-stream`, THE Receiver SHALL infer the media type from the file name extension (for example `.MOV`), because the iPhone Shortcut sends recordings this way. THE stored file name SHALL still be generated by the Receiver.
+9. THE Receiver SHALL store the upload in a private temporary directory, and SHALL NOT use the client's file name.
+10. WHEN a photo arrives, THE core SHALL paste it as a file reference.
+11. WHEN a video arrives, THE core SHALL extract frames with ffmpeg at 1 frame per second, scale to a width of 1280 px, rotate portrait video to landscape, cap at 8 frames spread evenly including the first and last, and paste each as a file reference.
+12. IF `ffmpeg` is not installed, THEN THE core SHALL show a notification that names it and gives the install command `brew install ffmpeg`. THE core SHALL find `ffprobe` and `ffmpeg` on the plugin PATH and in `/opt/homebrew/bin` and `/usr/local/bin`, because Stream Deck does not inherit the Terminal PATH. `ffprobe` only detects portrait orientation: IF it fails, THEN THE core SHALL still extract frames with `ffmpeg` without rotation.
+13. THE paste steps SHALL follow Requirement 16, and THE core SHALL delete all temporary files afterwards.
+14. WHILE the Receiver waits or a received video is being processed, a second Phone Rec press SHALL NOT start a second Receiver or extend the timer. THE core SHALL show `Phone Rec is already waiting for your iPhone. Run “PhantomDeck Record” or wait for the timeout.` while waiting, or `Phone Rec is still processing the previous video.` while processing, and show `showAlert`.
+15. IF no upload arrives within 60 seconds, THEN THE core SHALL show `No media was received from the iPhone within 60 seconds. Open Shortcuts and run “PhantomDeck Record”, then try again.` and show `showAlert`.
+16. IF a received video cannot be extracted or pasted, THEN THE core SHALL show a notification naming the failed stage, show `showAlert`, and SHALL NOT report success.
 
 ### Requirement 22: Term to Chat
 
@@ -467,9 +490,9 @@ Proposal: when the user switches to another chat while one session works, the de
 
 #### Acceptance Criteria
 
-1. WHEN Term to Chat is pressed, THE core SHALL send Cmd+Shift+R (`kiroAgent.sendTerminalToChat`) to Kiro.
-2. THE shortcut is declared in Kiro 1.4.86's `package.json` without a `when` clause, and its behavior is **untested**. A manual verification step SHALL be recorded before implementation.
-3. THE flow SHALL send only Cmd+Shift+R, without the chat focus step, and SHALL NOT write the clipboard.
+1. WHEN Term to Chat is pressed, THE core SHALL send Cmd+Shift+R (`kiroAgent.sendTerminalToChat`) to Kiro, wait for Kiro to insert the terminal block, and remove the exact leading phrase `Help me with this terminal output` that Kiro adds, leaving `#[[terminal]]` and the terminal contents in the chat input, unsent. IF the terminal block is not found, THEN THE core SHALL leave the chat input unchanged and show `showAlert`. The phrase is visible for a moment, because Kiro inserts it before the core can remove it.
+2. THE shortcut was verified on Kiro 1.4.154 (spike S8a): it inserts terminal text into the chat input without sending it.
+3. THE flow SHALL NOT use a chat focus step and SHALL NOT log terminal contents. Because it reads and rewrites the chat input through the clipboard, it SHALL follow Requirement 16.1 to 16.5.
 
 ### Requirement 23: Voice
 
@@ -477,9 +500,9 @@ Proposal: when the user switches to another chat while one session works, the de
 
 #### Acceptance Criteria
 
-1. WHEN Voice is pressed and a Dictation shortcut is configured, THE core SHALL send that shortcut to the frontmost app.
-2. IF no shortcut is configured, THEN THE core SHALL show a notification that explains the setup, show `showAlert`, and send no keystroke.
-3. THE documentation SHALL describe the one-time setup: assign a Dictation shortcut in macOS Keyboard settings and enter it in the plugin.
+1. WHEN Voice is pressed, THE core SHALL obtain focus with activation-only focus (Requirement 16.9) so that dictation goes to the current Kiro chat session and not to Terminal or another frontmost app, and SHALL then send the Dictation shortcut. IF Kiro is not running, THEN THE core SHALL show the Kiro-not-running notification and send no keystroke.
+2. THE default Dictation shortcut SHALL be Control+Option+D (`ctrl+opt+d`). WHEN the config file has no valid `dictationShortcut`, THE core SHALL write the default into it, keeping every other field. IF macOS reports no audio input, THEN THE core SHALL show `No microphone was found. Connect a microphone and try again.`, show `showAlert`, and send no keystroke. A failed microphone check SHALL NOT block Voice.
+3. THE documentation SHALL describe the one-time setup: set Control+Option+D as the Dictation shortcut in macOS Keyboard settings. The user does not edit the PhantomDeck config.
 4. Where the shortcut is stored is decided in design (Open Question 13).
 
 ### Requirement 24: Stop

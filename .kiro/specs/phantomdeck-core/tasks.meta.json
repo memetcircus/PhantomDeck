@@ -1134,6 +1134,277 @@
         "chatSessionId": "sess_cfcdcac1-0d6e-4922-b845-e21744feb75b",
         "timestamp": 1794316349772
       }
+    ],
+    "16. Struct": [
+      {
+        "executionId": "c76746f4-1211-42ca-8444-374982044be4",
+        "chatSessionId": "sess_1a058acf-da68-4ddb-868b-c9461c703c8d",
+        "timestamp": 1794384908923
+      },
+      {
+        "executionId": "c76746f4-1211-42ca-8444-374982044be4",
+        "chatSessionId": "sess_1a058acf-da68-4ddb-868b-c9461c703c8d",
+        "timestamp": 1794385120522
+      }
+    ],
+    "16.1 Struct flow": [
+      {
+        "executionId": "c76746f4-1211-42ca-8444-374982044be4",
+        "chatSessionId": "sess_1a058acf-da68-4ddb-868b-c9461c703c8d",
+        "timestamp": 1794384911482
+      },
+      {
+        "executionId": "c76746f4-1211-42ca-8444-374982044be4",
+        "chatSessionId": "sess_1a058acf-da68-4ddb-868b-c9461c703c8d",
+        "timestamp": 1794385120468
+      }
+    ],
+    "17.1 Voice flow": [
+      {
+        "executionId": "ec551eaf-2913-436d-a3e1-eab413b0b1b9",
+        "chatSessionId": "sess_73c05f0e-3dc9-48fc-9cb0-a2b4158b164f",
+        "timestamp": 1794385751272
+      },
+      {
+        "executionId": "ec551eaf-2913-436d-a3e1-eab413b0b1b9",
+        "chatSessionId": "sess_73c05f0e-3dc9-48fc-9cb0-a2b4158b164f",
+        "timestamp": 1794385950705
+      },
+      {
+        "executionId": "05e7be52-c04c-4127-8c2c-38428eb30006",
+        "chatSessionId": "sess_0305977e-a9fe-4c10-a7a7-eb8b9c4f3a2a",
+        "timestamp": 1794386352510
+      },
+      {
+        "executionId": "05e7be52-c04c-4127-8c2c-38428eb30006",
+        "chatSessionId": "sess_0305977e-a9fe-4c10-a7a7-eb8b9c4f3a2a",
+        "timestamp": 1794386497373
+      }
+    ],
+    "17.2 (spike, manual) S8a: verify Term to Chat shortcut": [
+      {
+        "executionId": "05e7be52-c04c-4127-8c2c-38428eb30006",
+        "chatSessionId": "sess_0305977e-a9fe-4c10-a7a7-eb8b9c4f3a2a",
+        "timestamp": 1794386682498
+      },
+      {
+        "executionId": "05e7be52-c04c-4127-8c2c-38428eb30006",
+        "chatSessionId": "sess_0305977e-a9fe-4c10-a7a7-eb8b9c4f3a2a",
+        "timestamp": 1794387158950
+      }
+    ],
+    "17.3 Term to Chat flow": [
+      {
+        "executionId": "05e7be52-c04c-4127-8c2c-38428eb30006",
+        "chatSessionId": "sess_0305977e-a9fe-4c10-a7a7-eb8b9c4f3a2a",
+        "timestamp": 1794387252828
+      },
+      {
+        "executionId": "05e7be52-c04c-4127-8c2c-38428eb30006",
+        "chatSessionId": "sess_0305977e-a9fe-4c10-a7a7-eb8b9c4f3a2a",
+        "timestamp": 1794387443447
+      }
+    ],
+    "17. Voice and Term to Chat": [
+      {
+        "executionId": "05e7be52-c04c-4127-8c2c-38428eb30006",
+        "chatSessionId": "sess_0305977e-a9fe-4c10-a7a7-eb8b9c4f3a2a",
+        "timestamp": 1794387443509
+      }
+    ],
+    "18.1 Screenshot flow with folder watching": [
+      {
+        "executionId": "3e0f8c74-2a39-4e6d-a956-d27b3bfa111c",
+        "chatSessionId": "sess_1ec57b13-25d5-4d70-8283-6bfa3d82e634",
+        "timestamp": 1794389038547
+      },
+      {
+        "executionId": "3e0f8c74-2a39-4e6d-a956-d27b3bfa111c",
+        "chatSessionId": "sess_1ec57b13-25d5-4d70-8283-6bfa3d82e634",
+        "timestamp": 1794389358420
+      }
+    ],
+    "18.2 (spike, manual) S3: `screencapture -i`": [
+      {
+        "executionId": "3e0f8c74-2a39-4e6d-a956-d27b3bfa111c",
+        "chatSessionId": "sess_1ec57b13-25d5-4d70-8283-6bfa3d82e634",
+        "timestamp": 1794395015653
+      },
+      {
+        "executionId": "afe2a870-6459-42b6-9ae2-908642a29e76",
+        "chatSessionId": "sess_1ec57b13-25d5-4d70-8283-6bfa3d82e634",
+        "timestamp": 1794395837592
+      }
+    ],
+    "18.4 Implement the approved direct-path screenshot capture": [
+      {
+        "executionId": "983a6020-e1b0-456e-98d1-e2d4428b8210",
+        "chatSessionId": "sess_1ec57b13-25d5-4d70-8283-6bfa3d82e634",
+        "timestamp": 1794396030798
+      },
+      {
+        "executionId": "983a6020-e1b0-456e-98d1-e2d4428b8210",
+        "chatSessionId": "sess_1ec57b13-25d5-4d70-8283-6bfa3d82e634",
+        "timestamp": 1794396446900
+      },
+      {
+        "executionId": "69384e3c-4109-411a-9e38-8867b0a94a0a",
+        "chatSessionId": "sess_1ec57b13-25d5-4d70-8283-6bfa3d82e634",
+        "timestamp": 1794396712119
+      },
+      {
+        "executionId": "69384e3c-4109-411a-9e38-8867b0a94a0a",
+        "chatSessionId": "sess_1ec57b13-25d5-4d70-8283-6bfa3d82e634",
+        "timestamp": 1794396908471
+      }
+    ],
+    "18.3 (manual) Screenshot on hardware": [
+      {
+        "executionId": "22bad397-a650-4f69-818b-3ccf496792c0",
+        "chatSessionId": "sess_1ec57b13-25d5-4d70-8283-6bfa3d82e634",
+        "timestamp": 1794397280751
+      },
+      {
+        "executionId": "22bad397-a650-4f69-818b-3ccf496792c0",
+        "chatSessionId": "sess_1ec57b13-25d5-4d70-8283-6bfa3d82e634",
+        "timestamp": 1794397385129
+      }
+    ],
+    "18. Screenshot": [
+      {
+        "executionId": "22bad397-a650-4f69-818b-3ccf496792c0",
+        "chatSessionId": "sess_1ec57b13-25d5-4d70-8283-6bfa3d82e634",
+        "timestamp": 1794397385155
+      }
+    ],
+    "19.1 Screen Rec flow": [
+      {
+        "executionId": "4673ab9e-8638-497d-b9f5-f3105ff0409c",
+        "chatSessionId": "sess_1ec57b13-25d5-4d70-8283-6bfa3d82e634",
+        "timestamp": 1794397739238
+      },
+      {
+        "executionId": "4673ab9e-8638-497d-b9f5-f3105ff0409c",
+        "chatSessionId": "sess_1ec57b13-25d5-4d70-8283-6bfa3d82e634",
+        "timestamp": 1794398174455
+      }
+    ],
+    "19. Screen Rec": [
+      {
+        "executionId": "4673ab9e-8638-497d-b9f5-f3105ff0409c",
+        "chatSessionId": "sess_1ec57b13-25d5-4d70-8283-6bfa3d82e634",
+        "timestamp": 1794398174488
+      }
+    ],
+    "20.1 Receiver": [
+      {
+        "executionId": "c57cebc2-60c8-41fb-a169-6a198d22dfef",
+        "chatSessionId": "sess_1ec57b13-25d5-4d70-8283-6bfa3d82e634",
+        "timestamp": 1794398586656
+      },
+      {
+        "executionId": "c57cebc2-60c8-41fb-a169-6a198d22dfef",
+        "chatSessionId": "sess_1ec57b13-25d5-4d70-8283-6bfa3d82e634",
+        "timestamp": 1794399071904
+      }
+    ],
+    "20.2 Phone Rec flow": [
+      {
+        "executionId": "c57cebc2-60c8-41fb-a169-6a198d22dfef",
+        "chatSessionId": "sess_1ec57b13-25d5-4d70-8283-6bfa3d82e634",
+        "timestamp": 1794399176932
+      },
+      {
+        "executionId": "c57cebc2-60c8-41fb-a169-6a198d22dfef",
+        "chatSessionId": "sess_1ec57b13-25d5-4d70-8283-6bfa3d82e634",
+        "timestamp": 1794399744869
+      }
+    ],
+    "20.2.1 QR setup implementation": [
+      {
+        "executionId": "420f4521-bd32-44ed-bce9-30c94bddeff1",
+        "chatSessionId": "sess_1ec57b13-25d5-4d70-8283-6bfa3d82e634",
+        "timestamp": 1794402778495
+      },
+      {
+        "executionId": "420f4521-bd32-44ed-bce9-30c94bddeff1",
+        "chatSessionId": "sess_1ec57b13-25d5-4d70-8283-6bfa3d82e634",
+        "timestamp": 1794403540027
+      }
+    ],
+    "20.2.2 Phone Rec executable resolution follow-up": [
+      {
+        "executionId": "31dea33c-256a-4115-a433-5cbd6f1144e8",
+        "chatSessionId": "sess_1ec57b13-25d5-4d70-8283-6bfa3d82e634",
+        "timestamp": 1794404841724
+      },
+      {
+        "executionId": "31dea33c-256a-4115-a433-5cbd6f1144e8",
+        "chatSessionId": "sess_1ec57b13-25d5-4d70-8283-6bfa3d82e634",
+        "timestamp": 1794405513096
+      }
+    ],
+    "21.1 Check whether file-reference attachments count as images": [
+      {
+        "executionId": "85b1528b-b78d-4184-be10-94118da1318d",
+        "chatSessionId": "sess_45427528-beb3-4653-ad40-cdff29827a71",
+        "timestamp": 1794463163518
+      },
+      {
+        "executionId": "85b1528b-b78d-4184-be10-94118da1318d",
+        "chatSessionId": "sess_45427528-beb3-4653-ad40-cdff29827a71",
+        "timestamp": 1794463679699
+      }
+    ],
+    "21. (spike, manual) S6: media count validity": [
+      {
+        "executionId": "85b1528b-b78d-4184-be10-94118da1318d",
+        "chatSessionId": "sess_45427528-beb3-4653-ad40-cdff29827a71",
+        "timestamp": 1794463679734
+      }
+    ],
+    "22.1 README and setup guide": [
+      {
+        "executionId": "5be3b6ee-f4a7-46f3-b65c-feb55af03943",
+        "chatSessionId": "sess_df64c2b3-c15d-4966-92d3-9937b67eef32",
+        "timestamp": 1794464004134
+      },
+      {
+        "executionId": "5be3b6ee-f4a7-46f3-b65c-feb55af03943",
+        "chatSessionId": "sess_df64c2b3-c15d-4966-92d3-9937b67eef32",
+        "timestamp": 1794464392987
+      }
+    ],
+    "22.2 Attribution": [
+      {
+        "executionId": "5be3b6ee-f4a7-46f3-b65c-feb55af03943",
+        "chatSessionId": "sess_df64c2b3-c15d-4966-92d3-9937b67eef32",
+        "timestamp": 1794464405802
+      },
+      {
+        "executionId": "5be3b6ee-f4a7-46f3-b65c-feb55af03943",
+        "chatSessionId": "sess_df64c2b3-c15d-4966-92d3-9937b67eef32",
+        "timestamp": 1794464781759
+      }
+    ],
+    "22.3 Steering updates": [
+      {
+        "executionId": "5be3b6ee-f4a7-46f3-b65c-feb55af03943",
+        "chatSessionId": "sess_df64c2b3-c15d-4966-92d3-9937b67eef32",
+        "timestamp": 1794464789235
+      },
+      {
+        "executionId": "5be3b6ee-f4a7-46f3-b65c-feb55af03943",
+        "chatSessionId": "sess_df64c2b3-c15d-4966-92d3-9937b67eef32",
+        "timestamp": 1794465287105
+      }
+    ],
+    "22. Phase 1 documentation and steering": [
+      {
+        "executionId": "5be3b6ee-f4a7-46f3-b65c-feb55af03943",
+        "chatSessionId": "sess_df64c2b3-c15d-4966-92d3-9937b67eef32",
+        "timestamp": 1794465287146
+      }
     ]
   }
 }
