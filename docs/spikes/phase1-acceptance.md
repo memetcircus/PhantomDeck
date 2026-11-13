@@ -60,3 +60,7 @@ No change was needed for Phase 1. Two known limits:
 
 1. The receiver uses plain HTTP, so another device on the same Wi-Fi could read the token while an upload is in transit. This is accepted by design: the iPhone Shortcut cannot easily trust a self-signed certificate.
 2. The token is compared with `!==`, not a constant-time comparison. A timing attack over Wi-Fi against a 64-character token is impractical. Switching to `crypto.timingSafeEqual` would close it.
+
+### After the security fixes
+
+After the constant-time token check (`2c0bf6f`) and the vitest 5 upgrade (`cae598c`), the owner retested on the deck: Phone Rec works and all keys work.
