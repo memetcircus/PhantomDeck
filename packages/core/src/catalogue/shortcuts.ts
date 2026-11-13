@@ -4,7 +4,7 @@
  * Every candidate is a binding declared in the kiro-agent extension's
  * `package.json` (1.1.873 on Kiro 1.4.154). A declared binding is not a tested
  * one, so every entry starts `verified: false` (R25.2). Verified so far:
- * Previous Tab (task 26.2). A key whose entry is not
+ * Previous Tab (task 26.2) and Next Tab (task 26.3). A key whose entry is not
  * verified renders its placeholder and ignores presses (R25.4): the layout
  * derives the key's `inert` flag from this catalogue.
  *
@@ -67,7 +67,8 @@ export const SESSIONS_SHORTCUTS: Readonly<Record<SessionsActionId, ShortcutDef>>
     candidate: { key: "right", modifiers: ["cmd", "opt"] },
     command: "kiroAgent.chat.nextSessionTab",
     when: CHAT_TAB_WHEN,
-    verified: false,
+    verified: true,
+    note: "Verified by hand with the chat input focused on Kiro 1.4.178 (2026-11-13, task 26.3). The unfocused case was not reported.",
   },
   "sessions.close": {
     id: "sessions.close",

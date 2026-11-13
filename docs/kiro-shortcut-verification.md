@@ -28,6 +28,6 @@ Shared condition for New Session, Previous Tab, Next Tab and Close Session: `kir
 | --- | --- | --- | --- | --- | --- | --- |
 | New Session | Cmd+T | `kiroAgent.newSession` | untested | | | Needs chat focus first. Alternative: Cmd+Shift+L (`kiroAgent.focusChatInput` with `newSession: true`) opened a new session with no file chip on Kiro 1.4.86 (spike S5). The choice is open. Must not attach the active editor file (R25.5). |
 | Previous Tab | Cmd+Opt+Left | `kiroAgent.chat.previousSessionTab` | verified (chat focused) | Kiro 1.4.178 (VS Code base 1.131.0) | 2026-11-13 | Owner pressed it by hand with the chat input focused: it switched to the previous session tab. The not-focused case was not reported. The key activates Kiro and sends only Cmd+Opt+Left; it sends no focus shortcut (task 26.2). |
-| Next Tab | Cmd+Opt+Right | `kiroAgent.chat.nextSessionTab` | untested | | | Needs chat focus. |
+| Next Tab | Cmd+Opt+Right | `kiroAgent.chat.nextSessionTab` | verified (chat focused) | Kiro 1.4.178 (VS Code base 1.131.0) | 2026-11-13 | Owner pressed it by hand with the chat input focused: it works. The not-focused case was not reported. The key activates Kiro and sends only Cmd+Opt+Right; it sends no focus shortcut (task 26.3). |
 | Close Session | Cmd+W | `kiroAgent.chat.closeSessionTab` | untested | | | Outside chat focus, Cmd+W may close an editor tab or a window. Whether to require a second press is open (Open Question 9). |
 | Find in Chat | Cmd+F | `kiroAgent.chat.openSearch` | untested | | | Needs chat focus. |
