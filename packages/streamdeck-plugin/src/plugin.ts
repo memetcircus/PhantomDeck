@@ -21,6 +21,8 @@ import {
   createSceneLibrary,
   createSceneScheduler,
   createTermToChatFlow,
+  createSessionShortcutFlows,
+  createMediaChatFocusStrategy,
   loadConfig,
   sweepTempDirs,
   SHIPPED_PHASE,
@@ -175,6 +177,8 @@ const askKiroComposition = createAskKiroComposition({
   additionalFlows: new Map([
     ["stop", stopFlow],
     ["term-to-chat", createTermToChatFlow(automation)],
+    // Verified Sessions shortcuts only (R25.4); activation-only focus, no Cmd+L.
+    ...createSessionShortcutFlows(automation, createMediaChatFocusStrategy(automation)),
   ]),
 });
 const actionRunner = askKiroComposition.runner;

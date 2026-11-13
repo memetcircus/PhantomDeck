@@ -120,11 +120,11 @@ describe("Phase 2 keys that are not verified or wired stay inert (R25.2 to R25.4
     ...DRAWER_IDS.map((d): [DrawerId, readonly KeyDef[]] => [d, LAYOUT.drawers[d]]),
   ];
 
-  it("marks every Sessions shortcut and every Stats key inert, and nothing else", () => {
+  it("marks every unverified Sessions shortcut and every Stats key inert, and nothing else", () => {
     const inert = pages.flatMap(([, page]) => page.filter((k) => k.inert === true).map((k) => k.id));
+    // Previous Tab is verified (task 26.2) and is live.
     expect(inert).toEqual([
       "sessions.new",
-      "sessions.previous-tab",
       "sessions.next-tab",
       "sessions.close",
       "sessions.find-in-chat",
@@ -139,7 +139,7 @@ describe("Phase 2 keys that are not verified or wired stay inert (R25.2 to R25.4
     }
   });
 
-  it("a pressed Sessions shortcut, Stats key or the Kiro CLI stub runs no action, from home or from work", () => {
+  it("a pressed unverified Sessions shortcut, Stats key or the Kiro CLI stub runs no action, from home or from work", () => {
     for (const working of [false, true]) {
       const { store, effects } = storeSetup();
       if (working) store.hookEvent({ type: "SUBMIT", id: "sess_a" });
@@ -151,7 +151,10 @@ describe("Phase 2 keys that are not verified or wired stay inert (R25.2 to R25.4
         if (working && drawer !== "sessions") continue; // only Sessions opens from the working screen
         store.press(posOfIndex(homeIndex(opener)));
         expect(store.getSnapshot().router.drawer).toBe(drawer);
-        for (let i = 1; i < 15; i += 1) expect(store.press(posOfIndex(i))).toBeUndefined();
+        for (let i = 1; i < 15; i += 1) {
+          if (LAYOUT.drawers[drawer][i]!.id === "sessions.previous-tab") continue; // verified, task 26.2
+          expect(store.press(posOfIndex(i))).toBeUndefined();
+        }
         expect(store.getSnapshot().router.drawer).toBe(drawer);
         store.press(BACK);
       }

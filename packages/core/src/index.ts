@@ -115,6 +115,8 @@ export {
 } from "./flows/voice";
 export type { VoiceAutomation, VoiceFlowOptions } from "./flows/voice";
 export { createTermToChatFlow, TERM_TO_CHAT_SHORTCUT } from "./flows/term-to-chat";
+export { createSessionShortcutFlow, createSessionShortcutFlows } from "./flows/session-shortcut";
+export type { SessionShortcutAutomation } from "./flows/session-shortcut";
 export type { TermToChatAutomation } from "./flows/term-to-chat";
 export { createScreenshotFlow, SCREENSHOT_CLEANUP_DELAY_MS } from "./flows/screenshot";
 export {

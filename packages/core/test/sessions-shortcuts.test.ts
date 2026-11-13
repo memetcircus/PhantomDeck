@@ -5,7 +5,9 @@ import { SESSIONS_SHORTCUTS, SESSIONS_SHORTCUT_IDS } from "../src/catalogue/shor
 import { SHIPPED_PHASE } from "../src/config/defaults";
 import { ActionRunner } from "../src/flows/action-runner";
 import type { ActionFlow } from "../src/flows/action-runner";
-import { LAYOUT } from "../src/layout/deck-layout";
+import { LAYOUT, sessionsKey } from "../src/layout/deck-layout";
+import { createMediaChatFocusStrategy } from "../src/automation/chat-focus";
+import { createSessionShortcutFlow, createSessionShortcutFlows } from "../src/flows/session-shortcut";
 import { DrawerRegistry } from "../src/layout/drawer-registry";
 import { ACTION_IDS, isKeyAvailable, posOfIndex } from "../src/layout/types";
 import { DeckStore } from "../src/store";
@@ -13,13 +15,18 @@ import { FakeAutomation } from "./fakes/fake-automation";
 
 /** Task 26.1: verification catalogue and inert Sessions keys. */
 const ICONS_DIR = join(dirname(fileURLToPath(import.meta.url)), "../../../assets/icons");
+/** Verified in docs/kiro-shortcut-verification.md (task 26.2). */
+const VERIFIED_IDS = ["sessions.previous-tab"];
+const UNVERIFIED_IDS = SESSIONS_SHORTCUT_IDS.filter((id) => !VERIFIED_IDS.includes(id));
 const homeIndex = (id: string): number => LAYOUT.home.findIndex((k) => k.id === id);
 
 describe("Sessions shortcut catalogue (R25.2)", () => {
-  // **Validates: Requirements 25.2**
-  it("marks every Sessions shortcut verified: false", () => {
+  // **Validates: Requirements 25.2, 25.3**
+  it("marks only the shortcuts with a recorded check verified", () => {
     expect(SESSIONS_SHORTCUT_IDS).toHaveLength(5);
-    for (const id of SESSIONS_SHORTCUT_IDS) expect(SESSIONS_SHORTCUTS[id].verified).toBe(false);
+    const verified = SESSIONS_SHORTCUT_IDS.filter((id) => SESSIONS_SHORTCUTS[id].verified);
+    expect(verified).toEqual(VERIFIED_IDS);
+    for (const id of UNVERIFIED_IDS) expect(SESSIONS_SHORTCUTS[id].verified).toBe(false);
   });
 
   it("lists the candidate bindings from the requirements table", () => {
@@ -63,7 +70,7 @@ describe("a pressed unverified Sessions key sends no keystroke (R25.4)", () => {
       const automation = new FakeAutomation();
       // Flows that would press the candidate binding if a press ever reached them.
       const flows: Record<string, ActionFlow> = Object.fromEntries(
-        SESSIONS_SHORTCUT_IDS.map((id) => [
+        UNVERIFIED_IDS.map((id) => [
           id,
           {
             run: async () => {
@@ -87,13 +94,78 @@ describe("a pressed unverified Sessions key sends no keystroke (R25.4)", () => {
       if (working) store.hookEvent({ type: "SUBMIT", id: "sess_a" });
       store.press(posOfIndex(homeIndex("home.sessions")));
       expect(store.getSnapshot().router.drawer).toBe("sessions");
-      for (const id of SESSIONS_SHORTCUT_IDS) {
+      for (const id of UNVERIFIED_IDS) {
         const index = LAYOUT.drawers.sessions.findIndex((k) => k.id === id);
         expect(store.press(posOfIndex(index))).toBeUndefined();
       }
       await Promise.all(pending);
       expect(pending).toEqual([]);
       expect(automation.calls).toEqual([]);
+      expect(store.getSnapshot().router.drawer).toBe("sessions");
+    }
+  });
+});
+
+/** Task 26.2: Previous Tab, verified with the chat focused on Kiro 1.4.178. */
+describe("Previous Tab (R25.2, R25.3, R25.6)", () => {
+  const prev = SESSIONS_SHORTCUTS["sessions.previous-tab"];
+  const keystrokes = (a: FakeAutomation) => a.calls.filter((c) => c.method === "pressShortcut").map((c) => c.args[0]);
+
+  // **Validates: Requirements 25.2, 25.3**
+  it("the flow activates Kiro and sends exactly Cmd+Opt+Left", async () => {
+    const automation = new FakeAutomation();
+    const flow = createSessionShortcutFlow(prev, automation, createMediaChatFocusStrategy(automation));
+    await expect(flow.run()).resolves.toEqual({ feedback: "ok" });
+    expect(automation.methodNames).toEqual(["activateKiro", "pressShortcut"]);
+    expect(keystrokes(automation)).toEqual([{ key: "left", modifiers: ["cmd", "opt"] }]);
+  });
+
+  it("sends no keystroke when Kiro is not running", async () => {
+    const automation = new FakeAutomation({ kiroRunning: false });
+    const flow = createSessionShortcutFlow(prev, automation, createMediaChatFocusStrategy(automation));
+    await expect(flow.run()).rejects.toThrow();
+    expect(keystrokes(automation)).toEqual([]);
+  });
+
+  // **Validates: Requirements 25.4**
+  it("is inert while its entry is verified: false", () => {
+    const unverified = { ...SESSIONS_SHORTCUTS, "sessions.previous-tab": { ...prev, verified: false } };
+    const key = sessionsKey("sessions.previous-tab", {}, unverified);
+    expect(key.inert).toBe(true);
+    expect(isKeyAvailable(key, SHIPPED_PHASE)).toBe(false);
+    const automation = new FakeAutomation();
+    expect(createSessionShortcutFlows(automation, createMediaChatFocusStrategy(automation), unverified)).toEqual([]);
+  });
+
+  it("only verified shortcuts get a flow", () => {
+    const automation = new FakeAutomation();
+    const ids = createSessionShortcutFlows(automation, createMediaChatFocusStrategy(automation)).map(([id]) => id);
+    expect(ids).toEqual(VERIFIED_IDS);
+  });
+
+  // **Validates: Requirements 25.6**
+  it("works on the Sessions drawer opened from home and from the working screen", async () => {
+    for (const working of [false, true]) {
+      const automation = new FakeAutomation();
+      const runner = new ActionRunner({
+        flows: Object.fromEntries(createSessionShortcutFlows(automation, createMediaChatFocusStrategy(automation))),
+      });
+      const pending: Promise<unknown>[] = [];
+      const registry = new DrawerRegistry(LAYOUT, { iconsDir: ICONS_DIR, flowIds: ACTION_IDS });
+      const store = new DeckStore({
+        registry,
+        phase: SHIPPED_PHASE,
+        now: () => 1000,
+        onEffect: (e) => {
+          if (e.type === "RUN") pending.push(runner.run(e.action));
+        },
+      });
+      if (working) store.hookEvent({ type: "SUBMIT", id: "sess_a" });
+      store.press(posOfIndex(homeIndex("home.sessions")));
+      store.press(posOfIndex(LAYOUT.drawers.sessions.findIndex((k) => k.id === "sessions.previous-tab")));
+      await Promise.all(pending);
+      expect(pending).toHaveLength(1);
+      expect(keystrokes(automation)).toEqual([{ key: "left", modifiers: ["cmd", "opt"] }]);
       expect(store.getSnapshot().router.drawer).toBe("sessions");
     }
   });

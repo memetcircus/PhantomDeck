@@ -20,14 +20,14 @@ The shortcut is suitable for the Term to Chat flow, subject to the separate impl
 - **Spec tasks:** `phantomdeck-core` 26.1 (this table), 26.2 to 26.6 (manual checks)
 - **Requirements:** 25.2, 25.3, 25.4
 - **Source of the candidates:** bindings declared in the kiro-agent extension `package.json` (1.1.873, bundled with Kiro IDE 1.4.154). A declared binding is not a tested one.
-- **Catalogue:** `packages/core/src/catalogue/shortcuts.ts`. Every entry is `verified: false`. Until a row below records a result and the Kiro version, its key renders its placeholder and ignores presses.
+- **Catalogue:** `packages/core/src/catalogue/shortcuts.ts`. An entry is `verified: true` only when its row below records a result; the others are `verified: false`. Until a row below records a result and the Kiro version, its key renders its placeholder and ignores presses.
 
 Shared condition for New Session, Previous Tab, Next Tab and Close Session: `kiroAgent.chatFocus && !kiroAgent.attachedSessionWindow`. Find in Chat declares `kiroAgent.chatFocus`.
 
 | Key | Candidate shortcut | Command | Status | Kiro version tested | Date | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
 | New Session | Cmd+T | `kiroAgent.newSession` | untested | | | Needs chat focus first. Alternative: Cmd+Shift+L (`kiroAgent.focusChatInput` with `newSession: true`) opened a new session with no file chip on Kiro 1.4.86 (spike S5). The choice is open. Must not attach the active editor file (R25.5). |
-| Previous Tab | Cmd+Opt+Left | `kiroAgent.chat.previousSessionTab` | untested | | | Needs chat focus. |
+| Previous Tab | Cmd+Opt+Left | `kiroAgent.chat.previousSessionTab` | verified (chat focused) | Kiro 1.4.178 (VS Code base 1.131.0) | 2026-11-13 | Owner pressed it by hand with the chat input focused: it switched to the previous session tab. The not-focused case was not reported. The key activates Kiro and sends only Cmd+Opt+Left; it sends no focus shortcut (task 26.2). |
 | Next Tab | Cmd+Opt+Right | `kiroAgent.chat.nextSessionTab` | untested | | | Needs chat focus. |
 | Close Session | Cmd+W | `kiroAgent.chat.closeSessionTab` | untested | | | Outside chat focus, Cmd+W may close an editor tab or a window. Whether to require a second press is open (Open Question 9). |
 | Find in Chat | Cmd+F | `kiroAgent.chat.openSearch` | untested | | | Needs chat focus. |

@@ -1,7 +1,7 @@
 import { action, back, empty, opener, stat } from "./types";
 import type { DrawerId, KeyDef, Layout, Page } from "./types";
 import { SESSIONS_SHORTCUTS } from "../catalogue/shortcuts";
-import type { SessionsActionId } from "../catalogue/shortcuts";
+import type { SessionsActionId, ShortcutDef } from "../catalogue/shortcuts";
 
 /**
  * The single declaration of every page and key (R1). Reads like the tables in
@@ -26,8 +26,12 @@ const PHASE_2_INERT = { phase: 2, inert: true } as const;
  * Sessions shortcut key. It is inert until its catalogue entry is verified
  * (R25.2, R25.4), so a verification task flips one flag in the catalogue only.
  */
-function sessionsKey(id: SessionsActionId, opts: { art?: string } = {}): KeyDef {
-  const def = SESSIONS_SHORTCUTS[id];
+export function sessionsKey(
+  id: SessionsActionId,
+  opts: { art?: string } = {},
+  catalogue: Readonly<Record<SessionsActionId, ShortcutDef>> = SESSIONS_SHORTCUTS,
+): KeyDef {
+  const def = catalogue[id];
   return action(id, def.label, id, def.verified ? { ...opts, ...PHASE_2 } : { ...opts, ...PHASE_2_INERT });
 }
 
