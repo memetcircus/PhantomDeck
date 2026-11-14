@@ -114,3 +114,28 @@ describe("session locator", () => {
     expect(loc.locate("abc")).toEqual({ kind: "found", path: `${ROOT}/ws2/abc/messages.jsonl` });
   });
 });
+
+describe("newestSession (Stats, activity time)", () => {
+  it("counts a never-prompted session that has only session.json, and returns its messages.jsonl path", () => {
+    const tree = new FakeTree().add(`${ROOT}/ws/sess_old/messages.jsonl`, 100).add(`${ROOT}/ws/sess_new/session.json`, 500);
+    const { loc } = make(tree);
+    expect(loc.newestSession()).toEqual({ path: `${ROOT}/ws/sess_new/messages.jsonl`, activityMs: 500 });
+  });
+  it("uses the newest of session.json and messages.jsonl, and ignores non-sess entries", () => {
+    const tree = new FakeTree()
+      .add(`${ROOT}/ws/sess_a/session.json`, 100)
+      .add(`${ROOT}/ws/sess_a/messages.jsonl`, 900)
+      .add(`${ROOT}/ws/sess_b/messages.jsonl`, 800)
+      .add(`${ROOT}/ws/other/messages.jsonl`, 9999);
+    expect(make(tree).loc.newestSession()?.path).toBe(`${ROOT}/ws/sess_a/messages.jsonl`);
+  });
+  it("returns null without sessions and rescans at most once per ttl", () => {
+    const tree = new FakeTree();
+    const { loc, clock } = make(tree);
+    expect(loc.newestSession()).toBeNull();
+    tree.add(`${ROOT}/ws/sess_a/session.json`, 5);
+    expect(loc.newestSession()).toBeNull(); // inside the ttl: cached
+    clock.t = 1000;
+    expect(loc.newestSession()?.activityMs).toBe(5);
+  });
+});

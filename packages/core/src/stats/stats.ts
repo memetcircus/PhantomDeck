@@ -120,16 +120,24 @@ export function statsKeySvg(
 export interface StatsSessionSource {
   getSnapshot(): Pick<StoreSnapshot, "healthSession">;
   lastHookSession(): SessionId | null;
+  /** Time of the last hook event, same clock as the file mtimes (wall clock). */
+  lastHookAt(): number | null;
 }
-
 /**
- * Stats session (R26.9): the health session if one is working, else the last session that
- * sent a hook event, else `undefined`, which the locator reads as "newest by mtime".
+ * Stats session (R26.9, changed): the health session while one is working. When idle, whichever is
+ * more recent: the last hook session (time of its last hook event) or the newest `sess_*` session by
+ * activity time, so a session opened after the last hook is shown. `newest` is read lazily.
+ * Returns the session id to look up, or `undefined` for "use the newest session".
  */
-export function statsSessionId(source: StatsSessionSource): SessionId | undefined {
-  return source.getSnapshot().healthSession ?? source.lastHookSession() ?? undefined;
+export function statsSessionId(source: StatsSessionSource, newest: () => { activityMs: number } | null): SessionId | undefined {
+  const working = source.getSnapshot().healthSession;
+  if (working) return working;
+  const hook = source.lastHookSession();
+  if (hook === null) return undefined;
+  const at = source.lastHookAt();
+  const fresh = newest();
+  return fresh !== null && at !== null && fresh.activityMs > at ? undefined : hook;
 }
-
 export interface StatsControllerOptions {
   source: StatsSessionSource;
   locator: SessionLocator;
@@ -162,11 +170,22 @@ export function createStatsController(opts: StatsControllerOptions): StatsContro
   let interval: unknown = null;
 
   function read(): Readonly<StatsValues> {
-    const id = statsSessionId(source);
-    const located = id === undefined ? locator.locate() : locator.locate(id);
-    if (located.kind !== "found") return UNKNOWN_STATS;
-    const health = reader.read(located.path);
-    const jsonPath = sessionJsonPathFor(located.path);
+    let scanned: ReturnType<SessionLocator["newestSession"]> | undefined;
+    const newestOnce = () => (scanned === undefined ? (scanned = locator.newestSession()) : scanned);
+    const id = statsSessionId(source, newestOnce);
+    let path: string;
+    if (id === undefined) {
+      const newest = newestOnce();
+      if (newest === null) return UNKNOWN_STATS;
+      path = newest.path;
+    } else {
+      const located = locator.locate(id);
+      if (located.kind !== "found") return UNKNOWN_STATS;
+      path = located.path;
+    }
+    // A never-prompted session has no messages.jsonl: the reader returns null, so context, media and credits stay unknown.
+    const health = reader.read(path);
+    const jsonPath = sessionJsonPathFor(path);
     const model = jsonPath === null ? null : reader.model(jsonPath);
     return {
       context: health?.usage ?? null,

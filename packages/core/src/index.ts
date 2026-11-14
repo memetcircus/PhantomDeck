@@ -69,7 +69,7 @@ export { mood, moodFromHealth } from "./health/mood";
 export { createHealthPoller, DEFAULT_POLL_INTERVAL_MS } from "./health/poller";
 export type { HealthPoller, HealthPollerOptions, PollTimer, PollerStore } from "./health/poller";
 export { createSessionLocator } from "./health/locator";
-export type { LocatorFs, SessionLocator } from "./health/locator";
+export type { LocatorFs, NewestSession, SessionLocator } from "./health/locator";
 export { createHealthReader, sessionJsonPathFor } from "./health/reader";
 export { CREDIT_UNIT, parseChunk, parseModelId, parseModelLabel } from "./health/parser";
 export {

@@ -36,10 +36,16 @@ const jsonOf = (id: string) => `${ROOT}/ws/${id}/session.json`;
 /** Locator over a fixed set of session dirs; `locate()` returns `newest`. Records each call. */
 class FakeLocator implements SessionLocator {
   calls: Array<string | undefined> = [];
+  /** Activity time per session id, for `newestSession()`. */
+  activity = new Map<string, number>();
   constructor(
     public known: Set<string>,
     public newest: string | null,
   ) {}
+  newestSession(): { path: string; activityMs: number } | null {
+    this.calls.push(undefined);
+    return this.newest === null ? null : { path: pathOf(this.newest), activityMs: this.activity.get(this.newest) ?? 0 };
+  }
   locate(sessionId?: string): LocateResult {
     this.calls.push(sessionId);
     const id = sessionId ?? this.newest;
@@ -86,13 +92,14 @@ function setup(opts: { known?: string[]; newest?: string | null } = {}) {
   const locator = new FakeLocator(new Set(opts.known ?? ["sess_a", "sess_b", "sess_new"]), opts.newest ?? "sess_new");
   const reader = new FakeReader();
   const timer = new FakeTimer();
+  const clock = { t: 1000 };
   const pushed: StatsValues[] = [];
   const registry = new DrawerRegistry(LAYOUT, { iconsDir: ICONS_DIR, flowIds: ACTION_IDS });
   let controller: ReturnType<typeof createStatsController> | undefined;
   const store = new DeckStore({
     registry,
     phase: PHASE,
-    now: () => 1000,
+    now: () => clock.t,
     onEffect: () => {},
     onChange: (s) => controller?.onSnapshot(s),
   });
@@ -110,7 +117,7 @@ function setup(opts: { known?: string[]; newest?: string | null } = {}) {
     if (model !== undefined) reader.models.set(jsonOf(id), model);
   };
   const open = () => store.press(homePos("home.stats"));
-  return { store, stats, locator, reader, timer, pushed, setHealth, open };
+  return { store, stats, locator, reader, timer, pushed, setHealth, open, clock };
 }
 
 describe("Stats layout (R26.1, R26.7)", () => {
@@ -201,7 +208,7 @@ describe("Stats controller (R26.6, R26.8, R26.9)", () => {
     expect(stats.values().credits).toBe(3);
     expect([...createStatsFlows(stats).keys()]).toEqual([...STATS_ACTION_IDS]);
   });
-  it("selects the working hook session, else the last hook session, else the newest by mtime", () => {
+  it("selects the working hook session, else the last hook session while it is the most recent, else the newest by activity", () => {
     const { store, stats, locator, setHealth, open } = setup();
     setHealth("sess_new", { usage: 1, media: 0, credits: null });
     setHealth("sess_a", { usage: 2, media: 0, credits: null });
@@ -223,6 +230,46 @@ describe("Stats controller (R26.6, R26.8, R26.9)", () => {
     stats.refresh();
     expect(locator.calls.at(-1)).toBe("sess_b");
     expect(stats.values().context).toBe(3);
+  });
+  it("when idle, a session created after the last hook wins; a later hook on the old session wins again (fix)", () => {
+    const { store, stats, locator, timer, clock, reader, setHealth, open } = setup({ newest: "sess_new" });
+    setHealth("sess_a", { usage: 40, media: 2, credits: 3 }, "Model A");
+    reader.models.set(jsonOf("sess_new"), "Model N"); // new session: session.json only, no messages.jsonl
+    clock.t = 1000;
+    store.hookEvent({ type: "SUBMIT", id: "sess_a" });
+    store.hookEvent({ type: "STOP_HOOK", id: "sess_a" });
+    locator.activity.set("sess_new", 900); // older than the last hook: the old session stays
+    open();
+    expect(stats.values().context).toBe(40);
+    // The owner opens a new session: no hook, but its directory is newer than the last hook.
+    locator.activity.set("sess_new", 2000);
+    timer.tick(); // the poll picks it up without reopening the drawer
+    expect(stats.values()).toEqual({ context: null, media: null, credits: null, model: "Model N" });
+    // The old session gets a newer hook: it wins again.
+    clock.t = 3000;
+    store.hookEvent({ type: "SUBMIT", id: "sess_a" });
+    store.hookEvent({ type: "STOP_HOOK", id: "sess_a" });
+    store.press(BACK);
+    open();
+    expect(stats.values().context).toBe(40);
+  });
+  it("a working session wins over a newer idle session", () => {
+    const { store, stats, locator, setHealth, open } = setup();
+    setHealth("sess_a", { usage: 40, media: 0, credits: null });
+    setHealth("sess_new", { usage: 1, media: 0, credits: null });
+    locator.activity.set("sess_new", 99999);
+    store.hookEvent({ type: "SUBMIT", id: "sess_a" });
+    stats.refresh();
+    open(); // the working screen replaces the drawer, so read directly
+    stats.refresh();
+    expect(stats.values().context).toBe(40);
+  });
+  it("a new session before its first turn has no messages.jsonl: context, media and credits unknown, model from session.json", () => {
+    const { stats, setHealth, reader, open } = setup();
+    reader.models.set(jsonOf("sess_new"), "Claude Opus 5.5");
+    void setHealth;
+    open();
+    expect(stats.values()).toEqual({ context: null, media: null, credits: null, model: "Claude Opus 5.5" });
   });
   it("a hook session that is not found draws unknown, never another session's values", () => {
     const { store, stats, setHealth, open } = setup({ known: ["sess_new"] });

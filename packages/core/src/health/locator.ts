@@ -18,7 +18,19 @@ export interface LocatorFs {
 
 export type LocateResult = { kind: "found"; path: string } | { kind: "unknown" };
 
+/** The most recently active session directory. `path` is its `messages.jsonl`, which a never-prompted session does not have yet. */
+export interface NewestSession {
+  path: string;
+  /** Newest mtime of the session's `session.json`, `messages.jsonl` and directory. */
+  activityMs: number;
+}
 export interface SessionLocator {
+  /**
+   * Newest `sess_*` session by activity time (Stats, R26.9), or null. Never computes the workspace hash.
+   * Cost: one readdir of the root, one per workspace, and three stats per `sess_*` directory, at most once
+   * per `scanTtlMs`; calls inside that window reuse the last result.
+   */
+  newestSession(): NewestSession | null;
   /** `sessionId` undefined means "newest session". Any provided id that is invalid or not found is `unknown`. */
   locate(sessionId?: string): LocateResult;
 }
@@ -32,9 +44,12 @@ export interface LocatorOptions {
   logger?: Logger;
   /** Minimum time between retries of a missed id. Default 3000. */
   retryMs?: number;
+  /** Minimum time between full scans for `newestSession()`. Default 1000. */
+  scanTtlMs?: number;
 }
 
 export const DEFAULT_RETRY_MS = 3000;
+export const DEFAULT_SCAN_TTL_MS = 1000;
 const FILE_NAME = "messages.jsonl";
 const UNKNOWN: LocateResult = { kind: "unknown" };
 
@@ -45,6 +60,8 @@ function join(...parts: string[]): string {
 export function createSessionLocator(opts: LocatorOptions): SessionLocator {
   const { fs, root, now, logger } = opts;
   const retryMs = opts.retryMs ?? DEFAULT_RETRY_MS;
+  const scanTtlMs = opts.scanTtlMs ?? DEFAULT_SCAN_TTL_MS;
+  let scan: { at: number; result: NewestSession | null } | null = null;
   const found = new Map<string, string>();
   const lastMiss = new Map<string, number>();
 
@@ -77,7 +94,32 @@ export function createSessionLocator(opts: LocatorOptions): SessionLocator {
     return best ? best.path : null;
   }
 
+  function newestByActivity(): NewestSession | null {
+    let best: NewestSession | null = null;
+    for (const ws of workspaces()) {
+      const wsPath = join(root, ws);
+      for (const dir of fs.listDir(wsPath) ?? []) {
+        if (!dir.startsWith("sess_")) continue;
+        const dirPath = join(wsPath, dir);
+        let activity = -Infinity;
+        for (const p of [dirPath, join(dirPath, "session.json"), join(dirPath, FILE_NAME)]) {
+          const st = fs.stat(p);
+          if (st && st.mtimeMs > activity) activity = st.mtimeMs;
+        }
+        if (activity > -Infinity && (!best || activity > best.activityMs)) {
+          best = { path: join(dirPath, FILE_NAME), activityMs: activity };
+        }
+      }
+    }
+    return best;
+  }
   return {
+    newestSession(): NewestSession | null {
+      const t = now();
+      if (scan && t - scan.at >= 0 && t - scan.at < scanTtlMs) return scan.result;
+      scan = { at: t, result: newestByActivity() };
+      return scan.result;
+    },
     locate(sessionId?: string): LocateResult {
       if (sessionId === undefined) {
         const path = newest();

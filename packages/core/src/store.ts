@@ -53,6 +53,8 @@ export class DeckStore {
   private dirty = false;
   /** Last session id that sent a `SUBMIT` or `STOP_HOOK` hook event, working or not (R26.9). */
   private lastHook: SessionId | null = null;
+  /** Time of that hook event, from the injected clock. */
+  private lastHookTime: number | null = null;
 
   constructor(private readonly opts: DeckStoreOptions) {
     this.layout = opts.registry.freeze();
@@ -72,6 +74,10 @@ export class DeckStore {
   lastHookSession(): SessionId | null {
     return this.lastHook;
   }
+  /** Time of the last hook event behind `lastHookSession()`, or null. */
+  lastHookAt(): number | null {
+    return this.lastHookTime;
+  }
   isVisible(pos: Pos): boolean {
     return this.visible.has(posIndex(pos));
   }
@@ -83,7 +89,10 @@ export class DeckStore {
   }
 
   hookEvent(event: HookEvent): void {
-    if (event.type === "SUBMIT" || event.type === "STOP_HOOK") this.lastHook = event.id;
+    if (event.type === "SUBMIT" || event.type === "STOP_HOOK") {
+      this.lastHook = event.id;
+      this.lastHookTime = this.opts.now();
+    }
     this.applyWork({ ...event, now: this.opts.now() } as WorkEvent);
   }
 
