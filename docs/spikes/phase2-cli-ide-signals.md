@@ -214,3 +214,37 @@ Read-only on the owner's data. No prompt, `session/new` or `session/load` was se
 - Whether `executionTarget` marks every CLI session (5 samples). A fresh CLI session after a Kiro update would confirm it.
 - Whether `session/list` accepts a documented scope parameter. None was found by trial.
 - Whether a 6th `sess_*` without the marker exists that came from the CLI (older CLI versions). The 4 `.history` files all belong to marked sessions.
+
+## CLI working signal (2026-11-14)
+
+Question: how can the deck tell that a terminal `kiro-cli` session is working or idle, now that core ignores hook signals from CLI sessions (29ae31d)? For the WORKING card in the phantomdeck-cli spec (requirements.md open question 9).
+
+Method: read-only. `date` (Sat Nov 14 21:41 +03 2026), `kiro-cli --version` (3.3.0). No prompt sent, nothing typed. Sources: 7 v3 sessions with `_meta.kiro.executionTarget` (4 have `messages.jsonl`: 1 live, 3 past), plus all 381 `sess_*` directories for counts only. One live CLI lease exists (`clientName` `kiro-cli`, live pid, tty `ttys002`, started about 1 h earlier); it matches the live session by creation time. The 3 other past sessions are used as samples. Only record type names, enum values, counts and times are recorded here.
+
+### Working-signal findings
+
+1. **Turn records.** Every record has `id`, `payload`, `timestamp` (ISO string). `payload.type` is the record type. In the 4 CLI sessions with messages (10 turns), each user turn is `user`, `turn_start`, then `ContextualHookInvoked` and `agent_note`, then `assistant`, `session_metadata` (`contextUsage`), `usage_summary`, `session_event` (`category` `session_pause`) and `turn_end`. `turn_start` and `turn_end` carry `executionId`, `turnId` and `boundarySource` (`observed`). `turn_end` also carries `stopReason`, and `usage_summary` carries `status` and `elapsedTime` (ms).
+2. **Pairing, whole store (381 sessions).** `turn_start` never arrives while another turn is open (0 cases). One session ends with an open turn: an IDE session whose turn was running during this spike, so a running turn does show as `turn_start` with no later `turn_end`. Two `turn_end` records have no start (old files, cause unknown). `stopReason` values: `end_turn` 3003, `cancelled` 396, `error` 98, `tool_use` 20. `usage_summary.status`: `success`, `aborted`, `failed`.
+3. **Interrupt.** The live CLI session has 2 turns the user interrupted. Each ends with `turn_end` `stopReason` `cancelled` (and `usage_summary.status` `aborted`) 0.5 to 2 s after `turn_start`. So an interrupted turn is closed, not left open. A process killed mid-turn was not observed (no such session exists). It would leave an open `turn_start` with a dead lease pid.
+4. **Records inside a turn.** In the whole store, `tool_call` and `tool_result` (17870 pairs), `sub_agent_start` (294), and `pending_interaction` with its `interaction_resolved` (541 pairs) all occur between `turn_start` and `turn_end`. 58 `tool_call`/`tool_result` pairs fall outside a turn (older files). The CLI sessions here had no tool calls, no sub-agents and no approvals, so CLI behavior for those is inferred from the IDE-shaped files in the same v3 store. A pending approval is inside an open turn.
+5. **`session.json` fields.** No field named `activity`, `turnActive`, `state` or `running` exists. `status` is the only candidate. Value set over 381 sessions: absent 66, `idle` 311, `failed` 3, `in_progress` 1. The one `in_progress` is the IDE session with the open turn above, with `session.json` and `messages.jsonl` last written at the same moment. Each `failed` session's last turn ended with `stopReason` `error`. In all CLI sessions `status` is `idle` once a turn has finished, and absent before the first turn. No CLI session was captured during a turn, so `in_progress` for the CLI is unproven. `lastModifiedAt` is a string. It equals the last write to the session (it can run ahead of `messages.jsonl`, for example after `/tangent`), so it only shows activity, not state.
+6. **Live writes.** The last record `timestamp` equals the file mtime within 2 ms in all 4 CLI sessions, and `session.json` `lastModifiedAt` is within 15 ms. So records are appended as they happen. `turn_start` is written in the same instant as the `user` record, so a 1 s poll sees it within about 1 s. Past files cannot show write timing inside a turn. The live test below does.
+7. **Compaction.** `/compact` produced a `tombstone` record (`kind` `summarization`) followed by one `assistant` record. There is no `turn_start` or `turn_end`, so compaction is invisible to the turn rule. It took no more than a few seconds here (not measured).
+8. **Tangent.** `/tangent` creates a new `sess_*` directory with `parentSessionId` in `session.json`, no `executionTarget` marker, and one `assistant` record, no turn records. It does not change the parent's `messages.jsonl`. Whether the CLI process now writes to the new directory when the user types in the tangent is untested. The deck must not assume the marked session is the active one.
+9. **A `user` record with no `turn_start`.** One marked session (never completed a turn) has only a `user` record. A turn is not guaranteed to start.
+
+### Rule
+
+working = a live `kiro-cli` lease AND the last `turn_start` or `turn_end` record in the session's `messages.jsonl` is `turn_start`. waiting for approval = working AND an unresolved `pending_interaction` (`interactionType` `tool_approval`) exists. If the lease pid is dead, the state is idle, whatever the file says. If `session.json` `status` is `in_progress`, treat it as supporting evidence only.
+
+Confidence: high that the turn rule is correct for finished turns and interrupts (10 CLI turns, 3000+ turns in the store, 0 anomalies of the open-while-open kind). Medium that a running CLI turn looks the same as the running IDE turn seen here, because no CLI turn was captured while running. Not covered: compaction, a process killed mid-turn, and the tangent case.
+
+Poll cost: read the file tail only, not the whole file. A turn can be open for minutes, so keep the last seen state between polls.
+
+### Owner test (needs one real prompt, about 0.1 to 0.2 credits)
+
+Logger prepared at `/tmp/cli-working-logger.py` (not started, not in the repo). It reads only. It writes `/tmp/cli-working-log.tsv` with time, lease alive, `status`, age of `messages.jsonl`, counts of `turn_start` and `turn_end`, last record type, open-turn flag and unresolved approval count.
+
+1. In a spare terminal run `python3 /tmp/cli-working-logger.py &`, with the `kiro-cli` session already open and idle. It picks the most recently modified marked session. After `/tangent`, pass the session directory as the first argument.
+2. In the `kiro-cli` tab send one prompt that makes Kiro run a command needing approval (for example ask it to list the current directory with a shell command). Leave the approval pending for about 10 s, approve it, wait for the answer. Then send a second prompt and press Ctrl+C after 2 s.
+3. Stop the logger (`kill %1`) and check the log: the open-turn flag should be 1 from the prompt until the answer finishes, the unresolved count should be 1 during the wait, `status` should be `in_progress` or `idle` (record which), and the flag should return to 0 after Ctrl+C. Report the lines where these change.
