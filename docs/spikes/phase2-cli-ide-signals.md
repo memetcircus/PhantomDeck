@@ -102,3 +102,44 @@ Do not run this from an agent. Use a throwaway workspace.
 4. During the hold, ask the agent for a follow-up read of that session's `messages.jsonl`. Check only the record types: the last record type should be `pending_interaction` with `interactionType` `tool_approval`, and no `interaction_resolved` with the same `toolCallId` yet. Also read `session.json` `status`.
 5. Approve or deny. Read the file again: an `interaction_resolved` with the same `toolCallId` should now follow.
 6. Record the Kiro IDE version and the result in this file.
+
+## Q1 follow-up: session leases and processes (2026-11-14)
+
+Read-only. No prompt was sent and no `kiro-cli` was started by the spike. Versions: Kiro IDE 1.4.178, kiro-cli 3.2.0, iTerm2 3.7.7. Session ids are redacted as A, B, C.
+
+### Lease spike method
+
+1. `ps -axo pid,ppid,tty,comm,args`, filtered to `kiro-cli`, printing only pid, ppid, tty and comm.
+2. Listed `~/.kiro/session-leases/`. Read each lease as JSON and recorded key names and value types only.
+3. For each lease pid: `ps` for liveness, comm and the parent chain (comm only). Compared the lease file name with the `sess_*` directories.
+4. For each `kiro-cli` lease: tty of the owning `kiro-cli` process, files in the session dir, and `lsof -p` filtered to `.kiro/sessions`.
+5. `osascript` read-only tty listings for iTerm2 and Terminal.app. No window was activated.
+
+### Findings
+
+- Three `kiro-cli` processes were running, on ttys002 (two) and ttys006 (one). Their args contain no `chat` and no `acp`: a plain interactive `kiro-cli` is the chat.
+- `session-leases/` held 73 files: 72 named `sess_<uuid>.lease` and 1 named `<uuid>.lease`.
+- Every lease is a JSON object with the same keys: `v` (int), `pid` (int), `parentPid` (int), `instanceId` (str), `hostId` (str), `acquiredAt` (str), `token` (str), `clientName` (str).
+- `clientName` takes two values: `kiro-ide` (70 leases) and `kiro-cli` (3 leases).
+- The lease file name equals the `sess_*` directory name for 72 of 73 leases. The one `<uuid>.lease` has no matching directory.
+- `kiro-ide` leases: 11 have a live pid. Its comm is `Kiro Helper (Plugin)` and its parent is `Kiro`. 59 are stale (pid dead). `parentPid` matches the live parent for the live ones.
+- `kiro-cli` leases: all 3 live. The lease pid is a `node` process. Its parent chain is `node > bun > kiro-cli > -zsh`. The lease `parentPid` matches. The `node` process has no tty (`??`); the `kiro-cli` ancestor has one.
+- A, B, C map to `kiro-cli` pids with ttys002, ttys002 and ttys006.
+- `session.json` has the same key set for IDE and CLI sessions (including `_meta` with the single key `kiro`). `agentMode` is not a discriminator.
+- A `.lock` file exists in the session dir only for the 3 CLI sessions (0 of 70 IDE sessions). It is JSON with keys `pid` (int) and `started_at` (str). This agrees with the v2 note that locks can be stale, so check the pid.
+- Unprompted CLI sessions: A and B contain only `.lock` and `session.json`, with no `messages.jsonl`. Both have a lease and a directory already. So the lease and directory exist before the first prompt. C has a `messages.jsonl` with 1 line. The spike cannot prove that A and B were never prompted; no messages exist.
+- `lsof -p` on the lease pid showed 0 open files under `.kiro/sessions` and 0 under `session-leases` for all three. The process does not hold the session dir open, so `lsof` does not help.
+- tty listings: iTerm2 returned `ttys006`. Terminal.app returned `ttys002` and `ttys000`. So C is in iTerm2, A and B are in Terminal.app. The kiro-cli tty matches a listed session tty in both apps. The two `kiro-cli` processes on ttys002 share one parent; why there are two was not checked.
+
+### Conclusion
+
+- Kiro IDE vs `kiro-cli`: **yes.** `clientName` in the lease is the direct signal. A `.lock` in the session dir and a process chain through `kiro-cli` agree with it. Stale leases (dead pid) must be ignored.
+- Lease to running process: **yes.** The lease `pid` and `parentPid` are live.
+- `kiro-cli` to terminal tab: **yes for iTerm2 and Terminal.app** with this chain: lease pid, walk parents to the `kiro-cli` process, read its tty, match `tty of session` (iTerm2) or `tty of tab` (Terminal.app). One case is untested: two `kiro-cli` processes on one tty. Then the tty alone is ambiguous, and the lease pid chain must pick the process.
+- Focusing the matched tab was not tested. The spike only read.
+
+### Still needs the owner
+
+- Open `kiro-cli` in a fresh iTerm2 tab without typing. Rerun the lease and `.lock` check to confirm the unprompted case on a known-unprompted session.
+- Explain or reproduce the two `kiro-cli` processes on ttys002.
+- Confirm that other terminals (not iTerm2 or Terminal.app) are out of scope.
