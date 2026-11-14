@@ -1,0 +1,499 @@
+# Requirements Document
+
+## Introduction
+
+`phantomdeck-cli` fills the Kiro CLI drawer that `phantomdeck-core` reserves (core Requirement 27). It turns that drawer into a control panel for the user's own interactive `kiro-cli` sessions in iTerm2 and Terminal.app.
+
+This spec follows **Model A**, the owner's decision recorded in `docs/spikes/phase2-cli-terminal-commands.md` (commit bc2381c, 2026-11-14). The deck watches the user's terminal `kiro-cli` sessions and focuses them. The deck does not run a hidden ACP session to drive them. Approvals are answered in the user's own terminal. The deck types only a fixed set of slash commands and Enter into a verified `kiro-cli` tab. It never types free text and never sends a prompt on its own.
+
+Sources:
+
+- `docs/spikes/phase2-cli-terminal-commands.md`: the drawer layout, key behavior and send safety decided by the owner, and the tested behavior of `/voice`, `/compact`, `/model` and `/tangent` (kiro-cli 3.3.0, iTerm2 3.7.7, Kiro IDE 1.4.178).
+- `docs/spikes/phase2-cli-ide-signals.md`: CLI and IDE classification through `~/.kiro/session-leases/`, the lease-to-tty matching rule, approval detection through `pending_interaction` and `interaction_resolved`, and the past-session marker `_meta.kiro.executionTarget` (kiro-cli 3.2.0 and 3.3.0).
+- `.kiro/specs/phantomdeck-core/requirements.md` and `design.md`: the Layout, Router, drawer engine and the `DrawerRegistry` contribution mechanism (core Requirements 4.9, 4.10 and 27).
+- `docs/spec-deviations.md`, row of 2026-11-14 (commit 29ae31d): the core drops hook events of CLI sessions, so CLI work never drives the working screen, the mood or Stats.
+- `docs/kiro-cli-probe.md` (kiro-cli 3.0.0) for `--resume-id` and `--list-models`.
+
+Facts that were observed only once or on one version are marked **untested** or listed under "Open questions and steering conflicts". Several owner decisions in this spec contradict the current steering files. They are listed there with proposed steering changes. This document does not change any steering file, and it does not change `phantomdeck-core`.
+
+### Delivery
+
+The Kiro CLI drawer is Phase 2 in `product.md`. This spec delivers it as one increment after `phantomdeck-core` Phase 2. Until this spec's tasks are done, the core stub drawer stays in place.
+
+### Scope
+
+In scope: macOS, `kiro-cli` interactive sessions running in iTerm2 or Terminal.app, the classic MK.2 (5x3, DeviceType 0).
+
+Out of scope on purpose: a deck-owned `kiro-cli acp` session; approve and deny keys; a CLI cancel through the deck; other terminal apps (the owner has not confirmed this, see Open Question 12); Windows; Kiro Crew; MCP as a product feature; listing IDE sessions in the Kiro CLI drawer. The owner rejected these keys: Status, Last Answer, Next Waiting and a separate Sessions sub-drawer.
+
+## Glossary
+
+- **Core**: the `phantomdeck-core` packages `packages/core` and `packages/streamdeck-plugin` (Layout, Router, DeckStore, drawer engine, renderer, Automation Layer).
+- **CLI_Package**: the code of this spec. It lives outside `packages/core`. Its package name and location are set in design.
+- **DrawerRegistry**: the Core component with `contribute(id, page)` and `setAutoClose(id, predicate)` (core design, "Extension points for `phantomdeck-cli`").
+- **Automation_Layer**: the Core interface for keystrokes, frontmost-app queries, notifications, AppleScript calls and child processes (core Requirement 29.1). Tests inject a mock.
+- **Kiro_CLI_Drawer**: the drawer with id `kiro-cli`, opened by the home key at `(2,3)`.
+- **Model_Drawer**: the drawer opened by the Model key of the Kiro_CLI_Drawer.
+- **Home_CLI_Key**: the home opener key at `(2,3)` that opens the Kiro_CLI_Drawer.
+- **Lease**: a JSON file `~/.kiro/session-leases/<name>.lease` with the keys `v`, `pid`, `parentPid`, `instanceId`, `hostId`, `acquiredAt`, `token` and `clientName`.
+- **CLI_Lease**: a Lease whose `clientName` equals `kiro-cli`.
+- **Session_Dir**: a directory `~/.kiro/sessions/<hash>/sess_<uuid>/`, found by glob, with `session.json` and optionally `messages.jsonl`.
+- **Session_Id**: the `sess_<uuid>` name of a Session_Dir, which equals the Lease file name without `.lease`.
+- **Live_CLI_Session**: a session that has a CLI_Lease whose `pid` is a running process.
+- **Past_CLI_Session**: a Session_Dir whose `session.json` contains the object `_meta.kiro.executionTarget` and that has no Live_CLI_Session with the same Session_Id. This marker is a heuristic seen in 5 sessions (Open Question 11).
+- **Owning_Process**: for a CLI_Lease, the ancestor of the Lease `pid` whose command name is `kiro-cli`. If several ancestors qualify, the one nearest the shell.
+- **Session_TTY**: the controlling terminal of the Owning_Process, for example `ttys007`.
+- **Ambiguous_TTY**: a Session_TTY that two or more Live_CLI_Sessions resolve to.
+- **Terminal_App**: iTerm2 or Terminal.app.
+- **Terminal_Tab**: an iTerm2 session or a Terminal.app tab, identified by its tty (`tty of session` in iTerm2, `tty of tab` in Terminal.app).
+- **Front_Tab**: the Terminal_Tab that receives keystrokes: the current session of the front iTerm2 window, or the selected tab of the front Terminal.app window.
+- **Preferred_Terminal**: the setting that names the Terminal_App for new windows. Default iTerm2.
+- **Open_Approval**: a `messages.jsonl` record with `payload.type` `pending_interaction` and `payload.interactionType` `tool_approval`, with no later record of `payload.type` `interaction_resolved` with the same `toolCallId`.
+- **Turn_Signal**: the source that tells whether a Live_CLI_Session is working on a turn. Its source is set in design (Open Question 9).
+- **Card_State**: the state of a session card: `waiting`, `working`, `idle` or `past`.
+- **Activity_Time**: for a session, the newest modification time of `session.json`, `messages.jsonl` and the Session_Dir.
+- **Session_Slot**: one of the nine session positions of the Kiro_CLI_Drawer.
+- **Send_Target**: the Live_CLI_Session that a command key types into.
+- **Send_Guard**: the check, run right before a keystroke, that the frontmost app is a Terminal_App and the Front_Tab tty is the Session_TTY of a Live_CLI_Session that is not an Ambiguous_TTY.
+- **Fixed_Command**: one of `/voice`, `/compact`, `/tangent` and `/model <model id>`, each followed by Enter, or a single Enter as the Voice stop step.
+- **Model_Id**: the `model_id` string of one item of `kiro-cli chat --list-models -f json`.
+- **Model_Catalogue**: the parsed list of models from that command, in its output order.
+- **Approval_Pulse**: the soft brightness animation of the Home_CLI_Key, 4 to 6 frames per cycle.
+- **Native_Notification**: a user-visible macOS notification sent through the Automation_Layer.
+
+## Requirements
+
+### Requirement 1: Package boundary and contribution
+
+**User Story:** As the owner, I want the CLI code to plug into the core through the existing registry, so that the core stays free of CLI references.
+
+#### Acceptance Criteria
+
+1. THE CLI_Package SHALL replace the Core stub page of the `kiro-cli` drawer only through `DrawerRegistry.contribute`, before the first DeckStore event.
+2. THE CLI_Package SHALL keep every reference to `kiro-cli`, ACP, Leases, approvals and Terminal_Apps outside `packages/core/src`.
+3. WHEN the test suite runs, THE core R27.3 scan (`scanCliReferences`) SHALL report no violation for `packages/core/src`.
+4. IF a feature of this spec needs a Core capability that the Core does not expose (Open Question 3), THEN THE CLI_Package SHALL use a generic Core extension point that names no CLI concept, added through an approved change to `phantomdeck-core`.
+5. THE contributed Kiro_CLI_Drawer page SHALL pass the Core layout validation: 15 positions, BACK at `(0,0)`, unique key ids.
+
+### Requirement 2: Interaction model (Model A)
+
+**User Story:** As a user, I want the deck to watch and focus my own terminal `kiro-cli` sessions, so that the CLI behaves exactly as when I use it by hand.
+
+#### Acceptance Criteria
+
+1. THE CLI_Package SHALL obtain session state only by reading Leases, Session_Dirs, the process table and Terminal_App tab ttys.
+2. THE CLI_Package SHALL start `kiro-cli` child processes for exactly two purposes: `kiro-cli chat --list-models -f json` (Requirement 18) and a `kiro-cli` command run inside a visible Terminal_App window (Requirements 12 and 13).
+3. THE CLI_Package SHALL start no `kiro-cli acp` process and no `kiro-cli serve` process.
+4. THE CLI_Package SHALL contain no approve key, no deny key and no CLI cancel. The user answers approvals and cancels in the terminal.
+5. THE CLI_Package SHALL register no Stop handler for the `cli` work source of core Requirement 24.4 (Open Question 1).
+
+### Requirement 3: Live CLI session discovery
+
+**User Story:** As a user, I want the deck to find every `kiro-cli` session I have open, so that I can see and reach them from the drawer.
+
+#### Acceptance Criteria
+
+1. THE CLI_Package SHALL list Live_CLI_Sessions from the files in `~/.kiro/session-leases/` whose JSON object has `clientName` equal to `kiro-cli`.
+2. IF a CLI_Lease `pid` is not a running process, THEN THE CLI_Package SHALL ignore that Lease.
+3. IF a Lease file is missing, unreadable, larger than a size cap set in design, not valid JSON, or lacks an integer `pid`, THEN THE CLI_Package SHALL ignore that Lease and continue with the other Leases.
+4. THE CLI_Package SHALL accept a Lease name as a Session_Id only if the name matches the core session id pattern (core Requirement 6.9).
+5. THE CLI_Package SHALL read only the `clientName`, `pid` and `parentPid` fields of a Lease.
+6. WHEN a `kiro-cli` process runs on a tty that no Live_CLI_Session resolves to, THE CLI_Package SHALL show no card for that process. The spike observed about 15 s between process start and Lease creation (one sample).
+
+### Requirement 4: Owning process and tty resolution
+
+**User Story:** As a user, I want each session matched to its own terminal tab, so that a press focuses the right tab.
+
+#### Acceptance Criteria
+
+1. WHEN the CLI_Package resolves a Live_CLI_Session, THE CLI_Package SHALL walk the parent chain of the Lease `pid` and select the Owning_Process.
+2. THE CLI_Package SHALL take the Session_TTY from the Owning_Process, and SHALL NOT use the tty of the Lease `pid` process.
+3. IF no ancestor of the Lease `pid` has the command name `kiro-cli`, or the Owning_Process has no tty, THEN THE CLI_Package SHALL list the session with no Session_TTY.
+4. WHEN two or more Live_CLI_Sessions resolve to the same Session_TTY, THE CLI_Package SHALL mark that tty as an Ambiguous_TTY for every one of those sessions.
+5. THE CLI_Package SHALL match a Session_TTY to a Terminal_Tab by comparing it with `tty of session` in iTerm2 and `tty of tab` in Terminal.app, normalizing the `/dev/` prefix.
+6. THE CLI_Package SHALL use the tty as a lookup result and SHALL key sessions by Session_Id.
+
+### Requirement 5: Past CLI session discovery
+
+**User Story:** As a user, I want my recent closed CLI sessions in the drawer, so that I can resume one with a press.
+
+#### Acceptance Criteria
+
+1. THE CLI_Package SHALL list Past_CLI_Sessions by globbing `~/.kiro/sessions/*/sess_*/session.json`, and SHALL NOT compute the workspace hash.
+2. THE CLI_Package SHALL classify a Session_Dir as CLI only when `session.json` contains `_meta.kiro.executionTarget` as an object, and SHALL NOT use `status`, `.lock` files or `source` to classify a session.
+3. THE CLI_Package SHALL take the name from `title`, the last-used time from `lastModifiedAt`, and the folder from `workspacePaths[0]`.
+4. IF `session.json` is unreadable, malformed, larger than a size cap set in design, or lacks a string `lastModifiedAt`, THEN THE CLI_Package SHALL skip that Session_Dir.
+5. THE CLI_Package SHALL list no IDE session in the Kiro_CLI_Drawer.
+6. THE CLI_Package SHALL read Session_Dirs without blocking the event loop, and SHALL re-read a `session.json` only when its modification time or size changed.
+7. WHERE a workspace filter is enabled (Open Question 10), THE CLI_Package SHALL list only Past_CLI_Sessions whose `workspacePaths[0]` equals the filter folder.
+
+### Requirement 6: Approval detection
+
+**User Story:** As a user, I want the deck to notice when a CLI session waits for my approval, so that I do not leave it waiting.
+
+#### Acceptance Criteria
+
+1. THE CLI_Package SHALL count Open_Approvals per Live_CLI_Session from that session's `messages.jsonl`.
+2. THE CLI_Package SHALL count only `pending_interaction` records with `interactionType` equal to `tool_approval`, and SHALL ignore records with `interactionType` equal to `user_input`.
+3. WHEN an `interaction_resolved` record carries the `toolCallId` of an earlier counted `pending_interaction`, THE CLI_Package SHALL remove that `toolCallId` from the count.
+4. THE CLI_Package SHALL count unresolved records by `toolCallId`, and SHALL NOT decide from the type of the last record in the file.
+5. IF a line of `messages.jsonl` is blank, malformed or partially written, THEN THE CLI_Package SHALL skip that line and count the remaining lines.
+6. THE CLI_Package SHALL cache the count per file path, keyed by path, modification time and size, and SHALL read only the bytes appended since the last read while the size grows.
+7. IF the size of a cached `messages.jsonl` shrinks, THEN THE CLI_Package SHALL discard the cache entry and re-read the file from the start.
+8. THE CLI_Package SHALL count approvals only for Live_CLI_Sessions, and SHALL report a Past_CLI_Session as having no Open_Approval.
+9. WHILE the Plugin runs, THE CLI_Package SHALL poll the `messages.jsonl` of every Live_CLI_Session at an interval set in design, also while the Kiro_CLI_Drawer is closed.
+
+### Requirement 7: Card state
+
+**User Story:** As a user, I want each card to show whether its session waits, works, is idle or is closed.
+
+#### Acceptance Criteria
+
+1. WHEN a Live_CLI_Session has at least one Open_Approval, THE CLI_Package SHALL give it the Card_State `waiting`.
+2. WHEN a Live_CLI_Session has no Open_Approval and the Turn_Signal reports a running turn, THE CLI_Package SHALL give it the Card_State `working`.
+3. WHEN a Live_CLI_Session has no Open_Approval and the Turn_Signal reports no running turn, THE CLI_Package SHALL give it the Card_State `idle`.
+4. THE CLI_Package SHALL give every Past_CLI_Session the Card_State `past`.
+5. IF the Turn_Signal is unknown for a Live_CLI_Session, THEN THE CLI_Package SHALL give it the Card_State `idle`.
+6. IF a working Live_CLI_Session gets no Turn_Signal update within a timeout set in design, THEN THE CLI_Package SHALL give it the Card_State `idle`.
+
+### Requirement 8: Kiro CLI drawer layout
+
+**User Story:** As a user, I want a fixed drawer layout, so that my fingers learn where each key is.
+
+#### Acceptance Criteria
+
+1. THE Kiro_CLI_Drawer SHALL use the layout below.
+2. THE Kiro_CLI_Drawer SHALL have exactly nine Session_Slots, in the order session 1 to session 9 shown in the table, with no paging.
+3. WHERE fewer than nine sessions are listed, THE Kiro_CLI_Drawer SHALL render each unused Session_Slot as a plain dark tile that ignores presses.
+4. THE New Session key SHALL use the art `new_session`, and THE Voice key SHALL use the art `voice` in its normal state (proposal, see Open Question 15).
+5. THE Model, Compact and Tangent keys, the Voice `REC` state, the Tangent `TANGENT` state and the Model_Drawer Up and Down keys SHALL use generated placeholders (dark-purple tile, centered label of at most two lines) until finished art exists.
+
+Kiro_CLI_Drawer layout:
+
+| Row \ Col | 0 | 1 | 2 | 3 | 4 |
+| --- | --- | --- | --- | --- | --- |
+| 0 | BACK | New Session | session 1 | session 2 | session 3 |
+| 1 | Voice | Model | session 4 | session 5 | session 6 |
+| 2 | Compact | Tangent | session 7 | session 8 | session 9 |
+
+### Requirement 9: Session ordering
+
+**User Story:** As a user, I want the sessions that need me first, so that the most urgent card is always in slot 1.
+
+#### Acceptance Criteria
+
+1. THE CLI_Package SHALL order the listed sessions by Card_State group: `waiting`, then `working`, then `idle`, then `past`.
+2. THE CLI_Package SHALL order the sessions inside each of the groups `waiting`, `working` and `idle` by Activity_Time, newest first.
+3. THE CLI_Package SHALL order the sessions inside the group `past` by `lastModifiedAt`, newest first.
+4. WHEN two sessions in one group have the same time, THE CLI_Package SHALL order them by Session_Id.
+5. THE CLI_Package SHALL fill Session_Slots 1 to 9 with the first nine sessions of that order and SHALL show no further session.
+6. THE CLI_Package SHALL list each Session_Id at most once.
+7. WHILE the Kiro_CLI_Drawer is open, THE CLI_Package SHALL recompute the order at the refresh interval of Requirement 26.
+
+### Requirement 10: Session card rendering
+
+**User Story:** As a user, I want cards I can read at a glance, in the PhantomDeck style.
+
+#### Acceptance Criteria
+
+1. THE CLI_Package SHALL draw every session card inside the bone frame `assets/icons/frame.png`, as the Stats keys do.
+2. THE CLI_Package SHALL draw on each card a short name from the session `title`, and SHALL use the base name of the session folder when `title` is empty.
+3. WHERE a card name is wider than the card, THE CLI_Package SHALL scroll it as a frame-by-frame marquee while the Kiro_CLI_Drawer is open.
+4. WHILE a card has the Card_State `waiting`, THE CLI_Package SHALL blink the whole card orange-red with two frames at an interval of about 500 ms.
+5. WHILE a card has the Card_State `working`, THE CLI_Package SHALL draw a static `WORKING` label and a calm purple strip that slides along the bottom edge of the card.
+6. WHILE a card has the Card_State `idle`, THE CLI_Package SHALL draw the label `idle`.
+7. WHILE a card has the Card_State `past`, THE CLI_Package SHALL draw a time badge for the age of `lastModifiedAt` (Requirement 11).
+8. WHEN the Kiro_CLI_Drawer closes, THE CLI_Package SHALL stop every card animation before the Core restores the parent Screen, and SHALL set no card image afterwards.
+9. THE CLI_Package SHALL draw no prompt text on any card.
+
+### Requirement 11: Time badge
+
+**User Story:** As a user, I want a short age on past cards, so that I can tell an old session from a recent one.
+
+#### Acceptance Criteria
+
+1. THE time badge SHALL show the age as a whole number and one unit letter: `m` below 60 minutes, `h` below 24 hours, `d` below 7 days, and `w` from 7 days on (proposal; the owner examples are `2h` and `1w`).
+2. THE time badge SHALL round the age down to the whole unit.
+3. IF the age is below one minute or negative, THEN THE time badge SHALL show `now`.
+4. FOR ALL pairs of ages a ≤ b, THE time badge of a SHALL NOT denote a longer age than the time badge of b.
+
+### Requirement 12: Pressing a live session card
+
+**User Story:** As a user, I want to press a live card to jump to that session's terminal tab.
+
+#### Acceptance Criteria
+
+1. WHEN a live session card is pressed, THE CLI_Package SHALL find the Terminal_Tab whose tty equals the Session_TTY, select that tab, raise its window and activate its Terminal_App.
+2. IF the Session_TTY is an Ambiguous_TTY, THEN THE CLI_Package SHALL focus no tab and SHALL show a Native_Notification that names the reason.
+3. IF no Terminal_Tab in iTerm2 or Terminal.app has the Session_TTY, or the session has no Session_TTY, THEN THE CLI_Package SHALL focus no tab and SHALL show a Native_Notification that the tab was not found.
+4. WHEN a session card press has been handled, THE CLI_Package SHALL close the Kiro_CLI_Drawer, whatever the result.
+5. THE CLI_Package SHALL send no keystroke on a session card press.
+
+### Requirement 13: Pressing a past session card
+
+**User Story:** As a user, I want to press a past card to resume that session in a new terminal window.
+
+#### Acceptance Criteria
+
+1. WHEN a past session card is pressed, THE CLI_Package SHALL open a new window in the Preferred_Terminal that changes to the session folder and runs `kiro-cli chat --resume-id <id>` (the id form is Open Question 13).
+2. THE CLI_Package SHALL build that command only from fixed text, a Session_Id that passed the session id pattern, and the session folder quoted for the POSIX shell.
+3. IF the session folder does not exist or is not an absolute path, THEN THE CLI_Package SHALL open no window and SHALL show a Native_Notification that names the reason.
+4. IF the `kiro-cli` executable cannot be found, THEN THE CLI_Package SHALL open no window and SHALL show a Native_Notification.
+5. WHEN a past session card press has been handled, THE CLI_Package SHALL close the Kiro_CLI_Drawer, whatever the result.
+
+### Requirement 14: Preferred terminal
+
+**User Story:** As a user, I want new CLI windows to open in my terminal app.
+
+#### Acceptance Criteria
+
+1. THE Preferred_Terminal setting SHALL accept `iterm2` and `terminal`, with the default `iterm2`.
+2. IF the Preferred_Terminal is `iterm2` and iTerm2 is not installed, THEN THE CLI_Package SHALL use Terminal.app.
+3. IF the Preferred_Terminal setting holds any other value, THEN THE CLI_Package SHALL use the default and log one warning.
+4. THE Preferred_Terminal SHALL apply to new windows only. Live session card presses (Requirement 12) SHALL focus the tab in whichever Terminal_App holds it.
+
+### Requirement 15: New Session key
+
+**User Story:** As a user, I want to start a new CLI session in a folder I pick.
+
+#### Acceptance Criteria
+
+1. WHEN New Session is pressed, THE CLI_Package SHALL show a macOS folder chooser.
+2. WHEN the user chooses a folder, THE CLI_Package SHALL open a new window in the Preferred_Terminal that changes to that folder, quoted for the POSIX shell, and runs `kiro-cli`.
+3. IF the user cancels the folder chooser, THEN THE CLI_Package SHALL open no window and show no notification.
+4. THE CLI_Package SHALL pass the chosen folder to the terminal command only as a shell-quoted argument, and to AppleScript only as an escaped string literal.
+5. THE folder chooser's default location is set in design.
+
+### Requirement 16: Send target and send guard
+
+**User Story:** As a user, I want the command keys to type only into a real `kiro-cli` tab, so that a command never lands in another app or shell.
+
+#### Acceptance Criteria
+
+1. WHEN a command key (Voice, Compact, Tangent, or a Model_Drawer model card) is pressed and the Front_Tab of the frontmost Terminal_App is the Session_TTY of a Live_CLI_Session, THE CLI_Package SHALL use that session as the Send_Target.
+2. WHEN a command key is pressed and the Front_Tab is not a Live_CLI_Session tab, THE CLI_Package SHALL use the Live_CLI_Session with the newest Activity_Time that has a Session_TTY as the Send_Target, and SHALL focus its tab as in Requirement 12.1.
+3. IF no Live_CLI_Session with a Session_TTY exists, THEN THE CLI_Package SHALL send nothing and SHALL show a Native_Notification that no Kiro CLI session was found.
+4. WHEN the CLI_Package is about to send a keystroke, THE CLI_Package SHALL run the Send_Guard for the Send_Target immediately before that keystroke.
+5. IF the Send_Guard fails, THEN THE CLI_Package SHALL send nothing and SHALL show a Native_Notification that names the reason.
+6. IF the Send_Target tty is an Ambiguous_TTY, THEN THE Send_Guard SHALL fail.
+7. IF the frontmost app is not the Terminal_App that holds the Send_Target, THEN THE Send_Guard SHALL fail.
+
+### Requirement 17: Fixed commands only
+
+**User Story:** As the owner, I want the deck limited to a few fixed commands, so that it can never type or send my text.
+
+#### Acceptance Criteria
+
+1. THE CLI_Package SHALL type into a Terminal_Tab only the Fixed_Commands.
+2. THE CLI_Package SHALL type no free text, no clipboard content and no prompt.
+3. THE CLI_Package SHALL send Enter only as the last step of a Fixed_Command or as the Voice stop step of Requirement 18.3.
+4. THE CLI_Package SHALL accept a Model_Id for `/model <model id>` only if the Model_Id is in the current Model_Catalogue and matches a strict pattern set in design (letters, digits, `.`, `-`, `_`, `:`, bounded length).
+5. IF a keystroke call fails with a macOS permission error, THEN THE CLI_Package SHALL show a Native_Notification that names the permission (Accessibility or Automation) and the app, and the pressed key SHALL show `showAlert`.
+
+### Requirement 18: Voice toggle
+
+**User Story:** As a user, I want to dictate into my CLI session with one key, and still decide myself when to send.
+
+#### Acceptance Criteria
+
+1. WHILE the Voice key is in its normal state, WHEN Voice is pressed and the Send_Guard passes, THE CLI_Package SHALL type `/voice` and Enter into the Send_Target and SHALL switch the Voice key to the `REC` state for that Send_Target.
+2. IF the Send_Guard fails on the first press, THEN THE Voice key SHALL stay in its normal state.
+3. WHILE the Voice key is in the `REC` state, WHEN Voice is pressed and the Send_Guard passes for the same Session_Id, THE CLI_Package SHALL send one Enter and SHALL switch the Voice key to its normal state. The transcribed text stays unsent in the input line.
+4. WHILE the Voice key is in the `REC` state, IF the Send_Guard fails for the recording session on a press, THEN THE CLI_Package SHALL send nothing and SHALL keep the `REC` state (proposal).
+5. WHEN the Voice key has been in the `REC` state for 2 minutes, THE CLI_Package SHALL switch it to its normal state and SHALL send nothing.
+6. WHEN the recording Live_CLI_Session ends, THE CLI_Package SHALL switch the Voice key to its normal state.
+7. THE CLI_Package SHALL send at most one Enter per Voice press.
+8. THE CLI Voice key SHALL be separate from the Core home Voice key (core Requirement 23), and SHALL NOT use macOS Dictation.
+
+### Requirement 19: Model drawer
+
+**User Story:** As a user, I want to pick the model of my CLI session from the deck.
+
+#### Acceptance Criteria
+
+1. WHEN Model is pressed, THE CLI_Package SHALL open the Model_Drawer with BACK at `(0,0)`, Up at `(1,0)`, Down at `(2,0)`, and model cards at columns 1 to 4 of rows 0 to 2, filled row by row.
+2. THE Model_Drawer SHALL show 12 model cards per page, in Model_Catalogue order.
+3. WHEN Down is pressed and a next page exists, THE Model_Drawer SHALL show the next page. WHEN Up is pressed and a previous page exists, THE Model_Drawer SHALL show the previous page.
+4. WHILE the first page is shown, THE Up key SHALL render dimmed and ignore presses. WHILE the last page is shown, THE Down key SHALL render dimmed and ignore presses.
+5. THE CLI_Package SHALL draw on each model card a short name and the rate multiplier, and SHALL scroll a short name that is wider than the card.
+6. WHEN the Model_Drawer opens, THE CLI_Package SHALL highlight the card whose Model_Id equals `modelId` in the `session.json` of the Send_Target, and SHALL open on the page that holds it.
+7. IF no Model_Id equals that `modelId`, THEN THE Model_Drawer SHALL highlight no card and open on the first page.
+8. WHEN a model card is pressed and the Send_Guard passes, THE CLI_Package SHALL type `/model <Model_Id>` and Enter into the Send_Target and SHALL return to the Kiro_CLI_Drawer.
+9. IF the Send_Guard fails on a model card press, THEN THE CLI_Package SHALL send nothing and SHALL stay in the Model_Drawer.
+10. WHEN BACK is pressed in the Model_Drawer, THE CLI_Package SHALL return to the Kiro_CLI_Drawer (Open Question 2).
+11. FOR ALL Model_Catalogue lengths n ≥ 0, THE Model_Drawer SHALL have max(1, ceil(n / 12)) pages, and every model SHALL appear on exactly one page.
+
+### Requirement 20: Model catalogue
+
+**User Story:** As a user, I want the model list to come from my own CLI, so that it matches what my account can use.
+
+#### Acceptance Criteria
+
+1. THE CLI_Package SHALL read the Model_Catalogue by running `kiro-cli chat --list-models -f json` as a child process with an argument array, with stdin closed and a timeout set in design.
+2. THE CLI_Package SHALL parse the output as a JSON object with an array `models`, and SHALL keep from each item the string fields `model_id` and `model_name` and the field `rate_multiplier`.
+3. IF an item lacks a string `model_id`, or its `model_id` does not match the Model_Id pattern, THEN THE CLI_Package SHALL skip that item.
+4. IF the command fails, times out or prints output that does not parse, THEN THE Model_Drawer SHALL show no model card and THE CLI_Package SHALL show a Native_Notification.
+5. THE CLI_Package SHALL cache the Model_Catalogue for a time set in design, and SHALL run the command at most once per Model_Drawer open.
+6. WHILE the Model_Catalogue is loading, THE Model_Drawer SHALL render model cards as plain dark tiles that ignore presses.
+7. FOR ALL valid Model_Catalogue values, serializing the catalogue to the `--list-models` JSON shape and parsing it again SHALL produce an equal catalogue (round trip).
+
+### Requirement 21: Compact key
+
+**User Story:** As a user, I want to compact my CLI session with one key.
+
+#### Acceptance Criteria
+
+1. WHEN Compact is pressed and the Send_Guard passes, THE CLI_Package SHALL type `/compact` and Enter into the Send_Target.
+2. THE Compact key SHALL ask for no confirmation. The CLI compacts at once with no confirmation (spike, kiro-cli 3.3.0).
+
+### Requirement 22: Tangent toggle
+
+**User Story:** As a user, I want to enter and leave a side conversation with one key.
+
+#### Acceptance Criteria
+
+1. WHEN Tangent is pressed and the Send_Guard passes, THE CLI_Package SHALL type `/tangent` and Enter into the Send_Target and SHALL flip the deck's tangent flag for that Session_Id.
+2. WHILE the tangent flag is set for the Send_Target of the drawer, THE Tangent key SHALL show the `TANGENT` state.
+3. IF the Send_Guard fails, THEN THE CLI_Package SHALL leave the tangent flag unchanged.
+4. WHEN a Live_CLI_Session ends, THE CLI_Package SHALL clear its tangent flag.
+5. THE tangent flag SHALL reflect only presses of the deck key. A `/tangent` typed by the user is not seen (Open Question 16).
+
+### Requirement 23: Approval alert on the home key
+
+**User Story:** As a user, I want the home Kiro CLI key to pulse while any CLI session waits for approval, so that I notice it from across the desk.
+
+#### Acceptance Criteria
+
+1. WHILE at least one Live_CLI_Session has an Open_Approval and the home page is shown, THE Home_CLI_Key SHALL play the Approval_Pulse.
+2. WHEN no Live_CLI_Session has an Open_Approval, THE Home_CLI_Key SHALL stop the Approval_Pulse and show its normal art within one poll interval.
+3. WHEN the Home_CLI_Key is pressed, THE Core SHALL open the Kiro_CLI_Drawer, with or without a running Approval_Pulse.
+4. WHEN an Open_Approval is written to `messages.jsonl`, THE Approval_Pulse SHALL start within two poll intervals of Requirement 6.9.
+5. WHILE the IDE working screen is shown and at least one Live_CLI_Session has an Open_Approval, THE Deck SHALL show a live alert key that opens the Kiro_CLI_Drawer. Its position is Open Question 4.
+6. WHILE the IDE working screen is shown and no Live_CLI_Session has an Open_Approval, THE Deck SHALL show no CLI alert key.
+7. THE Approval_Pulse SHALL fire only when the CLI writes an Open_Approval. In "approve for me" mode no alert fires (Open Question 6).
+
+### Requirement 24: CLI work stays off the IDE screens
+
+**User Story:** As a user, I want CLI work to stay inside the Kiro CLI drawer, so that the ghost and Stats keep showing my IDE session.
+
+#### Acceptance Criteria
+
+1. THE CLI_Package SHALL dispatch no work-start or work-end event to the Core DeckStore.
+2. WHEN a hook event arrives for a session whose Lease says `kiro-cli`, THE Core SHALL keep the Screen, the Mood, the work tracker and Stats unchanged (core deviation of 2026-11-14, commit 29ae31d).
+3. THE CLI_Package SHALL show CLI work only on Kiro_CLI_Drawer cards and through the Approval_Pulse.
+
+### Requirement 25: Navigation
+
+**User Story:** As a user, I want the CLI drawers to follow the same navigation rules as every other drawer.
+
+#### Acceptance Criteria
+
+1. THE Kiro_CLI_Drawer SHALL have BACK at `(0,0)`, and BACK SHALL return to the Screen that opened the drawer.
+2. WHEN IDE work starts while the Kiro_CLI_Drawer or the Model_Drawer is open, THE Core SHALL close the open drawer and show the working screen (core Requirement 5.5).
+3. WHEN Voice, Compact or Tangent is pressed, THE Kiro_CLI_Drawer SHALL stay open.
+4. WHEN a key of the Kiro_CLI_Drawer or the Model_Drawer disappears from the Deck, THE Core SHALL force-close the drawer (core Requirement 4.6), and THE CLI_Package SHALL stop its animations for that drawer.
+
+### Requirement 26: Refresh and resource use
+
+**User Story:** As the owner, I want the CLI watcher to stay light, so that the deck does not slow the Mac.
+
+#### Acceptance Criteria
+
+1. WHILE the Kiro_CLI_Drawer is closed, THE CLI_Package SHALL read only Leases, the process table and the `messages.jsonl` of Live_CLI_Sessions.
+2. WHILE the Kiro_CLI_Drawer is open, THE CLI_Package SHALL also read Past_CLI_Sessions and Terminal_App tab ttys, at a refresh interval set in design.
+3. THE CLI_Package SHALL start no AppleScript call to a Terminal_App that is not running.
+4. THE CLI_Package SHALL start child processes only with argument arrays and no shell, except the command that a Terminal_App window runs (Requirements 13 and 15).
+5. THE CLI_Package SHALL run at most one process-table read and one Lease scan at a time.
+
+### Requirement 27: Security
+
+**User Story:** As the owner, I want the CLI path to add no new attack surface.
+
+#### Acceptance Criteria
+
+1. THE CLI_Package SHALL open no network listener.
+2. THE CLI_Package SHALL start child processes through `execFile` or `spawn` with an argument array, and SHALL pass untrusted values only as arguments or by stdin.
+3. THE CLI_Package SHALL insert every value from a file, the process table or the user into AppleScript source only through one escaping function for AppleScript string literals.
+4. FOR ALL strings s, evaluating the AppleScript literal produced by the escaping function SHALL yield s (round trip).
+5. THE CLI_Package SHALL insert a folder path into a shell command only through one POSIX shell quoting function.
+6. FOR ALL strings s without a NUL character, the POSIX shell SHALL read the quoted form of s as exactly one word equal to s (round trip).
+7. THE CLI_Package SHALL validate every Session_Id against the session id pattern before using it in a path, an AppleScript string or a command line, and SHALL reject any other id.
+8. THE CLI_Package SHALL resolve Session_Dir and Lease paths only under `~/.kiro/sessions/` and `~/.kiro/session-leases/`, and SHALL skip a path that resolves outside them.
+9. THE CLI_Package SHALL resolve the `kiro-cli` executable to an absolute path through the Core executable resolver.
+
+### Requirement 28: Privacy and logging
+
+**User Story:** As the owner, I want logs that never leak my sessions.
+
+#### Acceptance Criteria
+
+1. THE CLI_Package SHALL log through the Stream Deck logger and SHALL write no log file.
+2. THE CLI_Package SHALL log no prompt text, no `messages.jsonl` content, no Lease `token` and no Lease `instanceId` or `hostId`, at any level.
+3. THE CLI_Package SHALL log session titles, folder paths and Session_Ids only at debug level.
+4. THE CLI_Package SHALL log the text of a typed Fixed_Command only as its command name (`voice`, `compact`, `tangent`, `model`, `enter`).
+
+### Requirement 29: Tests
+
+**User Story:** As the owner, I want the pure CLI logic covered by property tests, so that ordering, matching and safety rules cannot regress.
+
+#### Acceptance Criteria
+
+1. THE test suite SHALL use vitest and fast-check, SHALL run one-shot, and SHALL send no real keystroke, run no real AppleScript and start no real `kiro-cli`.
+2. THE test suite SHALL have property tests for: the approval count against a simple reference model (Requirement 6), session ordering and slot filling (Requirement 9), the Owning_Process and Ambiguous_TTY rules (Requirement 4), the time badge (Requirement 11), Model_Drawer paging (Requirement 19.11), the Voice and Tangent state machines (Requirements 18 and 22), the Send_Guard decision (Requirement 16), and the round trips of Requirements 20.7, 27.4 and 27.6.
+3. THE test suite SHALL have a regression test that reads file A, then file B, then file A, and gets each file's own approval count.
+4. THE test suite SHALL have a test that every keystroke the CLI_Package issues through a mocked Automation_Layer is a Fixed_Command.
+5. WHEN a property test finds a bug, THE owner SHALL record it in `docs/kiro-usage-journal.md` with the date.
+
+### Requirement 30: Documentation
+
+**User Story:** As a new user, I want the README to say honestly what the Kiro CLI drawer does.
+
+#### Acceptance Criteria
+
+1. THE README SHALL describe Model A: the deck watches and focuses terminal `kiro-cli` sessions in iTerm2 and Terminal.app, and approvals are answered in the terminal.
+2. THE README SHALL list every Fixed_Command the deck types, and SHALL state that the deck never types free text or sends a prompt.
+3. THE README SHALL state that the deck has no CLI cancel and no approve or deny key.
+4. THE README SHALL describe the Accessibility and Automation permissions that the CLI keys need.
+5. THE README SHALL state that the approval alert depends on the CLI writing an approval record, and does not fire in "approve for me" mode.
+
+## Open questions and steering conflicts
+
+The owner approves the steering changes separately. This spec does not edit any steering file.
+
+### Steering conflicts (Model A against the current steering)
+
+| Steering file | Current text | Conflict | Proposed change |
+| --- | --- | --- | --- |
+| `tech.md`, "Kiro CLI" | The CLI is driven by one long-lived `kiro-cli acp` child over stdio. Approve, deny and cancel exist only on this path. The v2 or v3 engine is open. | Model A runs no ACP process and has no approve, deny or cancel. | Replace with: "The deck watches the user's own terminal `kiro-cli` sessions (Model A) through `~/.kiro/session-leases/`, the session store and tty matching for iTerm2 and Terminal.app. It runs no ACP session. It types only fixed slash commands and Enter into a verified `kiro-cli` tab. Never use `kiro-cli serve`." Drop the v2 or v3 question, or mark it deferred. |
+| `product.md`, "Stop" | For a CLI task, Stop sends a real `session/cancel`. | Model A has no ACP session, so there is nothing to cancel. Requirement 2.5 registers no `cli` Stop handler. | Replace with: "Stop applies to IDE work only. The deck has no CLI cancel; the user cancels in the terminal." |
+| `product.md`, "Approvals" | Approve and Deny exist only for CLI tasks (`phantomdeck-cli`). | The owner chose approvals in the terminal and an alert only. | Replace with: "No approve or deny keys exist. The deck alerts on a pending CLI approval; the user answers in the terminal." |
+| `product.md`, "Screens" | On the working screen only Stop (Phase 1) and Sessions (Phase 2) stay live. | Requirement 23.5 adds a CLI alert key that appears only while a CLI approval is pending. | Add the conditional alert key to the live keys once its position is decided (Open Question 4). |
+| `reference-project.md`, musedeck "Do not reuse" | Keystroke automation as the CLI path. `kiro-cli acp` is the CLI path. | Model A types fixed slash commands and Enter. | Add: "Exception (owner decision 2026-11-14): the deck types only the fixed commands `/voice`, `/compact`, `/tangent`, `/model <id>` and Enter, only after the send guard passes. No free text, no prompt." |
+| `reference-project.md`, musedeck "Reuse" | Approval detection through `pending_interaction` records, or the ACP request for the CLI path. Auto-close the review drawer when the agent leaves waiting-approval. | No ACP request path, no review drawer. | Keep the `pending_interaction` rule; drop the ACP alternative and the review-drawer auto-close for the CLI. |
+| `kiro-gotchas.md`, "Owner decisions" and "Kiro IDE" | Stop sends a real `session/cancel` for a CLI task. The IDE never gets approve or deny keys; only the CLI does, through ACP. | Same as the `product.md` rows. | Update both bullets to Model A. Add the facts of the two Phase 2 CLI spikes (Lease rule, tty matching, slash command behavior on kiro-cli 3.3.0, `--list-models` shape). Update the installed versions (kiro-cli 3.3.0, Kiro IDE 1.4.178). |
+| `phantomdeck-core` Requirements 24.4 and 27.3 | 24.4: `phantomdeck-cli` registers the `cli` Stop handler that sends a real `session/cancel`. 27.3 bans ACP and approval logic in the core. | 24.4 assumes ACP. 27.3 still holds. | Fold into the core at its next checkpoint: drop the `cli` Stop handler from 24.4. |
+
+### Other open questions
+
+1. **ACP dropped or deferred.** Is ACP dropped from PhantomDeck entirely, or only deferred to a later spec? This spec assumes it is not used (Requirement 2). The answer decides the `tech.md` text and core Requirement 24.4.
+2. **Drawer in drawer.** The Model_Drawer opens from the Kiro_CLI_Drawer and BACK returns there. Core Requirement 5.11 limits the parent depth to one, and the Router state holds one drawer. Options: (a) extend the Core Router with a generic second drawer level; (b) let the CLI_Package render the Model_Drawer as a page state inside the `kiro-cli` drawer, with no Router change. Option (b) needs the Core to let a contributed drawer swap its own key images and handlers (see 3).
+3. **Core extension points.** The current `DrawerRegistry` contributes a static page and an auto-close predicate. This spec also needs, in a CLI-free form: dynamic key images and per-frame animation on a contributed drawer (cards, blink, strip, marquee); handlers for contributed keys that run CLI_Package code; a way to animate the Home_CLI_Key (Approval_Pulse); a way to close a drawer after a press (Requirements 12.4 and 13.5, while core Requirement 5.10 keeps drawers open after a leaf action); and the conditional alert key of Requirement 23.5. Each one is a change to `phantomdeck-core` that needs owner approval.
+4. **Alert key on the IDE working screen.** Where does the CLI alert key appear on the working screen? Core Requirement 1.6 allows exactly two `excludeFromAnimation` keys (Sessions and Stop), and `product.md` lists only those as live. Candidate: the Kiro CLI position `(2,3)`, so the key is in the same place as on home. Does pressing it from the working screen open the Kiro_CLI_Drawer with BACK returning to the working screen, like Sessions (core Requirement 5.9)?
+5. **Accessibility and Automation permission UX.** The spike host already had the permission. A fresh install may show a macOS prompt on the first keystroke or the first AppleScript call to iTerm2, Terminal.app or System Events. Options: a first-run check with a notification, or only the error path of Requirement 17.5.
+6. **"Approve for me" mode.** The CLI status line showed this mode. Approvals may not be asked in it, so no Open_Approval is written and no alert fires. Is a README note (Requirement 30.5) enough?
+7. **Injected hook output in CLI prompts.** The `/compact` summary showed an empty "Output:" and "Exit Code: 0" block on each CLI prompt, probably from hooks. Is it PhantomDeck's global hook? The core hook commands produce no output (core Requirement 8.6). Investigate before release.
+8. **Hidden models.** Do models hidden through `/model edit` appear in `--list-models`? Untested. If they do, the Model_Drawer shows models the user hid.
+9. **Turn_Signal source.** The spikes give no tested signal for "a CLI session is working". Candidates: (a) the Kiro `UserPromptSubmit` and `Stop` hook events for CLI sessions, which the core now drops before its store (29ae31d) and would have to forward through a generic Core extension point; (b) `messages.jsonl` turn records (for example `turn_end`, seen after `tool_result` in the IDE live test) read by the CLI_Package; (c) `session.json` `status`, which the spike found unreliable for live IDE sessions. Which one, and what timeout?
+10. **Workspace filter for past sessions.** The spike recommends filtering past sessions to the current workspace, as the CLI `/sessions` screen does. The deck has no current workspace. Show past CLI sessions from all folders (this spec's default), or filter?
+11. **Past-session marker.** `_meta.kiro.executionTarget` marked 5 of 5 CLI sessions and no IDE session in the sample. It is not a documented client field. A fresh CLI session after a Kiro update should confirm it. Older CLI sessions without it are not listed.
+12. **Other terminals.** Is a `kiro-cli` running in another terminal (for example the Kiro IDE integrated terminal) out of scope? Under this spec its card shows, but a press reports "tab not found" and the command keys refuse to send.
+13. **Resume id form.** Does `kiro-cli chat --resume-id` accept the v3 `sess_<uuid>` form, the bare uuid, or both? The probe tested `--resume-id` only on a v2 session (kiro-cli 3.0.0). Untested on 3.3.0.
+14. **Two `kiro-cli` processes on one tty.** Seen once on `ttys002` and not reproduced. Requirement 4.4 refuses to focus or send in that case. Confirm this is acceptable.
+15. **Art.** No finished art exists for Model, Compact, Tangent, Up, Down, the `REC` and `TANGENT` states, the alert key or the session cards. May New Session and Voice reuse the home art (`new_session`, `voice`), or do they need CLI variants?
+16. **Toggle state drift.** The Voice `REC` state and the tangent flag are deck-side. If the user types `/tangent` or stops `/voice` by hand, the key shows the wrong state. Accept this, or add a reset (for example a long press)?
+17. **Voice guard failure while recording.** Requirement 18.4 keeps `REC` when the second press fails the Send_Guard. Alternative: reset to normal. Confirm.
+18. **Card name source.** Requirement 10.2 uses `title` and falls back to the folder name. Is the folder name more useful on a 144 px key?
+
+### Values deferred to design
+
+Lease and `session.json` size caps; approval poll interval; drawer refresh interval; Turn_Signal timeout; Model_Catalogue cache time and command timeout; the Model_Id pattern; the Approval_Pulse frame count (4 to 6) and interval; card blink colors; the folder chooser default location; notification texts; the setting store for the Preferred_Terminal; the CLI_Package name and location.
