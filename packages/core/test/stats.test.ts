@@ -44,9 +44,9 @@ class FakeLocator implements SessionLocator {
     public known: Set<string>,
     public newest: string | null,
   ) {}
-  newestSession(): { path: string; activityMs: number } | null {
+  newestSession(): { dirName: string; path: string; activityMs: number } | null {
     this.calls.push(undefined);
-    return this.newest === null ? null : { path: pathOf(this.newest), activityMs: this.activity.get(this.newest) ?? 0 };
+    return this.newest === null ? null : { dirName: this.newest, path: pathOf(this.newest), activityMs: this.activity.get(this.newest) ?? 0 };
   }
   locate(sessionId?: string): LocateResult {
     this.calls.push(sessionId);

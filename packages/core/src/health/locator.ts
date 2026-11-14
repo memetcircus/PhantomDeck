@@ -20,6 +20,8 @@ export type LocateResult = { kind: "found"; path: string } | { kind: "unknown" }
 
 /** The most recently active session directory. `path` is its `messages.jsonl`, which a never-prompted session does not have yet. */
 export interface NewestSession {
+  /** Session directory name (`sess_*`). */
+  dirName: string;
   path: string;
   /** Newest mtime of the session's `session.json`, `messages.jsonl` and directory. */
   activityMs: number;
@@ -30,7 +32,7 @@ export interface SessionLocator {
    * Cost: one readdir of the root, one per workspace, and three stats per `sess_*` directory, at most once
    * per `scanTtlMs`; calls inside that window reuse the last result.
    */
-  newestSession(): NewestSession | null;
+  newestSession(exclude?: (dirName: string) => boolean): NewestSession | null;
   /** `sessionId` undefined means "newest session". Any provided id that is invalid or not found is `unknown`. */
   locate(sessionId?: string): LocateResult;
 }
@@ -61,7 +63,7 @@ export function createSessionLocator(opts: LocatorOptions): SessionLocator {
   const { fs, root, now, logger } = opts;
   const retryMs = opts.retryMs ?? DEFAULT_RETRY_MS;
   const scanTtlMs = opts.scanTtlMs ?? DEFAULT_SCAN_TTL_MS;
-  let scan: { at: number; result: NewestSession | null } | null = null;
+  let scan: { at: number; all: NewestSession[] } | null = null;
   const found = new Map<string, string>();
   const lastMiss = new Map<string, number>();
 
@@ -94,8 +96,8 @@ export function createSessionLocator(opts: LocatorOptions): SessionLocator {
     return best ? best.path : null;
   }
 
-  function newestByActivity(): NewestSession | null {
-    let best: NewestSession | null = null;
+  function allByActivity(): NewestSession[] {
+    const all: NewestSession[] = [];
     for (const ws of workspaces()) {
       const wsPath = join(root, ws);
       for (const dir of fs.listDir(wsPath) ?? []) {
@@ -106,19 +108,21 @@ export function createSessionLocator(opts: LocatorOptions): SessionLocator {
           const st = fs.stat(p);
           if (st && st.mtimeMs > activity) activity = st.mtimeMs;
         }
-        if (activity > -Infinity && (!best || activity > best.activityMs)) {
-          best = { path: join(dirPath, FILE_NAME), activityMs: activity };
-        }
+        if (activity > -Infinity) all.push({ dirName: dir, path: join(dirPath, FILE_NAME), activityMs: activity });
       }
     }
-    return best;
+    return all;
   }
   return {
-    newestSession(): NewestSession | null {
+    newestSession(exclude?: (dirName: string) => boolean): NewestSession | null {
       const t = now();
-      if (scan && t - scan.at >= 0 && t - scan.at < scanTtlMs) return scan.result;
-      scan = { at: t, result: newestByActivity() };
-      return scan.result;
+      if (!(scan && t - scan.at >= 0 && t - scan.at < scanTtlMs)) scan = { at: t, all: allByActivity() };
+      let best: NewestSession | null = null;
+      for (const c of scan.all) {
+        if (exclude?.(c.dirName)) continue;
+        if (!best || c.activityMs > best.activityMs) best = c;
+      }
+      return best;
     },
     locate(sessionId?: string): LocateResult {
       if (sessionId === undefined) {

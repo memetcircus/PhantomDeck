@@ -11,6 +11,8 @@ import {
   ACTION_IDS,
   Renderer,
   createHookServer,
+  createOriginGate,
+  createSessionOriginClassifier,
   createPhoneReceiver,
   createPhoneSetupFlow,
   defaultConfigPath,
@@ -45,7 +47,7 @@ import {
   createNodeTimer,
   defaultSessionsRoot,
 } from "./health-wiring";
-import { createNodeFocusSignal } from "./focus-wiring";
+import { createNodeFocusSignal, createNodeLeaseFs } from "./focus-wiring";
 import { MacAutomation } from "./mac-automation";
 import { ProfileManager } from "./profile-manager";
 import { SlotAction, applyFlowFeedback } from "./slot-action";
@@ -102,6 +104,8 @@ const library = createSceneLibrary(
   logger,
 );
 
+// Kiro hooks also fire for Kiro CLI sessions. The session lease says which client owns a session.
+const sessionOrigins = createSessionOriginClassifier({ fs: createNodeLeaseFs(), now: () => Date.now() });
 let lastEpoch = 0;
 let lastWorkActive = false;
 let renderer: Renderer | undefined;
@@ -153,6 +157,7 @@ stats = createStatsController({
   reader: healthSources.reader,
   timer: nodeTimer,
   focus: createNodeFocusSignal(logger),
+  origins: sessionOrigins,
   onValues: () => {
     renderer?.redrawStats();
     modelMarquee?.sync();
@@ -265,16 +270,23 @@ streamDeck.actions.registerAction(
 );
 
 library.preload(store.getSnapshot().mood);
-const hookServer = createHookServer({
-  port: config.httpPort,
+// CLI sessions never drive the working screen, mood or Stats (IDE and unknown origins pass through).
+const hookGate = createOriginGate({
+  classifier: sessionOrigins,
   logger,
-  // Events from every workspace count (Open Question 17); cwd is session metadata only.
   onSubmit: (id, cwd) => {
     store.hookEvent(cwd === undefined ? { type: "SUBMIT", id } : { type: "SUBMIT", id, cwd });
   },
   onStop: (id) => {
     store.hookEvent({ type: "STOP_HOOK", id });
   },
+});
+const hookServer = createHookServer({
+  port: config.httpPort,
+  logger,
+  // Events from every workspace count (Open Question 17); cwd is session metadata only.
+  onSubmit: hookGate.onSubmit,
+  onStop: hookGate.onStop,
 });
 void hookServer.start().then((listening) => {
   if (listening) logger.info(`Hook server listening on 127.0.0.1:${hookServer.port() ?? config.httpPort}`);

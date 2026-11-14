@@ -26,6 +26,9 @@ export type { WorkState, WorkEvent, WorkTrackerOptions, SessionId } from "./work
 export { PromptGuard, PROMPT_GUARD_WINDOW_MS } from "./work/prompt-guard";
 export type { PromptGuardOptions } from "./work/prompt-guard";
 export { createHookServer, HOOK_BODY_LIMIT_BYTES } from "./hooks/server";
+export { createOriginGate } from "./hooks/origin-gate";
+export { createSessionOriginClassifier, LEASE_MAX_BYTES } from "./work/session-origin";
+export type { LeaseFs, SessionOrigin, SessionOriginClassifier } from "./work/session-origin";
 export type { HookServer, HookServerOptions } from "./hooks/server";
 export { DeckStore } from "./store";
 export type { DeckStoreOptions, HookEvent, Mood, RunEffect, StoreSnapshot } from "./store";

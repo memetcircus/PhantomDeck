@@ -5,10 +5,11 @@
  */
 import { execFile as nodeExecFile } from "node:child_process";
 import { readFileSync, readdirSync, statSync } from "node:fs";
+import { open } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createFocusSignal } from "@phantomdeck/core";
-import type { FocusExec, FocusFs, FocusSignal, Logger } from "@phantomdeck/core";
+import type { FocusExec, FocusFs, FocusSignal, LeaseFs, Logger } from "@phantomdeck/core";
 
 type ExecFileFn = (
   file: string,
@@ -63,4 +64,31 @@ export function createNodeFocusSignal(logger: Logger): FocusSignal {
     now: () => Date.now(),
     logger,
   });
+}
+
+export function defaultLeaseRoot(): string {
+  return join(homedir(), ".kiro", "session-leases");
+}
+
+/** Reads `<root>/<name>.lease`. `name` comes from a validated session id, so it is a single safe path segment. */
+export function createNodeLeaseFs(root: string = defaultLeaseRoot()): LeaseFs {
+  return {
+    async read(name, maxBytes) {
+      if (!/^[A-Za-z0-9_.-]{1,140}$/.test(name) || name.startsWith(".")) return null;
+      try {
+        const handle = await open(join(root, name), "r");
+        try {
+          const { size } = await handle.stat();
+          if (size > maxBytes) return null;
+          const buf = Buffer.alloc(size);
+          await handle.read(buf, 0, size, 0);
+          return buf.toString("utf8");
+        } finally {
+          await handle.close();
+        }
+      } catch {
+        return null;
+      }
+    },
+  };
 }

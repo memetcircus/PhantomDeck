@@ -119,7 +119,7 @@ describe("newestSession (Stats, activity time)", () => {
   it("counts a never-prompted session that has only session.json, and returns its messages.jsonl path", () => {
     const tree = new FakeTree().add(`${ROOT}/ws/sess_old/messages.jsonl`, 100).add(`${ROOT}/ws/sess_new/session.json`, 500);
     const { loc } = make(tree);
-    expect(loc.newestSession()).toEqual({ path: `${ROOT}/ws/sess_new/messages.jsonl`, activityMs: 500 });
+    expect(loc.newestSession()).toEqual({ dirName: "sess_new", path: `${ROOT}/ws/sess_new/messages.jsonl`, activityMs: 500 });
   });
   it("uses the newest of session.json and messages.jsonl, and ignores non-sess entries", () => {
     const tree = new FakeTree()

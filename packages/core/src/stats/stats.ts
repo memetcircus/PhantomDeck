@@ -17,6 +17,7 @@ import type { FocusSignal } from "./focus-signal";
 import { buildModelFrames, type MarqueeFrames } from "./marquee";
 import { isValidSessionId } from "../work/session-id";
 import type { SessionId } from "../work/work-tracker";
+import type { SessionOriginClassifier } from "../work/session-origin";
 
 export interface StatsValues {
   /** Context usage percentage. */
@@ -163,6 +164,8 @@ export interface StatsControllerOptions {
   locator: SessionLocator;
   reader: HealthReader;
   timer: PollTimer;
+  /** Stats is IDE-only. Sessions this returns "cli" for are skipped when picking the focused or newest session. */
+  origins?: Pick<SessionOriginClassifier, "peek" | "classify">;
   /** Focused session tab signal. Without it the older idle rule applies. */
   focus?: FocusSignal;
   /** Focus signal check interval. Default 1000 ms. */
@@ -196,12 +199,27 @@ export function createStatsController(opts: StatsControllerOptions): StatsContro
   let focusInterval: unknown = null;
   let focusBusy = false;
   const focus = opts.focus;
+  const origins = opts.origins;
   const focusIntervalMs = opts.focusIntervalMs ?? DEFAULT_FOCUS_INTERVAL_MS;
 
   function read(): Readonly<StatsValues> {
     let scanned: ReturnType<SessionLocator["newestSession"]> | undefined;
-    const newestOnce = () => (scanned === undefined ? (scanned = locator.newestSession()) : scanned);
-    const id = statsSessionId(source, newestOnce, focus?.current() ?? null);
+    const isCli = (dir: string): boolean => origins?.peek(dir) === "cli";
+    const newestOnce = () => {
+      if (scanned === undefined) {
+        scanned = locator.newestSession(isCli);
+        // Classify the newest session in the background. A CLI result triggers one refresh that skips it.
+        const dir = scanned?.dirName;
+        if (origins !== undefined && dir !== undefined && origins.peek(dir) === "unknown") {
+          void origins.classify(dir).then((o) => {
+            if (o === "cli" && interval !== null) refresh();
+          }, () => undefined);
+        }
+      }
+      return scanned;
+    };
+    const focused = focus?.current() ?? null;
+    const id = statsSessionId(source, newestOnce, focused !== null && isCli(focused) ? null : focused);
     if (id === null) return UNKNOWN_STATS;
     let path: string;
     if (id === undefined) {
