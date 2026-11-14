@@ -14,7 +14,10 @@ import {
   buildModelFrames,
   createModelFrameCache,
   createModelMarquee,
+  MARQUEE_FONT_SIZE,
   MARQUEE_HOLD_FRAMES,
+  WINDOW_LEFT,
+  WINDOW_RIGHT,
 } from "../src/stats/marquee";
 import type { MarqueeFrames, ModelMarquee } from "../src/stats/marquee";
 import { createStatsFrameLoader, statsKeySvg, UNKNOWN_STATS } from "../src/stats/stats";
@@ -66,14 +69,34 @@ describe("buildModelFrames", () => {
     const xs = (svg: string) => [...svg.matchAll(/<text x="(-?[\d.]+)"[^>]*text-anchor="start"/g)].map((m) => Number(m[1]));
     const first = xs(f.frames[0]!);
     const next = xs(f.frames[MARQUEE_HOLD_FRAMES]!);
-    expect(first).toHaveLength(2);
-    expect(next[0]!).toBeLessThan(first[0]!);
-    expect(first[1]! - first[0]!).toBeGreaterThan(0);
-    // Every frame keeps the static title, the bone frame and the clip.
+    expect(first.length).toBeGreaterThan(0);
+    expect(first[0]).toBe(WINDOW_LEFT);
+    expect(next.length).toBeGreaterThan(0);
+    // Every frame keeps the static title and the bone frame; no clip-path is used.
     for (const svg of f.frames) {
       expect(svg).toContain(">MODEL<");
       expect(svg).toContain("<image");
-      expect(svg).toContain("clip-path");
+      expect(svg).not.toContain("clip-path");
+    }
+  });
+  it("text is pure white with no outline, and the frame is drawn on top of the value text", () => {
+    for (const svg of [...buildModelFrames("Model", LONG, FRAME_URI).frames, ...buildModelFrames("Model", "GPT-5", FRAME_URI).frames]) {
+      for (const t of svg.match(/<text [^>]*>/g) ?? []) {
+        expect(t).toContain('fill="#ffffff"');
+        expect(t).not.toMatch(/stroke|paint-order|filter/);
+      }
+      expect(svg).not.toMatch(/<g |filter/);
+      expect(svg.lastIndexOf("<image")).toBeGreaterThan(svg.lastIndexOf("<text"));
+    }
+  });
+  it("no scroll frame draws a character outside the inner window", () => {
+    const charW = 0.58 * MARQUEE_FONT_SIZE;
+    for (const svg of buildModelFrames("Model", LONG, FRAME_URI).frames) {
+      for (const m of svg.matchAll(/<text x="(-?[\d.]+)"[^>]*text-anchor="start"[^>]*>([^<]*)</g)) {
+        const x = Number(m[1]);
+        expect(x).toBeGreaterThanOrEqual(WINDOW_LEFT - 0.1);
+        expect(x + m[2]!.length * charW).toBeLessThanOrEqual(WINDOW_RIGHT + 0.5);
+      }
     }
   });
   it("is well formed and has no tspan", () => {

@@ -43,8 +43,7 @@ export const VALUE_CENTER_Y = 70;
 
 const TITLE_FONT_SIZE = 15;
 const VALUE_FONT_SIZES = [40, 34, 28] as const;
-const TEXT_COLOR = "#f3e6ff";
-const OUTLINE = "#14061f";
+const TEXT_COLOR = "#ffffff";
 const TRACK = "#14061f";
 const ELLIPSIS = "\u2026";
 // Runtime SVG text with the system UI font. The idea (not code) comes from the read-only
@@ -73,14 +72,14 @@ function titleText(title: string): string {
   const text = title.replace(/\s+/g, " ").trim().toUpperCase();
   const limit = Math.floor(VALUE_MAX_WIDTH / estimateWidth(1, TITLE_FONT_SIZE) + 1e-9);
   const line = text.length <= limit ? text : text.slice(0, limit - 1).trimEnd() + ELLIPSIS;
-  return `<text x="72" y="40" ${FONT} font-size="${TITLE_FONT_SIZE}" letter-spacing="1" fill="${TEXT_COLOR}" fill-opacity="0.85">${escapeXml(line)}</text>`;
+  return `<text x="72" y="40" ${FONT} font-size="${TITLE_FONT_SIZE}" letter-spacing="1" fill="${TEXT_COLOR}">${escapeXml(line)}</text>`;
 }
 
 /** True when `text` fits on one line at the smallest single-line value size. */
 export function fitsSingleLine(text: string): boolean {
   return estimateWidth(text.length, VALUE_FONT_SIZES[VALUE_FONT_SIZES.length - 1]!) <= VALUE_MAX_WIDTH;
 }
-const PAINT = `fill="${TEXT_COLOR}" stroke="${OUTLINE}" stroke-width="3" paint-order="stroke"`;
+const PAINT = `fill="${TEXT_COLOR}"`;
 /** One `<text>` line. Every line is its own element: the deck's SVG renderer is not known to draw `<tspan>` with its own x and y. */
 export function valueLine(text: string, size: number, x: number, y: number, anchor: "middle" | "start" = "middle"): string {
   const font = FONT.replace('text-anchor="middle"', `text-anchor="${anchor}"`);

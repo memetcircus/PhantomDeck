@@ -130,3 +130,16 @@ describe("gauge svg", () => {
     );
   });
 });
+
+describe("gauge text and z-order", () => {
+  it("value and title text are pure white with no outline; the frame image is last", () => {
+    const svg = gaugeSvg("Context", "13%", 0.13, undefined, { frameUri: "data:image/png;base64,AAAA" });
+    for (const t of svg.match(/<text [^>]*>/g) ?? []) {
+      expect(t).toContain('fill="#ffffff"');
+      expect(t).toContain('font-weight="bold"');
+      expect(t).not.toMatch(/stroke|paint-order|filter/);
+    }
+    expect(svg.indexOf("<image")).toBeGreaterThan(svg.lastIndexOf("<text"));
+    expect(svg.indexOf("<image")).toBeGreaterThan(svg.indexOf("gauge-fill"));
+  });
+});

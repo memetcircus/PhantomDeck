@@ -5,13 +5,16 @@
  * The timer is owned by the Stats drawer: every tick asks `target()` first and stops itself
  * when the drawer is closed, the key is gone or work started, so it never draws over another screen.
  */
-import { fitsSingleLine, gaugeSvg, INNER_LEFT, INNER_RIGHT, valueLine, VALUE_CENTER_Y } from "../images/gauge";
+import { fitsSingleLine, gaugeSvg, valueLine, VALUE_CENTER_Y } from "../images/gauge";
 import { estimateWidth } from "../images/text-wrap";
 import type { Pos } from "../layout/types";
 import type { PollTimer } from "../health/poller";
 
 /** Scroll font size (px). */
-export const MARQUEE_FONT_SIZE = 26;
+export const MARQUEE_FONT_SIZE = 28;
+/** Horizontal window for the scrolling text (px at 144 scale), inside the bone frame. */
+export const WINDOW_LEFT = 24;
+export const WINDOW_RIGHT = 120;
 /** Pixels moved per frame. */
 export const MARQUEE_STEP_PX = 5;
 /** Gap between the end of the text and the start of its next copy, in px. */
@@ -44,14 +47,23 @@ export function buildModelFrames(title: string, label: string | null | undefined
   const textWidth = Math.ceil(estimateWidth(text.length, MARQUEE_FONT_SIZE) * WIDTH_SAFETY);
   const period = textWidth + MARQUEE_GAP_PX;
   const y = VALUE_CENTER_Y + MARQUEE_FONT_SIZE * 0.35;
-  const clipId = "mq";
+  const charW = estimateWidth(1, MARQUEE_FONT_SIZE);
+  /** The part of one copy of the text, starting at x, whose estimated extent lies inside the window. */
+  const piece = (x: number): string => {
+    let from = -1;
+    let to = -1;
+    for (let i = 0; i < text.length; i++) {
+      if (x + i * charW >= WINDOW_LEFT && x + (i + 1) * charW <= WINDOW_RIGHT) {
+        if (from < 0) from = i;
+        to = i;
+      }
+    }
+    return from < 0 ? "" : valueLine(text.slice(from, to + 1), MARQUEE_FONT_SIZE, +(x + from * charW).toFixed(1), y, "start");
+  };
+  // No clip-path (the deck app ignores it): characters outside the window are not drawn, and the
+  // bone frame is drawn over the value layer.
   const frameAt = (offset: number): string => {
-    const layer =
-      `<defs><clipPath id="${clipId}"><rect x="${INNER_LEFT}" y="44" width="${INNER_RIGHT - INNER_LEFT}" height="52"/></clipPath></defs>` +
-      `<g clip-path="url(#${clipId})">` +
-      valueLine(text, MARQUEE_FONT_SIZE, INNER_LEFT + 2 - offset, y, "start") +
-      valueLine(text, MARQUEE_FONT_SIZE, INNER_LEFT + 2 + period - offset, y, "start") +
-      `</g>`;
+    const layer = piece(WINDOW_LEFT - offset) + piece(WINDOW_LEFT + period - offset);
     return gaugeSvg(title, text, undefined, undefined, { ...opts, valueLayer: layer });
   };
   const first = frameAt(0);

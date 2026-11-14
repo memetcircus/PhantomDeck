@@ -40,11 +40,14 @@ export function escapeXml(s: string): string {
 }
 
 function tile(p: Palette, body: string, frameUri?: string): string {
-  // With a bone frame the frame replaces the neon outline: gradient, then the frame, then the body.
+  // With a bone frame the frame replaces the neon outline and is drawn last, on top of the body,
+  // so the bones cover anything that slides under them (the deck app ignores clip-path).
   const outline =
     frameUri === undefined
       ? `<rect x="4" y="4" width="136" height="136" rx="14" ry="14" fill="none" stroke="${p.frame}" stroke-width="3" stroke-opacity="${p.frameOpacity}"/>`
-      : `<image x="0" y="0" width="${TILE_SIZE}" height="${TILE_SIZE}" href="${frameUri}" xlink:href="${frameUri}"/>`;
+      : "";
+  const top =
+    frameUri === undefined ? "" : `<image x="0" y="0" width="${TILE_SIZE}" height="${TILE_SIZE}" href="${frameUri}" xlink:href="${frameUri}"/>`;
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${TILE_SIZE}" height="${TILE_SIZE}" viewBox="0 0 ${TILE_SIZE} ${TILE_SIZE}">` +
     `<defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">` +
@@ -53,6 +56,7 @@ function tile(p: Palette, body: string, frameUri?: string): string {
     `<rect width="${TILE_SIZE}" height="${TILE_SIZE}" fill="url(#bg)"/>` +
     outline +
     body +
+    top +
     `</svg>`
   );
 }
