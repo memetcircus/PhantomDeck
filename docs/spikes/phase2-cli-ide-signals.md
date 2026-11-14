@@ -1,0 +1,93 @@
+# Phase 2 spike: CLI and IDE session signals
+
+Date: 2026-11-14. Kiro IDE 1.4.178, kiro-cli 3.2.0 (both read with `defaults read /Applications/Kiro.app/Contents/Info CFBundleShortVersionString` and `kiro-cli --version`).
+
+## Motivation
+
+The owner approved this UX. IDE work drives the working screen and the ghost, and gets a warning-only approval alert. CLI work never touches the home working screen. It animates only inside the Kiro CLI drawer on its session card, and it badges the home Kiro CLI key while working or waiting for approval. CLI approvals are answered in the user's own terminal. This needs two signals: which kind of session a hook or a session file belongs to, and whether the IDE writes an approval record while it waits.
+
+## Method
+
+Passive reads only. No prompt was run and no credits were spent. Privacy: only key names, value types, record-type names, short enum values and counts were collected. No titles, paths, prompts or ids were copied.
+
+- Scanned every `~/.kiro/sessions/*/sess_*/session.json` and `messages.jsonl` (glob, no hash computed): 374 session directories in 16 workspace stores, plus the v2 store `~/.kiro/sessions/cli/` (358 sessions).
+- Ran `kiro-cli chat --list-sessions --all-cwds -f json < /dev/null`. It is read-only and starts no session.
+- Read the repo hook files in `.kiro/hooks/` and the payload parsing in `packages/core/src/hooks/server.ts`. The repo keeps no hook log.
+- Ground truth for "CLI-created v3 session" is weak. The probe notes (`docs/kiro-cli-probe.md`, B3) say the CLI-created v3 sessions came from the probe workspace store. That store holds 12 sessions, 10 of them with a `messages.jsonl`. It is the only CLI sample. Every other v3 session is treated as IDE, which is probable but not proven.
+
+## Q1. Can a session file tell IDE from CLI?
+
+Answer: no reliable explicit field. A weak heuristic exists.
+
+### `session.json`
+
+- Top-level keys seen across the 374 sessions (type): `schemaVersion` (string, always `1.0.0`), `dataModelVersion` (number), `id`, `title`, `createdAt`, `lastModifiedAt`, `specWorkflow` (string), `agentMode` (string), `workspacePaths`, `rootPaths` (array), `modelId`, `status`, `effortLevel`, `memoryConfigSource`, `workflowLaunch`, `rootConversationId`, `description` (string), `autopilot`, `backgroundExecution`, `titleSetByUser`, `semanticReviewEnabled`, `disableAutoCompaction`, `ftaEnabled`, `workflowsEnabled`, `specPlanEnabled`, `specSkipClarificationEnabled` (boolean), `memoryConfig`, `contextSnapshotModelDisplay`, `_meta` (object).
+- `_meta.kiro` keys: `customAgents`, `policyPreset` (array), `settings`, `workflow`, `serverSession`, `executionTarget` (object), `shellType`, `modeId`, `modelId`, `effortLevel` (string).
+- No key named `source`, `client`, `surface`, `origin`, `harness`, `engine` or `clientInfo` exists. `mode` appears only as `memoryConfig.mode` (`disabled`, `read_write`).
+- `agentMode` values: `vibe`, `spec`, `quick-spec`, `bug-fix`, `kirocrew`, `kirocrew-lite`, `wf-coder`, `wf-planner`, `wf-workflow-creator`, `wf-code-reviewer`, `semantic_reviewer`. `status` values: `idle`, `in_progress`, `failed`. `shellType`: `zsh`.
+- CLI sample (12 sessions) against the rest (362): every key in the CLI sample also appears in the rest. `agentMode` in the CLI sample is `vibe` only, which IDE sessions also use. `_meta.kiro.shellType` is absent in all 12 CLI sessions, but it is also absent in 92 of the other 362, so it does not separate them.
+
+### `messages.jsonl`
+
+- Top-level record keys: `id`, `timestamp`, `payload`. There is no top-level `type`. All types are in `payload.type`.
+- `session_start` payload keys: `type`, `agentType`, `content`, `forcedRole`, `messageId`, and optionally `backgroundExecution`, `composition`, `agentPromptHash`, `steeringDocuments`. `agentType` values: `vibe`, `spec`, `quick-spec`, `kirocrew`, `default-v2`. It names the agent, not the client.
+- Record types that appear only in the non-CLI sessions: `ContextualHookInvoked` (294 of 362 sessions), `steering_inclusion` (285), `tombstone` (31), `tool_revert` (4), `sub_agent_start` and `sub_agent_complete` (52). None of them appears in the 10 CLI sample sessions with a log.
+
+### CLI listing
+
+`kiro-cli chat --list-sessions --all-cwds -f json` returns 9 envelopes (`cwd`, `sessions`, `complete`) holding 358 sessions. Each session has `sessionId`, `source`, `title`, `updatedAt`, `messageCount`. The only `source` value is `v2` for all 358. It names the store version. The listing returned no v3 session (no `sess_` id), so it cannot label v3 sessions as CLI or IDE. This differs from the probe note that an IDE session appeared in the listing. That was on kiro-cli 3.0.0.
+
+### Hook payload
+
+- The two hook files forward stdin with `curl` and do not choose fields. The server (`packages/core/src/hooks/server.ts`) reads only `session_id` and `cwd`.
+- The documented payload keys are `session_id`, `hook_event_name`, `cwd`, and `prompt` on submit (spike S1, Kiro 1.4.86). No origin field is documented. S1 logged keys only, so a missing field in the hook log is not proven absent for CLI v3 sessions. Nothing in the repo records the keys of a CLI-triggered hook.
+
+### Conclusion for Q1
+
+- No explicit IDE or CLI field exists in `session.json`, in `messages.jsonl`, in the CLI listing, or in the documented hook payload.
+- Weak heuristic: a v3 session with no `ContextualHookInvoked` and no `steering_inclusion` record looks like CLI. Sample size is 10 CLI sessions, so do not rely on it. An IDE session that has not triggered hooks or steering also lacks these records (68 of the 362 non-CLI sessions have no `ContextualHookInvoked`).
+
+### Fallback
+
+PhantomDeck starts its own CLI work through `kiro-cli acp` and receives the session id from `session/new`. Treat a hook or log event as CLI only when its `session_id` matches an id PhantomDeck created, and as IDE otherwise. This needs no file field. It misses CLI sessions the user starts in a terminal. For those, the only passive signal is the weak heuristic above.
+
+## Q2. Does the IDE write an approval record while it waits?
+
+Answer: yes. The IDE writes the same records as the CLI.
+
+Counts below use the `ide` group (the 294 sessions that contain `ContextualHookInvoked`, which only the IDE writes) against the 10 CLI sample sessions.
+
+| Record (`payload.type`) | IDE | CLI sample |
+| --- | --- | --- |
+| `pending_interaction` | 524 in 70 sessions | 3 in 3 sessions |
+| `interaction_resolved` | 524 | 3 |
+| `tool_approval`, `permission`, `consent` as a type | 0 | 0 |
+
+- `pending_interaction.interactionType` values: IDE `tool_approval` 471 and `user_input` 53. CLI `tool_approval` 3. The word `tool_approval` is a field value, not a record type.
+- `pending_interaction` keys: `type`, `interactionType`, `toolCallId`, `question`, `options`, `executionId`, and optionally `consentRound`, `_meta`. Option `kind` values: `allow_once`, `allow_always`, `reject_once`, `reject_always`. `optionId` values: `accept`, `always-accept`, `reject`, `always-reject`.
+- `interaction_resolved` keys: `type`, `toolCallId`, `outcome`, `executionId`, and optionally `selectedOption`, `consentRound`. `outcome` values: `selected`, `answered`, `cancelled`, `dismissed`.
+- Pairing: in IDE sessions all 524 `pending_interaction` records have an `interaction_resolved` with the same `toolCallId`. There is no unresolved record in either group.
+- Written while waiting: the gap between the two timestamps in IDE sessions has a minimum of 0.7 s, a median of 8.6 s and a 90th percentile of 288 s (524 pairs, 6 under 1 s). A record that was only written after the answer would show gaps near zero, as the 3 CLI rows do (median 0.005 s). So the pending record is written before the user answers. This is an inference from timestamps. It was not watched live.
+- The `user_input` type is a question to the user, not a tool approval. A warning-only alert must filter on `interactionType` equal to `tool_approval`.
+
+### Conclusion for Q2
+
+An unresolved `pending_interaction` with `interactionType` `tool_approval` in an IDE session file is a usable waiting-for-approval signal. A live hold test is still recommended to confirm the file is written during the wait on 1.4.178.
+
+## Open questions
+
+1. Is the ACP `sessionId` from `session/new` on v3 equal to the `sess_<uuid>` directory name? Not tested here, because it needs an `acp` session.
+2. What keys does a hook payload carry when a CLI v3 session triggers the hook? Not recorded anywhere in the repo.
+3. The CLI sample is 10 sessions from one workspace. The heuristic in Q1 needs more CLI sessions before it can be trusted.
+4. Is `kiro-cli` 3.2.0 listing only the v2 store intended? The probe note on 3.0.0 said the listing included an IDE session.
+
+## Manual test for the owner (Q2 live check)
+
+Do not run this from an agent. Use a throwaway workspace.
+
+1. In Kiro IDE, set the session to supervised mode (autopilot off) and make sure shell commands are not in the trusted list.
+2. Ask the agent to run a harmless shell command, such as printing the current date.
+3. When the approval prompt appears, leave it unanswered for about 30 s.
+4. During the hold, ask the agent for a follow-up read of that session's `messages.jsonl`. Check only the record types: the last record type should be `pending_interaction` with `interactionType` `tool_approval`, and no `interaction_resolved` with the same `toolCallId` yet. Also read `session.json` `status`.
+5. Approve or deny. Read the file again: an `interaction_resolved` with the same `toolCallId` should now follow.
+6. Record the Kiro IDE version and the result in this file.
