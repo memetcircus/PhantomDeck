@@ -171,3 +171,46 @@ Read-only. No prompt was sent, and the spike did not start `kiro-cli`. The owner
 
 - Why two `kiro-cli` processes shared `ttys002`. Needs the owner to reproduce, for example by running `kiro-cli` twice in one tab.
 - The 15 s delay between process start and lease is one sample.
+
+## Q1 follow-up 3: past CLI sessions (2026-11-14)
+
+Read-only on the owner's data. No prompt, `session/new` or `session/load` was sent, no window was touched, and no credits were used. Versions: `kiro-cli` 3.3.0. Session ids are redacted (A is the unprompted session the owner quit).
+
+### Part 1: closed sessions on disk
+
+1. After `/quit`, the lease for A is gone. The `sess_*` directory for A still exists and holds only `session.json` (last modified at the quit time). The `.lock` file was removed on quit. No `messages.jsonl` was created.
+2. So an unprompted CLI session is kept on disk after quit, not deleted.
+3. Across all v3 session directories (380 named `sess_*` and 197 named by a bare uuid, 577 in total): 0 contain a `.lock`. The `.lock` is a running-session marker only. It cannot identify past CLI sessions. The 15 `.lock` files that still exist are `.index/.lock` files, one per workspace hash directory, not per session.
+4. The three `<uuid>.lock` files in the v2 store (`~/.kiro/sessions/cli/`) all have a dead pid. They are stale.
+5. A static marker does exist. `session.json` has `_meta.kiro.executionTarget` (object with the key `kind`, value `local`) in exactly 5 of the 380 `sess_*` sessions, and in no session of the other 120+ shapes. The 5 are the CLI-created sessions in this store (A and 4 more). The other CLI-only trace is `~/.kiro/sessions/cli/sess_<uuid>.history` (input history), present for 4 of the 5, including A. The fifth CLI session has neither history nor messages (it was never prompted or its history was never written).
+6. Conclusion: past CLI sessions can be told apart from IDE sessions on disk, but only by a heuristic. The marker is `_meta.kiro.executionTarget`, seen in 5 sessions. It is not a documented client field. IDE sessions in the sample lack it, and the 70 IDE leases matched sessions that lack it. Treat it as supporting evidence, not a contract. Sample size is small. Also, `session.json` has `title` (str), `createdAt` and `lastModifiedAt` (str), and `workspacePaths` (list), so name, last used and cwd are all on disk.
+
+### Part 2: ACP `session/list` (credit-free)
+
+`kiro-cli acp --agent-engine=v3` was spawned from a throwaway script with pipes. Only `initialize` and `session/list` were sent. The agent sent no request to the client. stderr was discarded.
+
+- `initialize` took 1.4 s. `agentCapabilities` keys: `loadSession` (bool), `promptCapabilities`, `mcpCapabilities`, `sessionCapabilities`, `_meta`.
+- `sessionCapabilities` has `list` (empty object), `close`, `delete` and `fork`. `_meta.kiro` has `sessionList` (bool), `sessionSources` (`local`, `remote`), `sessionListScopes` (`workspace`, `user`), `executionTargets` (`local`, `cloud-sandbox`) and other flags.
+- `_meta.kiro.extensionMethods` lists 44 names. Session related: `_kiro/session/context`, `compact`, `export`, `history`, `delete`, `rename`. The rest are memory, workflow, permissions, configuration, job, knowledge, code intelligence, environment and source provider methods.
+- `session/list` with `cwd` set to the project directory returned 113 sessions in 0.10 s. Without `cwd` it returned 577 in 0.07 s, across 16 distinct `cwd` values. 577 equals the number of v3 session directories on disk, so every session is listed, including the 63 that have no `messages.jsonl`.
+- The result object has one key, `sessions`. There is no `nextCursor` and no paging. A `limit` param of 5 was ignored (577 returned).
+- Scope: passing `scope` (`workspace`, `user`, or an invalid value) or `_meta.kiro.scope` changed nothing. With no `cwd` the call already lists all scopes. The `workspace` / `user` values are advertised but no parameter that uses them was found. This is a finding, not proof that none exists.
+- Item keys and types: `sessionId` (str), `cwd` (str), `title` (str, never empty), `updatedAt` (str, 24 characters), `_meta.kiro` with `modeId` (str), `policyPreset` (list of str), `agentMode` (str), `createdAt` (str), `source` (str), `executionTarget` (object with `kind`) and `status` (str).
+- Order: newest `updatedAt` first, in both calls. No duplicate ids.
+- IDE sessions are included. All 70 session ids that have a lease (all `kiro-ide`) are in the list.
+- No client field. `source` is `local` for all 577 items. `executionTarget.kind` is `local` for all. `status` is `idle` for 574 and `failed` for 3, and it is `idle` for the 11 live IDE sessions, so `status` does not show running. The list therefore cannot tell CLI from IDE, and cannot tell live from past. The 5 CLI sessions are all in the list.
+- The process exited with code 0 after stdin closed (no SIGTERM needed). After the run: no new `sess_*` directory (380 before and after), the lease list was identical, no `kiro-cli acp` process remained, and no `usage_summary` or credit use happened (no prompt was sent). The /tmp script and outputs were deleted.
+
+### Recommendation
+
+- Live CLI sessions: keep the lease rule from the earlier sections (`clientName` is `kiro-cli` and the pid is alive).
+- Past CLI sessions: read the v3 session directories directly, as the lease spike did, and keep a session as CLI when `session.json` has `_meta.kiro.executionTarget`. Use `title` for the name, `lastModifiedAt` for last used and `workspacePaths[0]` for cwd. This needs no child process and costs nothing.
+- Use ACP `session/list` only as a cross-check or if the deck already runs `kiro-cli acp` for a CLI task. It returns the same name, last used and cwd (`title`, `updatedAt`, `cwd`), sorted and without paging, but it has no client field, so it cannot select CLI sessions alone. Join it with the disk marker or with leases by `sessionId`.
+- Filter to the current workspace by `cwd` (ACP) or `workspacePaths` (disk), as the owner's `/sessions` screen does.
+- Do not use `status`, `.lock` or `source` to classify a session.
+
+### Still open after follow-up 3
+
+- Whether `executionTarget` marks every CLI session (5 samples). A fresh CLI session after a Kiro update would confirm it.
+- Whether `session/list` accepts a documented scope parameter. None was found by trial.
+- Whether a 6th `sess_*` without the marker exists that came from the CLI (older CLI versions). The 4 `.history` files all belong to marked sessions.
