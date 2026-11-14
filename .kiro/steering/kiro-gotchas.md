@@ -4,10 +4,13 @@ Facts about Kiro IDE and Kiro CLI that PhantomDeck depends on. Check them agains
 
 ## Owner decisions
 
-- **Stop:** Stop stays on the working screen. For IDE work it only releases the deck to idle and never claims to cancel. For a CLI task it sends a real `session/cancel`. The README documents this.
+- **Stop:** Stop stays on the working screen. For IDE work it only releases the deck to idle and never claims to cancel. The deck has no CLI cancel, Approve or Deny key (Model A): CLI approvals and cancels happen in the user's terminal. The README documents this.
 - **Hook server security:** bind to `127.0.0.1` only. State-changing routes are POST only. Reject any request that carries an `Origin` header. No token, because hook files are committed to the repo.
 
-## Installed versions (checked 2026-11-12)
+## Installed versions (checked 2026-11-14)
+
+- **Current (2026-11-14):** Kiro IDE 1.4.178 with kiro-agent 1.1.939, kiro-cli 3.3.0, iTerm2 3.7.7. Read with `defaults read /Applications/Kiro.app/Contents/Info CFBundleShortVersionString`, `kiro-cli --version`, and the same `defaults read` on `/Applications/iTerm.app/Contents/Info`. The kiro-agent version is in `.../kiro.kiro-agent/package.json`.
+- The bullets below record the 2026-11-12 check (1.4.154, kiro-agent 1.1.873, kiro-cli 3.2.0). Facts not tagged with a newer version were not rechecked.
 
 - **Kiro IDE: 1.4.154.** Command: `defaults read /Applications/Kiro.app/Contents/Info CFBundleShortVersionString` (prints `1.4.154`; `/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" /Applications/Kiro.app/Contents/Info.plist` agrees). Its bundled kiro-agent extension is 1.1.873, read from `/Applications/Kiro.app/Contents/Resources/app/extensions/kiro.kiro-agent/package.json`.
 - **Kiro CLI: 3.2.0** (`kiro-cli --version`). The CLI section below says 3.0.0. Its facts were not rechecked on 3.2.0.
@@ -30,13 +33,26 @@ Facts about Kiro IDE and Kiro CLI that PhantomDeck depends on. Check them agains
 - Keyboard shortcuts for cancelling an IDE generation: none is verified. On 1.3.0, Ctrl+C and Cmd+Escape both failed, even when pressed by hand. On 1.4.154 the extension declares Ctrl+C for `workbench.action.chat.cancel` while a chat request is in progress. That declaration is not a test.
 - Kiro IDE does not accept raw clipboard images. Paste a file reference instead.
 - IDE working and idle state is reliable only through Kiro hooks: `UserPromptSubmit` (working) and `Stop` (idle). Do not infer state from keystrokes or timing.
-- The IDE never gets approve or deny keys. Only the CLI does, through ACP `session/request_permission`.
+- The IDE never gets approve or deny keys. Neither does the CLI (Model A). The IDE gets a warning-only alert.
+- **IDE approval record (verified live on 1.4.178):** the IDE writes `pending_interaction` with `interactionType` `tool_approval` to `messages.jsonl` before the user answers, and `interaction_resolved` after. Count unresolved records by `toolCallId`. Do not check the last record type. Filter out `user_input`. See `docs/spikes/phase2-cli-ide-signals.md`.
+- **Leases:** `~/.kiro/session-leases/<id>.lease` is JSON with `pid`, `parentPid`, `acquiredAt`, `clientName` (`kiro-ide` or `kiro-cli`) and more. `clientName` tells IDE from CLI. Ignore leases whose pid is dead. A CLI lease appears about 15 s after the process starts. Lease pid, walk parents to `kiro-cli`, read its tty, match iTerm2 `tty of session` or Terminal.app `tty of tab`. Two `kiro-cli` on one tty is untested.
+- **Kiro Ops file chip (1.4.178):** Ops keys send Cmd+L then paste. Cmd+L does not attach the active file (owner observed no chip). kiro-agent 1.1.939 declares no "add file to chat" keybinding. How to attach the file is under owner test.
 - `kiro chat` opens a prompt inside the IDE window. It does not print an answer to the terminal.
 - Cmd+Shift+R (`kiroAgent.sendTerminalToChat`) inserts terminal text into the chat input without sending it. **Verified on Kiro 1.4.154** (S8a, 2026-11-11, `docs/kiro-shortcut-verification.md`).
 - Cmd+I (inline chat) is unverified.
 - Session shortcuts are declared in the 1.1.873 `package.json` on 1.4.154, with the condition `kiroAgent.chatFocus && !kiroAgent.attachedSessionWindow`: Cmd+Opt+Left (`previousSessionTab`), Cmd+Opt+Right (`nextSessionTab`), Cmd+W (`closeSessionTab`), Cmd+F (`openSearch`, `kiroAgent.chatFocus`) and Cmd+T (`newSession`). A declaration is not a test. None of them is verified. The owner will test each one by hand, and each result needs the Kiro version recorded (Requirement 25.3).
 
-## Kiro CLI (kiro-cli 3.0.0 observed on macOS arm64)
+## Kiro CLI terminal commands (kiro-cli 3.3.0, iTerm2 3.7.7)
+
+Source: `docs/spikes/phase2-cli-terminal-commands.md`. These are what Model A types into a verified tab.
+
+- `/voice` + Enter starts recording. It does not stop on silence and Escape does not stop it. Enter stops it and keeps the text unsent; a second Enter sends.
+- `/model <id>` + Enter switches the model with no picker. Bare `/model` opens the picker.
+- `/compact` + Enter compacts at once, with no confirmation.
+- `/tangent` + Enter enters `tangent-1` and a second `/tangent` goes back.
+- `kiro-cli chat --list-models -f json` (about 1.2 s, no credits) returns `models` and `default_model`. Item keys: `model_name`, `description`, `model_id`, `context_window_tokens`, `rate_multiplier`, `rate_unit`.
+
+## Kiro CLI one-shot and ACP probe notes (kiro-cli 3.0.0, macOS arm64). Probe notes, not used by Model A
 
 Two binaries exist. `kiro` is the IDE launcher. `kiro-cli` is the agent CLI. Do not mix them up.
 

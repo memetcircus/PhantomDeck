@@ -42,14 +42,14 @@ Reuse and improve:
 - A key-level `excludeFromAnimation` flag. Use it for Sessions and Stop.
 - The state set `IDLE`, `PLANNING`, `WAITING_APPROVAL`, `EXECUTING`, `ERROR`, with telemetry pushed to the deck on each change.
 - A sessions drawer with fixed slots: BACK, a new-session key, then live sessions followed by past ones.
-- Approval detection by reading pending records in the session log. For PhantomDeck this means the CLI's `pending_interaction` records, or the ACP request for the CLI path.
+- Approval detection by reading pending records in the session log. For PhantomDeck this means `pending_interaction` records with `interactionType` `tool_approval` and no later `interaction_resolved` for the same `toolCallId`. The deck only alerts. There is no review drawer to auto-close and no ACP request path.
 
 Do not reuse:
 - The seeded billing and usage numbers, such as `$148.01`, and the per-call cost that subtracts from them. These are fake values.
 - `PageManager`. It has no importers, so it is dead code.
 - `WebConsoleAction` and `PagePrevAction`, which are not registered. `HaltAction` duplicates `WebConsoleAction`.
 - Logging to `/tmp` with console overrides. Prompt text ends up in that file.
-- Keystroke automation as the CLI path. PhantomDeck uses `kiro-cli acp` for the CLI.
+- General keystroke automation as the CLI path. Exception (owner decision 2026-11-14): the deck types only the fixed commands `/voice`, `/compact`, `/tangent`, `/model <validated id>` and Enter, only after verifying that the frontmost app and tab tty match a live `kiro-cli` lease. No free text, no prompt. PhantomDeck watches the user's own terminal sessions (Model A) and runs no ACP session.
 - A state machine that allows any transition without checks.
 - The beam animator race: opening a drawer does not stop a running beam, so the beam can overwrite the drawer. Stop the animation when a drawer opens.
 - Its HTTP server, which listens on all interfaces without a host.

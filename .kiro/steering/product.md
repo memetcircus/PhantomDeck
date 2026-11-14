@@ -13,6 +13,7 @@ Built for Kiroween 2026, category Costume Contest. Licensed under Apache-2.0.
 
 - Home page with drawers. A drawer is a group of related actions, for example snippets, sessions or git.
 - While Kiro works, a working screen replaces any open page or drawer. In Phase 1 only the Stop key stays live. In Phase 2 the Sessions key also stays live.
+- CLI work never drives the home working screen, the ghost or Stats (29ae31d). The only CLI effect there is an alert on the existing Kiro CLI key position (2,3), shown on the working screen only while a CLI approval is pending.
 - When Kiro finishes, the deck returns to the home page.
 - The ghost mood animation plays as a full-deck scene.
 
@@ -28,13 +29,13 @@ The phases follow the "Delivery phases" section of `.kiro/specs/phantomdeck-core
 
 - Stop is a live key on the working screen.
 - For IDE work, Stop only releases the deck to idle. It never claims to cancel. On Kiro 1.3.0, no keyboard shortcut cancelled an IDE generation: Ctrl+C and Cmd+Escape both failed when pressed by hand. This was not rechecked on 1.4.86 or 1.4.154. See `kiro-gotchas.md`.
-- For a CLI task, Stop sends a real `session/cancel`.
+- Stop applies to IDE work only. The deck has no CLI cancel and no `session/cancel` key; the user cancels in the terminal.
 - The README must describe this behavior honestly. Add it with the next README update.
 
 ## Approvals
 
-- Approve and Deny exist only for CLI tasks (`phantomdeck-cli`).
-- The IDE never gets approve or deny keys.
+- No approve or deny keys exist. For CLI approvals the deck alerts and the user answers in the terminal.
+- The IDE never gets approve or deny keys. It gets a warning-only approval alert, detected from unresolved `pending_interaction` records (verified live on Kiro 1.4.178).
 
 ## Sessions (Phase 2)
 
@@ -60,7 +61,7 @@ The phases follow the "Delivery phases" section of `.kiro/specs/phantomdeck-core
 
 - Two specs: `phantomdeck-core` and `phantomdeck-cli`. Each runs requirements, then design, then tasks, with owner approval between phases.
 - `phantomdeck-core` is in progress. On 2026-11-12, `tasks.md` had 123 checked and 29 unchecked items (counted with grep). Task 22.3 is in progress, and the Phase 1 checkpoint (task 23) is open.
-- `phantomdeck-cli` has no folder yet.
+- `phantomdeck-cli` has `requirements.md`, awaiting owner approval. Design and tasks have not started.
 - Focused spec folders also exist under `.kiro/specs/`: `ask-kiro-physical-button`, `phone-rec-video-paste` and `stop-working-animation`.
 
 ## Open questions
@@ -70,7 +71,7 @@ The phases follow the "Delivery phases" section of `.kiro/specs/phantomdeck-core
 3. Whether media keys are refused near the media limit. The old code defined a block at 90 segments but never enforced it.
 4. Results of the Sessions shortcut checks: Cmd+Opt+Left, Cmd+Opt+Right, Cmd+W, Cmd+F and Cmd+T. None is verified. Each result needs the Kiro version recorded (Requirement 25.3).
 5. Node.js version and Stream Deck SDK patch version (see tech.md).
-6. v2 or v3 engine for the CLI.
+6. Resolved: the CLI engine is v3 (normal since CLI 3.0), and ACP is not used (Model A).
 7. How media mood treats file-reference attachments (spike S6). Options: keep the current behavior and document it; add a verified attachment signal if Kiro exposes one; or change the mood design in an approved spec phase.
 8. Phase 1 scope: approve the proposal in requirements.md (its Open Question 1), which puts the drawer engine into Phase 1.
 9. Sessions content: add a session listing in the free slots, or keep the drawer shortcut-only (requirements.md Open Question 9). Also: should Close Session ask for a second press, because Cmd+W outside the chat may close an editor tab or a window?

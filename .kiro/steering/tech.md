@@ -29,10 +29,12 @@
 
 ## Kiro CLI
 
-- Driven by one long-lived `kiro-cli acp` child process over stdio, using JSON-RPC.
-- Approve, deny and cancel exist only on this path.
+- Model A: the deck watches the user's own terminal `kiro-cli` sessions through `~/.kiro/session-leases/`, the session store and tty matching for iTerm2 (default) and Terminal.app (fallback). IDE vs CLI comes from the lease `clientName`. See `docs/spikes/phase2-cli-ide-signals.md`.
+- The deck runs no ACP session. ACP was probed (notes in `docs/kiro-cli-probe.md`) and may be revisited. Phase 2 of the CLI spec does not use it.
+- No approve, deny or cancel exists for the CLI. Approvals are answered in the user's terminal; the deck only alerts.
+- Keystroke exception: the deck may type only fixed slash commands (`/voice`, `/model <validated id>`, `/compact`, `/tangent`) and Enter into a terminal tab. Before every send it verifies that the frontmost app and the tab tty match a live `kiro-cli` lease. Never free text, never a prompt. See `docs/spikes/phase2-cli-terminal-commands.md`.
 - Never use `kiro-cli serve`. It listens on all interfaces without credentials.
-- The v2 or v3 engine is open.
+- The CLI engine is v3 (normal since CLI 3.0).
 
 ## Kiro IDE
 
