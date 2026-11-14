@@ -73,6 +73,17 @@ A shell loop read the workspace `state.vscdb` once per second for five minutes: 
 - Every switch rewrote the file and changed the value within about one second.
 - A New Session gets its id at once. Kiro writes its session folder only on the first prompt.
 - Not measured: behavior with several Kiro windows on different workspaces, and flush timing under load.
+
+## Owner deck check (2026-11-14)
+
+On Kiro 1.4.178 and the Stream Deck MK.2, the owner confirmed after commit 5fb62de:
+
+- Stats follows tab switches within 1-2 s.
+- A new tab shows `--` until its first prompt.
+- The working session wins during a prompt, and Stats returns to the focused tab after Stop.
+- Reopening Stats shows the current tab.
+- Not tested: several Kiro windows.
+
 ## Conclusion
 - Reliable signal of the active session tab: **confirmed on 1.4.178**.
 - Source: workspace `state.vscdb` (`~/Library/Application Support/Kiro/User/workspaceStorage/<workspace hash>/state.vscdb`), table `ItemTable`, key `kiro.kiroAgent`, flat JSON key `sessionPanels.focused`.
