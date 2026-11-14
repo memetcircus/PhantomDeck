@@ -74,6 +74,17 @@ Counts below use the `ide` group (the 294 sessions that contain `ContextualHookI
 
 An unresolved `pending_interaction` with `interactionType` `tool_approval` in an IDE session file is a usable waiting-for-approval signal. A live hold test is still recommended to confirm the file is written during the wait on 1.4.178.
 
+## Live IDE approval test (owner, 2026-11-14)
+
+Kiro IDE 1.4.178.
+
+- Method: a read-only logger polled the IDE session `messages.jsonl` files once per second. It counted `tool_approval` `pending_interaction` records with no later `interaction_resolved` for the same `toolCallId`. The owner opened a new IDE session in Supervised mode and asked Kiro to run `sw_vers`. An earlier `ls` request ran without an approval prompt, likely because `ls` is trusted.
+- Result: the approval prompt appeared at about 17:47. The open-approval count for that session went from 0 to 1 at 17:47:52. The owner approved about 30 s later. The count went back to 0 at 17:48:25, followed by `tool_result` and `turn_end`. So the IDE writes `pending_interaction` live, before the user answers, and writes `interaction_resolved` when they answer.
+- Q2 answer: yes, confirmed live.
+- Detection note: while the approval was open, the last record in the file was `session_metadata`, not `pending_interaction`. Detection must count unresolved pending records by `toolCallId` and must not check the type of the last record. Filter on `interactionType == "tool_approval"` to exclude `user_input`.
+- Latency: detection took about 4 to 5 s from the prompt appearing. The owner's time is approximate.
+- Q1 (IDE or CLI) is still open. The next candidate is the PID in the files under `~/.kiro/session-leases/`.
+
 ## Open questions
 
 1. Is the ACP `sessionId` from `session/new` on v3 equal to the `sess_<uuid>` directory name? Not tested here, because it needs an `acp` session.
