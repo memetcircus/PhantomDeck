@@ -143,3 +143,31 @@ Read-only. No prompt was sent and no `kiro-cli` was started by the spike. Versio
 - Open `kiro-cli` in a fresh iTerm2 tab without typing. Rerun the lease and `.lock` check to confirm the unprompted case on a known-unprompted session.
 - Explain or reproduce the two `kiro-cli` processes on ttys002.
 - Confirm that other terminals (not iTerm2 or Terminal.app) are out of scope.
+
+## Q1 follow-up 2 (2026-11-14)
+
+Read-only. No prompt was sent, and the spike did not start `kiro-cli`. The owner opened a new iTerm2 tab, ran `kiro-cli` and typed nothing. Session ids are redacted.
+
+### Answers
+
+1. The newest `kiro-cli` process (pid P0) is on `ttys007`. iTerm2 lists `/dev/ttys007` and no other tty. So the tab matches by tty.
+2. Unprompted case: yes, a lease exists. The chain is `node` (lease pid) > `bun` > `kiro-cli` (P0) > shell. The `kiro-cli` start was T. The `bun` started at T+7 s, the lease `node` at T+13 s, and the lease `acquiredAt` at about T+15 s. The `.lock` `started_at` was about 1.5 s after the lease.
+   - The session dir exists and holds only `.lock` and `session.json`. There is no `messages.jsonl`.
+   - So the deck can see an unprompted CLI session about 15 s after the process starts, with no prompt needed. Until then only the bare `kiro-cli` process exists, with no lease.
+3. The two `kiro-cli` processes on `ttys002` could not be reproduced. They were gone, and only one `kiro-cli` process exists on `ttys007`. The doc has no evidence for why there were two (a second instance or a helper). Do not guess.
+   - The `.lock` `pid` is the `bun` process, not the lease `node` pid. Both are descendants of the same `kiro-cli`.
+   - `kiro-cli` args never contain a subcommand for the interactive chat.
+4. Stale data: 0 of 1 `kiro-cli` leases have a dead pid. The 3 `kiro-cli` leases of the earlier spike are gone, so a lease is removed when its process exits. The `.lock` pid is alive and agrees with the lease (same `kiro-cli` ancestor). Their pids differ, so compare through the ancestor, not by equality.
+
+### Matching rule
+
+1. Read leases with `clientName` equal to `kiro-cli`. Skip a lease whose pid is dead.
+2. Walk the lease pid's parents to the topmost process whose comm is `kiro-cli`. If several `kiro-cli` ancestors exist, take the one nearest the shell.
+3. Take that process's tty and match `tty of session` (iTerm2) or `tty of tab` (Terminal.app).
+4. A `kiro-cli` process on a tty with no live lease is not a session yet (startup, or the lease is not written). Show nothing for it.
+5. Two processes on one tty resolve through step 2: each lease picks its own ancestor, so the tty is a result and never the key. Two live leases that resolve to one tty are ambiguous, and the deck must not focus either.
+
+### Still open
+
+- Why two `kiro-cli` processes shared `ttys002`. Needs the owner to reproduce, for example by running `kiro-cli` twice in one tab.
+- The 15 s delay between process start and lease is one sample.
