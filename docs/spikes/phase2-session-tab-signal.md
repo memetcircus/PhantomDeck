@@ -3,7 +3,7 @@
 - Date: 2026-11-14 (+03), run with `date` before writing.
 - Kiro IDE: 1.4.178.
 - Question: does Kiro IDE write anything to disk when the user switches between existing chat session tabs?
-- Status: one strong candidate found. It is not yet confirmed, because no value was read before the switches.
+- Status: confirmed on Kiro 1.4.178 (logger run, 2026-11-14 14:09 to 14:14). The signal is undocumented internal state.
 
 ## Method
 
@@ -31,13 +31,12 @@ Session ids and workspace hashes are not recorded here. Values, titles and promp
 
 ### Workspace `state.vscdb`, key `kiro.kiroAgent` (strong)
 
-- The value is JSON (about 1.2 KB) with the keys `activationAttempts`, `firstTimeProject`, `sessionPanels.entries` and `sessionPanels.focused`.
+- The value is JSON (about 1.2 KB) with the keys `activationAttempts`, `firstTimeProject`, `sessionPanels.entries` and `sessionPanels.focused`. These are flat keys: `sessionPanels.focused` is one key whose name contains a dot, not a nested object. SQLite path: `$."sessionPanels.focused"`. In Node: `value["sessionPanels.focused"]`.
 - `sessionPanels.focused` is a string holding a `sess_<uuid>` id. It matches an existing session directory.
 - `sessionPanels.entries` is a list of 8 objects with the keys `id`, `title`, `location` and `source`. The focused id is entry 4 of 8.
 - The file's mtime (14:06:01) falls inside the window.
 - At read time the focused id was the session whose `messages.jsonl` was written most recently, which is this agent's session. That fits an owner who ended the switches on this chat.
-- Not proven: no copy was taken before the switches, so this spike did not see the value change. It also cannot show whether the value updates on every switch or is flushed on a debounce.
-
+- Confirmed by the logger run below: the value follows every switch.
 ### Global `state.vscdb`, key `agentFocus.lastActiveSession` (maybe)
 
 - The value is a single `sess_<uuid>` string (41 characters). It matches an existing session directory, but that session's newest file is old (10:58), so the value does not match the session focused in the workspace entry.
@@ -60,20 +59,28 @@ Session ids and workspace hashes are not recorded here. Values, titles and promp
 - Structure: `v`, `pid`, `parentPid`, `instanceId`, `hostId`, `acquiredAt`, `token`, `clientName`. No active or focused marker.
 - Nine leases were rewritten in the same second (14:06:46), and others carry older timestamps. That is a timer refresh of every session held by the window, not only the sessions the owner switched to.
 
+## Logger result (2026-11-14, Kiro 1.4.178)
+A shell loop read the workspace `state.vscdb` once per second for five minutes: the file mtime and a short hash of `sessionPanels.focused`, through `sqlite3 -readonly`. No read failed or hit a busy database (0 errors in 289 samples). Journal mode of the file is `delete`. Session labels are redacted; the same letter means the same session.
+| Time of switch | Action | Focused after | File mtime after | Value changed seen at |
+| --- | --- | --- | --- | --- |
+| before 14:09 | none (baseline) | A | 14:06:01 | n/a |
+| 14:11 | switch to an existing tab | B | 14:11:23 | 14:11:23 |
+| 14:12 | switch to an existing tab | A | 14:12:02 | 14:12:03 |
+| 14:13 | New Session | C (folder not on disk yet) | 14:13:16 | 14:13:17 |
+| 14:14 | switch | D | 14:14:18 | 14:14:18 |
+| 14:14 | switch | B | 14:14:22 | 14:14:23 |
+| 14:14 | switch | A | 14:14:25 | 14:14:26 |
+- Every switch rewrote the file and changed the value within about one second.
+- A New Session gets its id at once. Kiro writes its session folder only on the first prompt.
+- Not measured: behavior with several Kiro windows on different workspaces, and flush timing under load.
 ## Conclusion
-
-- Reliable signal of the active session tab: **maybe**, leaning yes.
-- Best candidate: workspace `state.vscdb` (`~/Library/Application Support/Kiro/User/workspaceStorage/<workspace hash>/state.vscdb`), table `ItemTable`, key `kiro.kiroAgent`, JSON field `sessionPanels.focused`.
-- How to read it: open the file read-only with SQLite, select the value for that key, parse JSON and read the field. The `<workspace hash>` folder is found by matching `workspace.json` inside each folder, not by computing the hash.
-- Polling cost: one small indexed read (about 1.2 KB value). A 1 to 2 second poll is cheap. The file can be written in WAL mode, so reads must tolerate a busy database.
-- Latency: unknown. The VS Code storage layer may flush on a debounce, so a switch might show up late. Not measured.
-
+- Reliable signal of the active session tab: **confirmed on 1.4.178**.
+- Source: workspace `state.vscdb` (`~/Library/Application Support/Kiro/User/workspaceStorage/<workspace hash>/state.vscdb`), table `ItemTable`, key `kiro.kiroAgent`, flat JSON key `sessionPanels.focused`.
+- How to read it: open the file read-only with SQLite, select the value for that key, parse JSON and read the key. The `<workspace hash>` folder is found by matching the folder URI in `workspace.json`, never by computing the hash.
+- Polling cost: compare the file mtime and query only when it changed. The value is about 1.2 KB.
 ## Risk
 
 - Every signal here is undocumented internal state. The key names, the JSON shape and the write timing can change in any Kiro update, and nothing in Kiro's documentation promises them.
 - The reader must fail closed: if the key, field or JSON is missing or invalid, report "unknown" and show no active session.
-- A session id from this signal must be checked against an existing `sess_*` directory before use.
-
-## Next check (not done here)
-
-Read `sessionPanels.focused` before and after each tab switch (for example in a loop with timestamps) to confirm that it follows every switch and to measure the delay. Until that check passes, treat the signal as unverified, in line with Requirement 25.
+- A session id from this signal must be validated before use. It may name a session whose directory does not exist yet (a New Session); that is not an error.
+- Recheck after every Kiro update (listed in `docs/release-checklist.md`).
