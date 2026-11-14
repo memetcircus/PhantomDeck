@@ -476,3 +476,33 @@ describe("Close Session (R25.2, R25.3, R25.6)", () => {
     expect(keystrokes(automation)).toEqual([CMD_L, CMD_W, CMD_L, CMD_W]);
   });
 });
+
+describe("New Session notifies the stats marker only after the keystroke", () => {
+  const def = SESSIONS_SHORTCUTS["sessions.new"];
+  it("calls onNewSession after a successful press", async () => {
+    const automation = new FakeAutomation();
+    let n = 0;
+    const flow = createSessionShortcutFlow(def, automation, createChatFocusStrategy(automation, { chatFocus: "cmdL" }), () => n++);
+    await flow.run();
+    expect(n).toBe(1);
+  });
+  it("does not call it when Kiro is not running", async () => {
+    const automation = new FakeAutomation({ kiroRunning: false });
+    let n = 0;
+    const flow = createSessionShortcutFlow(def, automation, createChatFocusStrategy(automation, { chatFocus: "cmdL" }), () => n++);
+    await expect(flow.run()).rejects.toThrow();
+    expect(n).toBe(0);
+  });
+  it("other shortcuts never call it", async () => {
+    const automation = new FakeAutomation();
+    let n = 0;
+    const flow = createSessionShortcutFlow(
+      SESSIONS_SHORTCUTS["sessions.previous-tab"],
+      automation,
+      createChatFocusStrategy(automation, { chatFocus: "cmdL" }),
+      () => n++,
+    );
+    await flow.run();
+    expect(n).toBe(0);
+  });
+});

@@ -238,7 +238,7 @@ const askKiroComposition = createAskKiroComposition({
     // A Stats key press refreshes the values at once (R26.8).
     ...createStatsFlows(statsController),
     // Verified Sessions shortcuts only (R25.4); activation-only focus, no Cmd+L.
-    ...createSessionShortcutFlows(automation, createChatFocusStrategy(automation, config)),
+    ...createSessionShortcutFlows(automation, createChatFocusStrategy(automation, config), undefined, () => store.markNewSession()),
   ]),
 });
 const actionRunner = askKiroComposition.runner;

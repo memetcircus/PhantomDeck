@@ -55,6 +55,8 @@ export class DeckStore {
   private lastHook: SessionId | null = null;
   /** Time of that hook event, from the injected clock. */
   private lastHookTime: number | null = null;
+  /** Time the deck's New Session key ran, until the next hook event (a new session is not on disk before its first prompt). */
+  private newSessionTime: number | null = null;
 
   constructor(private readonly opts: DeckStoreOptions) {
     this.layout = opts.registry.freeze();
@@ -78,6 +80,14 @@ export class DeckStore {
   lastHookAt(): number | null {
     return this.lastHookTime;
   }
+  /** Time of the deck's New Session press, or null once a hook event arrived. */
+  pendingNewSessionAt(): number | null {
+    return this.newSessionTime;
+  }
+  /** The deck's New Session key sent its keystroke. Stats blank until the next hook or a newer session on disk. */
+  markNewSession(): void {
+    this.newSessionTime = this.opts.now();
+  }
   isVisible(pos: Pos): boolean {
     return this.visible.has(posIndex(pos));
   }
@@ -92,6 +102,7 @@ export class DeckStore {
     if (event.type === "SUBMIT" || event.type === "STOP_HOOK") {
       this.lastHook = event.id;
       this.lastHookTime = this.opts.now();
+      this.newSessionTime = null;
     }
     this.applyWork({ ...event, now: this.opts.now() } as WorkEvent);
   }

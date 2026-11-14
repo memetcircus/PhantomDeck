@@ -368,3 +368,57 @@ describe("Stats keys on the deck", () => {
     expect(imageFor(key, true).image.startsWith("data:image/png")).toBe(true);
   });
 });
+
+/** Kiro 1.4.178: a new session is not on disk until its first prompt, so the deck's New Session key blanks the stats. */
+describe("pending new session (deck New Session key)", () => {
+  const BLANK = { context: null, media: null, credits: null, model: null };
+  function seeded() {
+    const s = setup({ newest: "sess_new" });
+    s.setHealth("sess_a", { usage: 40, media: 2, credits: 3 }, "Model A");
+    s.setHealth("sess_b", { usage: 70, media: 1, credits: 5 }, "Model B");
+    s.locator.activity.set("sess_new", 500);
+    s.store.hookEvent({ type: "SUBMIT", id: "sess_a" });
+    s.store.hookEvent({ type: "STOP_HOOK", id: "sess_a" });
+    s.clock.t = 2000;
+    return s;
+  }
+  it("all four stats are unknown after the press, until the next hook or a newer session", () => {
+    const { store, stats, open } = seeded();
+    store.markNewSession();
+    open();
+    expect(stats.values()).toEqual(BLANK);
+  });
+  it("the next SUBMIT for any session shows that session's values", () => {
+    const { store, stats, setHealth, open } = seeded();
+    store.markNewSession();
+    store.hookEvent({ type: "SUBMIT", id: "sess_b" });
+    store.hookEvent({ type: "STOP_HOOK", id: "sess_b" });
+    open();
+    expect(stats.values()).toEqual({ context: 70, media: 1, credits: 5, model: "Model B" });
+    void setHealth;
+  });
+  it("a session newer than the press on disk is shown; an older one is not", () => {
+    const { store, stats, locator, timer, reader, open } = seeded();
+    reader.models.set(jsonOf("sess_new"), "Model N");
+    store.markNewSession();
+    open();
+    expect(stats.values()).toEqual(BLANK);
+    locator.activity.set("sess_new", 2500);
+    timer.tick();
+    expect(stats.values()).toEqual({ context: null, media: null, credits: null, model: "Model N" });
+  });
+  it("a working session still wins", () => {
+    const { store, stats, open } = seeded();
+    store.markNewSession();
+    store.hookEvent({ type: "SUBMIT", id: "sess_b" });
+    open();
+    stats.refresh();
+    expect(stats.values().context).toBe(70);
+  });
+  it("does not touch the mood or the work state", () => {
+    const { store } = seeded();
+    const before = store.getSnapshot();
+    store.markNewSession();
+    expect(store.getSnapshot()).toEqual(before);
+  });
+});

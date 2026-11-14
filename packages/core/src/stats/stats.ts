@@ -122,16 +122,25 @@ export interface StatsSessionSource {
   lastHookSession(): SessionId | null;
   /** Time of the last hook event, same clock as the file mtimes (wall clock). */
   lastHookAt(): number | null;
+  /** Time of the deck's New Session press, null when none is pending (cleared by the next hook event). */
+  pendingNewSessionAt?(): number | null;
 }
 /**
  * Stats session (R26.9, changed): the health session while one is working. When idle, whichever is
  * more recent: the last hook session (time of its last hook event) or the newest `sess_*` session by
  * activity time, so a session opened after the last hook is shown. `newest` is read lazily.
- * Returns the session id to look up, or `undefined` for "use the newest session".
+ * After the deck's New Session key a new session is not on disk yet: unless a session newer than the
+ * press exists, the result is `null` (show `--`). A working session still wins.
+ * Returns the session id to look up, `undefined` for "use the newest session", or `null` for "none".
  */
-export function statsSessionId(source: StatsSessionSource, newest: () => { activityMs: number } | null): SessionId | undefined {
+export function statsSessionId(source: StatsSessionSource, newest: () => { activityMs: number } | null): SessionId | undefined | null {
   const working = source.getSnapshot().healthSession;
   if (working) return working;
+  const pending = source.pendingNewSessionAt?.() ?? null;
+  if (pending !== null) {
+    const fresh = newest();
+    return fresh !== null && fresh.activityMs > pending ? undefined : null;
+  }
   const hook = source.lastHookSession();
   if (hook === null) return undefined;
   const at = source.lastHookAt();
@@ -173,6 +182,7 @@ export function createStatsController(opts: StatsControllerOptions): StatsContro
     let scanned: ReturnType<SessionLocator["newestSession"]> | undefined;
     const newestOnce = () => (scanned === undefined ? (scanned = locator.newestSession()) : scanned);
     const id = statsSessionId(source, newestOnce);
+    if (id === null) return UNKNOWN_STATS;
     let path: string;
     if (id === undefined) {
       const newest = newestOnce();
