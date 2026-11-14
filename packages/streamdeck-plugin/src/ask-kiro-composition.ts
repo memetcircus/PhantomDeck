@@ -2,6 +2,7 @@ import {
   ActionRunner,
   createBasketFlow,
   createChatFocusStrategy,
+  createFileAttachChatFocusStrategy,
   createMediaChatFocusStrategy,
   createPromptSendFlow,
   createPromptSendFlows,
@@ -55,8 +56,14 @@ export function createAskKiroComposition(options: AskKiroCompositionOptions): As
   // Git prompts and the Check Done, Bugfix Spec and Generate Spec keys use the
   // activation-only focus strategy; every other prompt uses the configured one.
   const isGitPrompt = (id: string): boolean => id.startsWith("git.");
+  const fileFocus = createFileAttachChatFocusStrategy(options.automation);
   const isActivationOnly = (id: string): boolean => isGitPrompt(id) || ACTIVATION_ONLY_SPECS.has(id);
-  const promptFlows = [...createPromptSendFlows(options.automation, focus)].filter(([id]) => !isActivationOnly(id));
+  const promptFlows = [...createPromptSendFlows(options.automation, focus)]
+    .filter(([id]) => !isActivationOnly(id) && !id.startsWith("ops."));
+  // Ops keys attach the whole open file (Cmd+1, Cmd+A, Cmd+L) whatever `chatFocus` says.
+  const opsFlows = Object.keys(PROMPTS)
+    .filter((id) => id.startsWith("ops."))
+    .map((id) => [id, createPromptSendFlow(PROMPTS[id as keyof typeof PROMPTS], options.automation, fileFocus)] as const);
   const gitPromptFlows = Object.keys(PROMPTS)
     .filter(isGitPrompt)
     .map((id) => [id, createPromptSendFlow(PROMPTS[id as keyof typeof PROMPTS], options.automation, mediaFocus)] as const);
@@ -79,6 +86,7 @@ export function createAskKiroComposition(options: AskKiroCompositionOptions): As
     })],
     ...(options.phoneSetupFlow === undefined ? [] : [["rec.phone-setup", options.phoneSetupFlow] as const]),
     ...promptFlows,
+    ...opsFlows,
     ...gitPromptFlows,
     ...specsFlows,
     ["go", createPromptSendFlow(PROMPTS.go, options.automation, mediaFocus)],

@@ -9,6 +9,11 @@ export type ChatFocusConfig = Pick<PhantomDeckConfig, "chatFocus">;
 
 const CMD_L: Shortcut = { key: "l", modifiers: ["cmd"] };
 const CMD_SHIFT_L: Shortcut = { key: "l", modifiers: ["cmd", "shift"] };
+// Kiro 1.4.178: Cmd+1 moves focus from the chat to the open editor, Cmd+A
+// selects the whole file, and Cmd+L then attaches that selection and focuses the chat.
+const CMD_1: Shortcut = { key: "1", modifiers: ["cmd"] };
+const CMD_A: Shortcut = { key: "a", modifiers: ["cmd"] };
+const FILE_ATTACH_DELAY_MS = 150;
 
 /**
  * Ensures that Kiro's chat input is ready for a flow to paste into it.
@@ -54,6 +59,26 @@ export function createMediaChatFocusStrategy(
   automation: ChatFocusAutomation,
 ): ChatFocusStrategy {
   return new ChatFocusStrategy(automation, { chatFocus: "assumeFocused" });
+}
+
+/**
+ * Focus policy for the Ops keys: attach the whole open file, then focus the chat.
+ * Sends Cmd+1, Cmd+A and Cmd+L after activating Kiro. It ignores the user's
+ * `chatFocus` config on purpose: `assumeFocused` would attach nothing and
+ * `cmdShiftL` would open a new session. Used only by the Ops keys.
+ */
+export function createFileAttachChatFocusStrategy(
+  automation: ChatFocusAutomation & Pick<AutomationPort, "delay">,
+): Pick<ChatFocusStrategy, "ensure"> {
+  return {
+    async ensure(): Promise<void> {
+      if ((await automation.activateKiro()) !== "ok") throw new KiroNotRunning();
+      for (const [i, shortcut] of [CMD_1, CMD_A, CMD_L].entries()) {
+        if (i > 0) await automation.delay(FILE_ATTACH_DELAY_MS);
+        await automation.pressShortcut({ key: shortcut.key, modifiers: [...shortcut.modifiers] });
+      }
+    },
+  };
 }
 
 function shortcutFor(strategy: ChatFocusStrategyName): Shortcut | undefined {
