@@ -88,6 +88,8 @@ export {
   STATS_FRAME_ICON,
   STATS_MODEL_TITLE,
 } from "./stats/stats";
+export { createFocusSignal, isValidDbPath, parseFocusedSession } from "./stats/focus-signal";
+export type { FocusExec, FocusFs, FocusSignal } from "./stats/focus-signal";
 export { buildModelFrames, createModelFrameCache, createModelMarquee } from "./stats/marquee";
 export type { MarqueeFrames, ModelMarquee } from "./stats/marquee";
 export type { StatsImageOptions, StatsActionId, StatsController, StatsControllerOptions, StatsSessionSource, StatsValues } from "./stats/stats";

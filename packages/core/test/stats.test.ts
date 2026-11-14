@@ -1,6 +1,7 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import type { FocusSignal } from "../src/stats/focus-signal";
 import { DEFAULT_THRESHOLDS } from "../src/config/defaults";
 import { GAUGE_COLORS } from "../src/images/gauge";
 import { createKeyImageResolver } from "../src/images/key-image";
@@ -22,6 +23,7 @@ import {
   formatCredits,
   statsImageFor,
   statsKeySvg,
+  statsSessionId,
   STATS_ACTION_IDS,
   UNKNOWN_STATS,
 } from "../src/stats/stats";
@@ -88,7 +90,7 @@ class FakeTimer implements PollTimer {
 const homePos = (id: string): Pos => posOfIndex(LAYOUT.home.findIndex((k) => k.id === id));
 const BACK: Pos = { row: 0, col: 0 };
 
-function setup(opts: { known?: string[]; newest?: string | null } = {}) {
+function setup(opts: { known?: string[]; newest?: string | null; focus?: FocusSignal } = {}) {
   const locator = new FakeLocator(new Set(opts.known ?? ["sess_a", "sess_b", "sess_new"]), opts.newest ?? "sess_new");
   const reader = new FakeReader();
   const timer = new FakeTimer();
@@ -109,6 +111,7 @@ function setup(opts: { known?: string[]; newest?: string | null } = {}) {
     reader,
     timer,
     intervalMs: 3000,
+    ...(opts.focus ? { focus: opts.focus } : {}),
     onValues: (v) => pushed.push({ ...v }),
   });
   const stats = controller;
@@ -420,5 +423,115 @@ describe("pending new session (deck New Session key)", () => {
     const before = store.getSnapshot();
     store.markNewSession();
     expect(store.getSnapshot()).toEqual(before);
+  });
+});
+
+/** Focus signal with a settable value. `poll` reports a change once per new value and records every call. */
+class FakeFocus implements FocusSignal {
+  value: string | null = null;
+  polls: Array<string | null> = [];
+  private last: string | null = null;
+  current(): string | null {
+    return this.last;
+  }
+  async poll(cwd: string | null): Promise<boolean> {
+    this.polls.push(cwd);
+    const changed = this.value !== this.last;
+    this.last = this.value;
+    return changed;
+  }
+}
+const flush = () => new Promise<void>((r) => setTimeout(r, 0));
+
+describe("focused session tab", () => {
+  const BLANK = { context: null, media: null, credits: null, model: null };
+  function focusSetup(focusValue: string | null, known?: string[]) {
+    const focus = new FakeFocus();
+    focus.value = focusValue;
+    const s = setup({ focus, ...(known ? { known } : {}) });
+    s.setHealth("sess_a", { usage: 40, media: 2, credits: 3 }, "Model A");
+    s.setHealth("sess_b", { usage: 70, media: 1, credits: 5 }, "Model B");
+    s.store.hookEvent({ type: "SUBMIT", id: "sess_a", cwd: "/w/proj" });
+    s.store.hookEvent({ type: "STOP_HOOK", id: "sess_a" });
+    return { ...s, focus };
+  }
+  it("shows the focused session while idle, over the last hook session", async () => {
+    const { stats, open, focus } = focusSetup("sess_b");
+    open();
+    await flush();
+    expect(stats.values()).toEqual({ context: 70, media: 1, credits: 5, model: "Model B" });
+    expect(focus.polls[0]).toBe("/w/proj");
+  });
+  it("follows a tab switch on the next focus tick without reopening the drawer", async () => {
+    const { stats, open, focus, timer } = focusSetup("sess_a");
+    open();
+    await flush();
+    expect(stats.values().context).toBe(40);
+    focus.value = "sess_b";
+    timer.tick();
+    await flush();
+    expect(stats.values().context).toBe(70);
+  });
+  it("shows -- for a focused session that has no folder yet, even when a newer session exists", async () => {
+    const { stats, open } = focusSetup("sess_fresh");
+    open();
+    await flush();
+    expect(stats.values()).toEqual(BLANK);
+  });
+  it("a working session beats the focused one", async () => {
+    const { store, stats, open } = focusSetup("sess_a");
+    store.hookEvent({ type: "SUBMIT", id: "sess_b" });
+    open();
+    stats.refresh();
+    expect(stats.values().context).toBe(70);
+  });
+  it("the focused session beats the deck New Session marker", async () => {
+    const { store, stats, open } = focusSetup("sess_b");
+    store.markNewSession();
+    open();
+    await flush();
+    expect(stats.values().context).toBe(70);
+  });
+  it("without a usable focus the older rule applies", async () => {
+    const { store, stats, open } = focusSetup(null);
+    store.markNewSession();
+    open();
+    await flush();
+    expect(stats.values()).toEqual(BLANK);
+  });
+  it("ignores an invalid focused id", () => {
+    const source = {
+      getSnapshot: () => ({ healthSession: null }),
+      lastHookSession: () => "sess_a",
+      lastHookAt: () => 1,
+    };
+    expect(statsSessionId(source, () => null, "../../etc")).toBe("sess_a");
+    expect(statsSessionId(source, () => null, "")).toBe("sess_a");
+    expect(statsSessionId(source, () => null, "sess_x")).toBe("sess_x");
+  });
+  it("does not poll while the drawer is closed and leaves no timers after it closes", async () => {
+    const { store, open, focus, timer } = focusSetup("sess_a");
+    timer.tick();
+    await flush();
+    expect(focus.polls).toEqual([]);
+    open();
+    await flush();
+    expect(timer.intervals.size).toBe(2);
+    store.press(BACK);
+    expect(timer.intervals.size).toBe(0);
+    const n = focus.polls.length;
+    timer.tick();
+    await flush();
+    expect(focus.polls.length).toBe(n);
+  });
+  it("drops a focus result that arrives after the drawer closed", async () => {
+    const { store, stats, open, focus } = focusSetup("sess_a");
+    open();
+    await flush();
+    focus.value = "sess_b";
+    const before = stats.values();
+    store.press(BACK);
+    await flush();
+    expect(stats.values()).toEqual(before);
   });
 });

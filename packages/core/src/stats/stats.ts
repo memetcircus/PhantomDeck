@@ -13,7 +13,9 @@ import type { SessionLocator } from "../health/locator";
 import { DEFAULT_POLL_INTERVAL_MS, type PollTimer } from "../health/poller";
 import { sessionJsonPathFor, type HealthReader } from "../health/reader";
 import type { StoreSnapshot } from "../store";
+import type { FocusSignal } from "./focus-signal";
 import { buildModelFrames, type MarqueeFrames } from "./marquee";
+import { isValidSessionId } from "../work/session-id";
 import type { SessionId } from "../work/work-tracker";
 
 export interface StatsValues {
@@ -124,18 +126,27 @@ export interface StatsSessionSource {
   lastHookAt(): number | null;
   /** Time of the deck's New Session press, null when none is pending (cleared by the next hook event). */
   pendingNewSessionAt?(): number | null;
+  /** `cwd` of the last hook event that carried one, to pick the Kiro workspace for the focus signal. */
+  lastHookCwd?(): string | null;
 }
 /**
  * Stats session (R26.9, changed): the health session while one is working. When idle, whichever is
  * more recent: the last hook session (time of its last hook event) or the newest `sess_*` session by
  * activity time, so a session opened after the last hook is shown. `newest` is read lazily.
+ * Between those, a valid focused session tab id (`focused`, from Kiro's own state) wins over every
+ * idle rule, including the New Session marker. A focused session that has no folder yet shows `--`.
  * After the deck's New Session key a new session is not on disk yet: unless a session newer than the
  * press exists, the result is `null` (show `--`). A working session still wins.
  * Returns the session id to look up, `undefined` for "use the newest session", or `null` for "none".
  */
-export function statsSessionId(source: StatsSessionSource, newest: () => { activityMs: number } | null): SessionId | undefined | null {
+export function statsSessionId(
+  source: StatsSessionSource,
+  newest: () => { activityMs: number } | null,
+  focused: string | null = null,
+): SessionId | undefined | null {
   const working = source.getSnapshot().healthSession;
   if (working) return working;
+  if (focused !== null && isValidSessionId(focused)) return focused;
   const pending = source.pendingNewSessionAt?.() ?? null;
   if (pending !== null) {
     const fresh = newest();
@@ -152,6 +163,10 @@ export interface StatsControllerOptions {
   locator: SessionLocator;
   reader: HealthReader;
   timer: PollTimer;
+  /** Focused session tab signal. Without it the older idle rule applies. */
+  focus?: FocusSignal;
+  /** Focus signal check interval. Default 1000 ms. */
+  focusIntervalMs?: number;
   /** Health poll interval. */
   intervalMs?: number;
   /** Called after the values changed, so the renderer can redraw the Stats keys. */
@@ -169,6 +184,7 @@ export interface StatsController {
   dispose(): void;
 }
 
+export const DEFAULT_FOCUS_INTERVAL_MS = 1000;
 const same = (a: Readonly<StatsValues>, b: Readonly<StatsValues>): boolean =>
   a.context === b.context && a.media === b.media && a.credits === b.credits && a.model === b.model;
 
@@ -177,11 +193,15 @@ export function createStatsController(opts: StatsControllerOptions): StatsContro
   const intervalMs = opts.intervalMs ?? DEFAULT_POLL_INTERVAL_MS;
   let current: Readonly<StatsValues> = UNKNOWN_STATS;
   let interval: unknown = null;
+  let focusInterval: unknown = null;
+  let focusBusy = false;
+  const focus = opts.focus;
+  const focusIntervalMs = opts.focusIntervalMs ?? DEFAULT_FOCUS_INTERVAL_MS;
 
   function read(): Readonly<StatsValues> {
     let scanned: ReturnType<SessionLocator["newestSession"]> | undefined;
     const newestOnce = () => (scanned === undefined ? (scanned = locator.newestSession()) : scanned);
-    const id = statsSessionId(source, newestOnce);
+    const id = statsSessionId(source, newestOnce, focus?.current() ?? null);
     if (id === null) return UNKNOWN_STATS;
     let path: string;
     if (id === undefined) {
@@ -220,9 +240,25 @@ export function createStatsController(opts: StatsControllerOptions): StatsContro
     onValues(current);
   }
 
+  /** One focus check. Runs only while the drawer is open; a result that arrives after the close is dropped. */
+  function pollFocus(): void {
+    if (focus === undefined || focusBusy) return;
+    focusBusy = true;
+    focus
+      .poll(source.lastHookCwd?.() ?? null)
+      .then((changed) => {
+        if (changed && focusInterval !== null) refresh();
+      })
+      .catch(() => {})
+      .finally(() => {
+        focusBusy = false;
+      });
+  }
   function stop(): void {
     if (interval !== null) timer.clearInterval(interval);
     interval = null;
+    if (focusInterval !== null) timer.clearInterval(focusInterval);
+    focusInterval = null;
   }
 
   return {
@@ -231,6 +267,10 @@ export function createStatsController(opts: StatsControllerOptions): StatsContro
       if (open && interval === null) {
         refresh();
         interval = timer.setInterval(refresh, intervalMs);
+        if (focus !== undefined) {
+          focusInterval = timer.setInterval(pollFocus, focusIntervalMs);
+          pollFocus();
+        }
       } else if (!open && interval !== null) {
         stop();
       }

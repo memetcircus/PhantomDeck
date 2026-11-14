@@ -55,6 +55,8 @@ export class DeckStore {
   private lastHook: SessionId | null = null;
   /** Time of that hook event, from the injected clock. */
   private lastHookTime: number | null = null;
+  /** `cwd` of the last SUBMIT hook that carried one. */
+  private lastCwd: string | null = null;
   /** Time the deck's New Session key ran, until the next hook event (a new session is not on disk before its first prompt). */
   private newSessionTime: number | null = null;
 
@@ -80,6 +82,10 @@ export class DeckStore {
   lastHookAt(): number | null {
     return this.lastHookTime;
   }
+  /** `cwd` of the last hook event that carried one, or null. */
+  lastHookCwd(): string | null {
+    return this.lastCwd;
+  }
   /** Time of the deck's New Session press, or null once a hook event arrived. */
   pendingNewSessionAt(): number | null {
     return this.newSessionTime;
@@ -104,6 +110,7 @@ export class DeckStore {
       this.lastHookTime = this.opts.now();
       this.newSessionTime = null;
     }
+    if (event.type === "SUBMIT" && event.cwd !== undefined) this.lastCwd = event.cwd;
     this.applyWork({ ...event, now: this.opts.now() } as WorkEvent);
   }
 

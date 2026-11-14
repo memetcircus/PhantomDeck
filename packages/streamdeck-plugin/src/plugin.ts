@@ -45,6 +45,7 @@ import {
   createNodeTimer,
   defaultSessionsRoot,
 } from "./health-wiring";
+import { createNodeFocusSignal } from "./focus-wiring";
 import { MacAutomation } from "./mac-automation";
 import { ProfileManager } from "./profile-manager";
 import { SlotAction, applyFlowFeedback } from "./slot-action";
@@ -151,6 +152,7 @@ stats = createStatsController({
   locator: healthSources.locator,
   reader: healthSources.reader,
   timer: nodeTimer,
+  focus: createNodeFocusSignal(logger),
   onValues: () => {
     renderer?.redrawStats();
     modelMarquee?.sync();

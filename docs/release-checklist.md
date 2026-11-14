@@ -11,3 +11,4 @@ Recorded on 2026-11-13. These are open release items the owner deferred.
 - [ ] Known limit to document in task 29.1: Stats follows the most recently active session. A new session opened inside Kiro and tab switches show the old session until the next prompt. Only the deck New Session key blanks the Stats keys.
 - [ ] Before the repo goes public, run `npm audit` and the security review from the power-usage steering (hook server, iPhone receiver, process launching in `mac-automation.ts`).
 - [ ] Upload the packaged file to the GitHub Releases page (owner does this).
+- [ ] Recheck `sessionPanels.focused` in the workspace `state.vscdb` after each Kiro update (`docs/spikes/phase2-session-tab-signal.md`). Stats fall back to the older rule if it breaks.
