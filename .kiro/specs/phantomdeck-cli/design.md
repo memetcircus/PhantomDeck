@@ -2,7 +2,7 @@
 
 ## Overview
 
-This document designs `phantomdeck-cli`: the Kiro CLI drawer that replaces the core stub drawer (core Requirement 27). It implements the approved `requirements.md` of this spec (commit 5f1441e). Requirement numbers of this spec appear as `R<n>`. Core requirement numbers appear as `core R<n>`.
+This document designs `phantomdeck-cli`: the Kiro CLI drawer that replaces the core stub drawer (core Requirement 27). It implements the approved `requirements.md` of this spec (commit 5f1441e, with the tangent session update of commit d51b267). Requirement numbers of this spec appear as `R<n>`. Core requirement numbers appear as `core R<n>`.
 
 The drawer follows Model A. The deck reads leases, session directories, the process table and terminal tab ttys. It focuses the user's own terminal `kiro-cli` tabs, opens new terminal windows for new and resumed sessions, and types only the Fixed_Commands (`/voice`, `/compact`, `/tangent`, `/model <id>`, Enter) into a tab that passed the Send_Guard. It runs no `kiro-cli acp` and no `kiro-cli serve`, and it has no approve, deny or cancel key.
 
@@ -12,9 +12,18 @@ Sources used for this design:
 - `.kiro/specs/phantomdeck-core/design.md` and `requirements.md`: Router, view, Renderer, `DrawerRegistry`, `SceneScheduler`, `KeyRegistry`, key image resolver, marquee, gauge and bone frame.
 - `docs/spikes/phase2-cli-terminal-commands.md` (kiro-cli 3.3.0, iTerm2 3.7.7) and `docs/spikes/phase2-cli-ide-signals.md` (leases, tty rule, approvals, past-session marker, CLI working signal).
 - `docs/spec-deviations.md`, in particular the 2026-11-14 row that drops CLI hook events in core.
+- `docs/spikes/phase2-cli-checks.md`, check C2 (2026-11-15, kiro-cli 3.3.0, iTerm2 3.7.7): `/tangent` creates a child `sess_*` directory with its own lease, the same lease pid as the parent and `parentSessionId` pointing to the parent. The tangent's turns and approvals go only to the child `messages.jsonl`. Leaving the tangent writes nothing and the child lease stays alive.
 - The existing code: `packages/core/src/work/session-origin.ts` (lease reading with a 4096-byte cap), `packages/streamdeck-plugin/src/focus-wiring.ts` (`createNodeLeaseFs`, name pattern `^[A-Za-z0-9_.-]{1,140}$`), `packages/core/src/stats/marquee.ts`, `packages/core/src/images/gauge.ts`, `packages/core/src/router/*`, `packages/core/src/renderer.ts`, `packages/core/src/store.ts`, `packages/core/src/layout/drawer-registry.ts`, `packages/core/src/automation/osa-error.ts` and `packages/streamdeck-plugin/src/executable-resolver.ts`.
 - `kiro-cli chat --help` on kiro-cli 3.3.0 (run on 2026-11-14, read-only) lists `--resume-id <SESSION_ID>`. It does not say which id form it accepts.
 - The musedeck reference (`/Users/akif/Projects/musedeck/musedeck`, Apache License 2.0 by its `LICENSE` header and `package.json`). Only its behavior is reused: a folder chooser with a remembered default location, then a new terminal window. Its code builds `osascript -e` shell strings with interpolated paths and is not copied.
+
+### Terms
+
+The design uses the glossary of `requirements.md`. The tangent update adds three terms:
+
+- **Tangent_Dir**: a Session_Dir whose `session.json` has a string `parentSessionId` and no `_meta.kiro.executionTarget` object. It is never a Live_CLI_Session and never a Past_CLI_Session.
+- **Tangent_Child**: a Tangent_Dir whose `parentSessionId` names a Live_CLI_Session P and whose CLI_Lease `pid` is running and equals the Lease `pid` of P.
+- **Session_Group**: a Live_CLI_Session with all its Tangent_Childs. Each card stands for one Session_Group.
 
 ### Design decisions the owner should know about
 
@@ -38,7 +47,7 @@ These go beyond or sharpen the approved requirements.
 | `session.json` size cap | 64 KiB | All 583 `session.json` files on the owner's disk are below 16 KiB (`find -size`, 2026-11-14). |
 | `messages.jsonl` line cap | 1 MiB | A line longer than this is dropped and the reader resyncs at the next newline. Approval and turn records are small. |
 | `messages.jsonl` read chunk | 256 KiB per read, with a yield to the event loop between chunks | A first read of a large log must not block (R5.6, R6.6). |
-| Watch poll interval (always on) | 2000 ms | Leases, liveness and `messages.jsonl` of Live_CLI_Sessions (R6.9). The pulse then starts within 4 s of an approval record (R23.4). The IDE live test saw 4 to 5 s with a 1 s logger, so 2 s adds at most one poll. |
+| Watch poll interval (always on) | 2000 ms | Leases, liveness, the `session.json` of each CLI_Lease Session_Dir (cached, to find Tangent_Dirs) and the `messages.jsonl` of every Session_Group member (R6.9, R7.16). The pulse then starts within 4 s of an approval record (R23.4). The IDE live test saw 4 to 5 s with a 1 s logger, so 2 s adds at most one poll. |
 | Process-table read | on demand: when a new CLI lease pid appears, and at most every 10 s for a lease whose owner is unresolved | The owner and tty of a live pid do not change, so they are cached per `(sessionId, pid)`. Liveness uses `process.kill(pid, 0)`, which starts no process. |
 | Drawer refresh interval | 2000 ms for ordering and live `session.json` reads; 10 s for the past-session scan and the terminal tab list | R9.7 and R26.2. The past list changes only when a session closes, and the tab list is used only to choose which Terminal_App to ask first. A press always reads fresh tab data. |
 | Contributed-key animation tick | 100 ms | Blink is 5 ticks per frame (500 ms, R10.4). The marquee moves `MARQUEE_STEP_PX` (5 px) per tick. Identical consecutive frames are not written, so static cards cost no writes. |
@@ -123,7 +132,7 @@ Dependency rules:
 
 At start-up `plugin.ts` creates the `DrawerRegistry`, calls `installCliDrawer({ registry, host, automation, logger, ... })`, and only then creates the `DeckStore` (R1.1). `installCliDrawer` contributes the Kiro_CLI_Drawer page and the `model` sub-page and returns a handle that starts the `CliWatcher`.
 
-The watcher polls every 2000 ms. It scans leases, checks pid liveness, resolves new pids through one `ps` read, and feeds each live session's `messages.jsonl` through its per-path `LogTracker`. It derives every Card_State. When the set of Waiting_Sessions becomes non-empty or empty, it calls `host.setAlert('kiro-cli', on)`. The core then shows or hides the Working_CLI_Key on the Working_Screen. The contributor plays or stops the Approval_Pulse through the opener surface that the core hands it while the opener key is visible.
+The watcher polls every 2000 ms. It scans leases, checks pid liveness, reads the cached `session.json` facts of each CLI_Lease Session_Dir, splits the leases into Live_CLI_Sessions and Tangent_Childs, resolves new Live_CLI_Session pids through one `ps` read, and feeds the `messages.jsonl` of every Session_Group member through its per-path `LogTracker`. It derives every Card_State from the Session_Group. When the set of Waiting_Sessions becomes non-empty or empty, it calls `host.setAlert('kiro-cli', on)`. The core then shows or hides the Working_CLI_Key on the Working_Screen. The contributor plays or stops the Approval_Pulse through the opener surface that the core hands it while the opener key is visible.
 
 While the drawer is open, the watcher also reads live `session.json` files, scans past sessions every 10 s, and recomputes the order. The `CliDrawer` turns the ordered list into the nine slots and draws them through the drawer surface. A press on a contributed key reaches the core Router, which returns a `KEY` effect. `SlotAction` hands that effect to the `ContributionHost`, which calls `CliDrawer.onPress(keyId, nav)`. The handler focuses, opens a window, or runs the Send_Guard and types one Fixed_Command. It then asks the core to close the drawer, to open or close the `model` sub-page, or to stay.
 
@@ -151,14 +160,15 @@ packages/cli-drawer/
       lease.ts            parseLease
       process-tree.ts     parsePs, owningProcess, resolveTtys, normalizeTty
       log-records.ts      parseLine, applyRecord, reference model helpers
-      card-state.ts       cardState
+      card-state.ts       cardState, groupCardState
       past.ts             classifySessionJson
+      groups.ts           isTangentDir, linkGroups
       order.ts            orderCards, fillSlots
       badge.ts            timeBadge
       guard.ts            guardDecision, chooseSendTarget
       commands.ts         FixedCommand, buildKeystrokes, buildNewSessionCommand, buildResumeCommand
       voice.ts            voiceStep
-      tangent.ts          tangentStep
+      tangent.ts          tangentStep, tangentKeyView
       paging.ts           modelPages, pageOfModel
       catalogue.ts        parseCatalogue, formatCatalogue
       quoting.ts          shellQuote, appleScriptLiteral
@@ -384,14 +394,32 @@ function resolveTtys(leases: readonly { sessionId: string; pid: number }[], rows
 - One `execFile('/bin/ps', ['-axo', 'pid=,ppid=,tty=,comm='])` at a time (R26.5), timeout 3000 ms, output cap 4 MiB. `comm` is the rest of the line after three columns, so names with spaces parse. The match uses the base name of `comm` equal to `kiro-cli`.
 - `owningProcess` walks parents of the lease pid (strict ancestors, R4.1, R4.2) with a visited set and a depth limit of 64. It returns the **topmost** ancestor whose base name is `kiro-cli` ("nearest the shell"). No such ancestor, or a null tty, gives a session with no Session_TTY (R4.3).
 - `resolveTtys` groups live sessions by tty. A tty with two or more sessions is Ambiguous_TTY for each of them (R4.4). The map is keyed by Session_Id (R4.6).
+- The watcher passes only Live_CLI_Sessions to `resolveTtys`, never a Tangent_Child or an ignored Tangent_Dir. A Tangent_Child shares the parent's Lease `pid` and so its tty; passing it would mark every parent with a tangent as Ambiguous_TTY. A Tangent_Child gets no Session_TTY and no `ps` read (R7.19).
 - Results are cached per `(sessionId, pid)`. A new pair triggers a `ps` read on the next poll. An unresolved pair retries at most every 10 s.
 - `normalizeTty` accepts `^(?:/dev/)?(tty[A-Za-z0-9]{1,12})$` and returns the bare name. Tab ttys from iTerm2 and Terminal.app pass through the same function before comparison (R4.5).
 
-#### SessionLocator and session.json reader (R5, R7.9, R7.11)
+#### SessionLocator and session.json reader (R5, R7.9, R7.11, R7.16)
 
 - `locate(sessionId)` lists the workspace directories of `~/.kiro/sessions` (dirents that are directories, names other than `cli`, not starting with `.`) and returns the first `<ws>/<sessionId>` that is a directory. The hash is never computed (R5.1). Found paths are cached per id. A miss is retried on the next poll.
-- `readSessionJson(dir)` reads `session.json` at most once per `(path, mtimeMs, size)`, refuses files over 64 KiB, and extracts only: `title` (string), `lastModifiedAt` (string), `workspacePaths[0]` (string), `modelId` (string), `parentSessionId` (present or not), and whether `_meta.kiro.executionTarget` is a non-null, non-array object.
-- A live session whose `session.json` has `parentSessionId` and no marker is dropped from the card list (R7.11).
+- `readSessionJson(dir)` reads `session.json` at most once per `(path, mtimeMs, size)`, refuses files over 64 KiB, and extracts only: `title` (string), `lastModifiedAt` (string), `workspacePaths[0]` (string), `modelId` (string), `parentSessionId` (a string that passes `isValidSessionId`, else null), and whether `_meta.kiro.executionTarget` is a non-null, non-array object.
+- The watcher calls `readSessionJson` for the Session_Dir of every CLI_Lease with a running pid on every poll, also while the drawer is closed, because a Tangent_Dir is known only from its `session.json` (R7.16). The cache keeps this to one `stat` per lease per poll while the file is unchanged.
+- A missing or unreadable `session.json` gives no `parentSessionId`, so the lease counts as a Live_CLI_Session until a readable file says otherwise.
+
+#### Tangent linking (R7.9, R7.11, R7.17, R7.19, R7.20)
+
+```ts
+interface LeaseFacts { sessionId: string; pid: number; parentSessionId: string | null; hasMarker: boolean }
+function isTangentDir(f: Pick<LeaseFacts, 'parentSessionId' | 'hasMarker'>): boolean;  // parentSessionId !== null && !hasMarker
+function linkGroups(leases: readonly LeaseFacts[]):
+  { groups: ReadonlyMap<string, readonly string[]>; ignored: readonly string[] };       // parent Session_Id -> child Session_Ids
+```
+
+- Input: every CLI_Lease whose pid is running, with its `session.json` facts.
+- Every lease that is not a Tangent_Dir is a Live_CLI_Session and gets a group, at first with no children.
+- A Tangent_Dir T joins the group of P only if `T.parentSessionId` equals the Session_Id of a Live_CLI_Session P and `T.pid === P.pid` (Tangent_Child glossary entry). Otherwise T goes to `ignored`: no card, no part in any Card_State, no part in the Approval_Pulse (R7.17). A tangent whose parent is itself a Tangent_Dir names no Live_CLI_Session and is ignored too. Nested tangents were not observed in check C2.
+- Children are sorted by Session_Id, so the result does not depend on the readdir order.
+- Only Live_CLI_Sessions become cards, enter the live list of the Send_Guard and `chooseSendTarget`, and receive card presses. A Tangent_Child Session_Dir is read and never written, focused or sent to; the parent stands in for it (R7.11, R7.20).
+- A Tangent_Child whose lease ends, or whose pid stops matching, leaves the group on the next poll. Its LogTracker entry is deleted.
 
 #### PastScanner (R5)
 
@@ -402,7 +430,7 @@ function classifySessionJson(text: string, maxBytes: number): Omit<PastEntry, 's
 
 - Runs on drawer open and every 10 s while open (R26.2), never while closed (R26.1).
 - Lists `~/.kiro/sessions/<ws>/` dirents that are directories with names starting `sess_` that pass `isValidSessionId`, then stats `<dir>/session.json`. Unchanged `(path, mtimeMs, size)` reuses the cached classification (R5.6). All reads are async.
-- `classifySessionJson` returns an entry only if the text is at most 64 KiB, parses to an object, has `_meta.kiro.executionTarget` as an object, and has a string `lastModifiedAt` that `Date.parse` accepts (R5.2, R5.4). It ignores `status`, `.lock` files and `source` (R5.2). A directory with `parentSessionId` and no marker fails the marker test (R7.11).
+- `classifySessionJson` returns an entry only if the text is at most 64 KiB, parses to an object, has `_meta.kiro.executionTarget` as an object, and has a string `lastModifiedAt` that `Date.parse` accepts (R5.2, R5.4). It ignores `status`, `.lock` files and `source` (R5.2). A Tangent_Dir has no marker, so it fails the marker test and never becomes a past card, whether its lease is alive or not (R7.11).
 - A Session_Id that is also live is not listed as past (Past_CLI_Session definition, R9.6).
 - `pastSessionsFolder` in `cli.json` (absolute path, default absent) enables the workspace filter of R5.7: only entries with `folder === pastSessionsFolder` are kept. With no setting, past CLI sessions from all folders are shown (Open Question 10).
 
@@ -425,7 +453,7 @@ The tracker keeps per absolute path `{ mtimeMs, size, offset, remainder, state }
 - `size < offset`, or the same size with a new `mtimeMs`: discard the entry and read from the start (R6.7).
 - A missing file gives `{ openApprovals: ∅, lastTurn: null }` (R7.5).
 
-The tracker reads only `<located dir of the lease Session_Id>/messages.jsonl` (R7.9), and only for Live_CLI_Sessions (R6.8). It runs every watch poll, also while the drawer is closed (R6.9). An entry is deleted when its session stops being live, so the cache does not grow.
+The tracker reads, for each Session_Group, `<located dir of the lease Session_Id>/messages.jsonl` and `<located dir of each Tangent_Child>/messages.jsonl` (R7.9). Check C2 showed that a tangent's turns and approvals are written only to the child file. Each child file has its own cache entry keyed by its absolute path, with the same rules as above (R7.16), so a parent and its children never share an offset or a state. The tracker reads no file of a past session (R6.8) and no file of an ignored Tangent_Dir (R7.17). It runs every watch poll, also while the drawer is closed (R6.9, R7.16). An entry is deleted when its session stops being live or a child leaves its group, so the cache does not grow.
 
 #### Card state (R7)
 
@@ -435,6 +463,12 @@ function cardState(i: { live: boolean; lastTurn: LogState['lastTurn']; openAppro
 ```
 
 `live === false` gives `past` (only for entries from the PastScanner; a dead lease is not live, R7.6). Live with `lastTurn === 'turn_start'` gives `waiting` when `openApprovals > 0`, else `working`. Live otherwise gives `idle` (R7.1 to R7.5). `session.json` `status` is not an input (R7.7). The state is kept between polls because it is derived from the cached tracker state (R7.8). `/compact` and `/tangent` write no turn record, so they leave the state unchanged with no special rule (R7.10). No timeout returns a working card to idle (Open Question 21).
+
+```ts
+function groupCardState(members: readonly LogState[]): Exclude<CardState, 'past'>;  // members[0] is the parent
+```
+
+The Card_State of a Live_CLI_Session is the combined state of its Session_Group (R7.13 to R7.15). Each member's own `messages.jsonl` state goes through `cardState` with `live: true`. The group is `waiting` if any member is `waiting`, else `working` if any member is `working`, else `idle`. So an approval in a tangent makes the parent card blink, and an open turn in either file makes it show `WORKING`. A member counts as `waiting` only when its own file has an Open_Turn and an Open_Approval; an open approval in one file never combines with an open turn in another. With no children, `groupCardState([s])` equals `cardState(s)`, so the single-session rule above is unchanged. The watcher uses `groupCardState` for every card and for the Waiting_Session set.
 
 #### Ordering and slots (R9)
 
@@ -463,7 +497,7 @@ function timeBadge(ageMs: number): string;
 - A name wider than the window scrolls with the core marquee constants (`MARQUEE_STEP_PX`, `MARQUEE_GAP_PX`, `MARQUEE_HOLD_FRAMES`) while the drawer is open (R10.3).
 - `frame(tick)` for a card combines the name offset `tick mod nameFrames`, the blink phase `floor(tick / 5) mod 2` for `waiting` (R10.4), and the strip phase `tick mod stripFrames` for `working` (R10.5). Frames are cached per `(name, state, offsets)`, so a tick builds no new SVG after the first cycle.
 - Model cards use the same builder with the short name (`model_name`, else `model_id`) and the rate line (`formatRate(rate_multiplier)`, for example `1.3x`; unknown draws nothing). The current model gets a lavender `#c9a7ff` inner outline (R19.5, R19.6).
-- Voice shows the `voice` art in the normal state and a placeholder `REC` with a red dot in the REC state. Tangent shows `Tangent` or `TANGENT` (R8.5).
+- Voice shows the `voice` art in the normal state and a placeholder `REC` with a red dot in the REC state. Tangent shows `Tangent` in the off state and `↯ TANGENT` in the on state (R8.5, R22.2). The ↯ mark is drawn as an SVG path, not as a text glyph, because the key font may lack U+21AF. The Tangent key reuses the card blink frames and the working strip (see "Tangent toggle").
 
 #### Terminal adapters (R12, R13, R14, R16)
 
@@ -555,7 +589,23 @@ function tangentStep(flags: ReadonlySet<string>, e:
   | { type: 'ended'; sessionId: string }): [ReadonlySet<string>, FixedCommand[]];
 ```
 
-A passing press sends `[tangent]` and flips the flag of the target (R22.1). A failing press changes nothing (R22.3). `ended` removes the flag (R22.4). The key shows `TANGENT` when the flag is set for the display target: the last Send_Target if it is still live, else the newest live session with a tty (R22.2). A `/tangent` typed by hand is not seen (R22.5, Open Question 16).
+A passing press sends `[tangent]` and flips the flag of the target (R22.1). A failing press changes nothing (R22.3). `ended` removes the flag (R22.4). The key shows `TANGENT` when the flag is set for the display target: the last Send_Target if it is still live, else the newest live session with a tty (R22.2). The target is always a Live_CLI_Session, never a Tangent_Child (R7.20).
+
+The flag changes only on deck presses (R22.5, owner decision 2026-11-15). Check C2 showed that leaving a tangent writes no record and the child lease stays alive, so the deck cannot read from disk whether the CLI is in a tangent. A `/tangent` typed by hand makes the flag drift from the CLI. The README states this (R22.6). Whether new turns should correct the flag is Open Question 22, deferred.
+
+```ts
+interface TangentKeyView { on: boolean; activity: 'blink' | 'strip' | 'none' }
+function tangentKeyView(i: {
+  flag: boolean;                                   // tangent flag of the display target
+  children: readonly LogState[];                   // Tangent_Childs of the display target
+}): TangentKeyView;
+```
+
+- `on` is the flag (R22.2).
+- `activity` is `blink` when any child has an Open_Turn and an Open_Approval (R22.7), else `strip` when any child has an Open_Turn (R22.8), else `none` (R22.9). It is computed from the child files only; the parent's own turns do not light the Tangent key.
+- `on` and `activity` are independent, so the key can show `↯ TANGENT` together with a blink or a strip (R22.10). `activity` can also be set while `on` is false, for example after drift.
+- Rendering: `blink` uses the two card blink frames at 5 ticks per frame (500 ms, R10.4), with the label on top. `strip` uses the card working strip (R10.5). `none` is a static image.
+- The drawer plays the key through `KeySurface.play('cli.tangent', ...)` while the Kiro_CLI_Drawer page is shown, and replaces the animation on each watcher snapshot that changes the view. The Renderer's `keyAnimator.stopAll()` runs before the parent Screen is restored, and the surface drops writes once its view ended, so no Tangent key image is set after close (R22.11, decision 3).
 
 #### Compact (R21)
 
@@ -604,7 +654,7 @@ interface CliSnapshot {
 ```
 
 - One poll at a time (`singleFlight`). A tick that finds the previous poll still running is skipped (R26.5).
-- Closed drawer: lease scan, liveness, `ps` on new pids, `messages.jsonl` tracking (R26.1).
+- Closed drawer: lease scan, liveness, the cached `session.json` of each CLI_Lease Session_Dir, `ps` on new Live_CLI_Session pids, and `messages.jsonl` tracking for every Session_Group member (R26.1 as extended by R7.16). The `session.json` read keeps only the tangent facts while the drawer is closed; no title or folder is used then.
 - Open drawer: additionally live `session.json`, Activity_Time stats, the past scan and the tab list at the intervals above (R26.2).
 - Child processes: `/bin/ps`, `/usr/bin/osascript` and `kiro-cli chat --list-models`, all with argv arrays and no shell (R26.4, R27.2). The only shell command is the one the new terminal window runs (R13, R15).
 - Changes in the waiting set call `host.setAlert('kiro-cli', waiting)` at most once per change (R23.1, R23.2, R23.4 to R23.8). The watcher dispatches no work event to the store (R24.1).
@@ -614,6 +664,7 @@ interface CliSnapshot {
 - `onOpenerShow(surface)`: if `waiting`, `surface.play(pulse)`; otherwise nothing. The core calls it whenever the opener key becomes visible: on the home page, and on the Working_Screen while the alert is set.
 - A watcher change to `waiting === false` calls `surface.stop()` within the same poll, so the pulse ends within one poll interval (R23.2). On the Working_Screen the core also drops the key from the view on `ALERT off`, so the scene tile returns (R23.6, R23.8).
 - A press on the opener opens the drawer with or without a running pulse, because the opener keeps `kind: 'opener'` (R23.3, R23.7).
+- `waiting` is true when any Live_CLI_Session has the group Card_State `waiting`, so an Open_Approval in a Tangent_Child counts (R23.10). Child files are polled at the same 2000 ms interval as parent files, also while the drawer is closed, so the pulse starts within two poll intervals of a child approval record (R23.11). The pulse stops when no member of any Session_Group still meets R7.13 (R23.12).
 
 #### Settings (R14, R5.7, Open Question 13)
 
@@ -656,8 +707,9 @@ Title `Kiro CLI`. Texts are fixed and contain no session data:
 | `LiveLease` | `{ sessionId; pid; parentPid }` | `model/lease.ts` |
 | `ProcRow` | `{ pid; ppid; tty; comm }` | `model/process-tree.ts` |
 | `LogState` cache entry | per absolute path `{ mtimeMs; size; offset; remainder; state: { openApprovals: Set<toolCallId>; lastTurn } }` | `io/log-tracker.ts` |
-| `SessionJsonFacts` cache entry | per absolute path `{ mtimeMs; size; title; lastModifiedAt; folder; modelId; hasParent; hasMarker }` | `io/session-json.ts` |
-| `LiveSession` | `{ sessionId; pid; tty; ambiguous; app; state; activityMs; title; folder; modelId }` | `drawer/watcher.ts` |
+| `SessionJsonFacts` cache entry | per absolute path `{ mtimeMs; size; title; lastModifiedAt; folder; modelId; parentSessionId: string \| null; hasMarker }` | `io/session-json.ts` |
+| `LeaseFacts` | `{ sessionId; pid; parentSessionId; hasMarker }` | `model/groups.ts` |
+| `LiveSession` | `{ sessionId; pid; tty; ambiguous; app; state; activityMs; title; folder; modelId; children: readonly { sessionId; log: LogState }[] }`; `state` is the group Card_State | `drawer/watcher.ts` |
 | `PastEntry` | `{ sessionId; title; folder; lastModifiedMs; dir }` | `model/past.ts` |
 | `CatalogueItem` | `{ model_id; model_name; rate_multiplier }` | `model/catalogue.ts` |
 | `VoiceState` | `normal` or `{ rec; sessionId; since }` | `model/voice.ts` |
@@ -701,7 +753,7 @@ The prework classified each acceptance criterion. Criteria that only describe wi
 
 *For any* sequence of `messages.jsonl` lines (approval records with random `toolCallId`s, `user_input` interactions, `interaction_resolved` records, `turn_start` and `turn_end`, other record types such as `tombstone` and `assistant`, blank and malformed lines), *for any* split of the byte stream into append steps (including splits inside a line and inside a multi-byte character), *for any* interleaving of several such files, and *for any* truncate-and-rewrite step, the tracker state of each path after each step SHALL equal the reference model applied to the complete lines currently in that file: the open set is the `toolCallId`s of `tool_approval` pending records with no later `interaction_resolved` of the same id, and the last turn is the type of the last turn record.
 
-**Validates: Requirements 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 6.7, 7.8, 7.10, 29.3**
+**Validates: Requirements 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 6.7, 7.8, 7.10, 7.16, 29.3**
 
 ### Property 6: Card state rule
 
@@ -735,9 +787,9 @@ The prework classified each acceptance criterion. Criteria that only describe wi
 
 ### Property 11: Process and file access allow list
 
-*For any* sequence of watcher polls, drawer opens and closes, and key presses with mocked ports, every child process SHALL be `/bin/ps` with the fixed argument list, `/usr/bin/osascript` with `-l JavaScript -e <static script constant>` and data arguments, or the resolved `kiro-cli` path with exactly `chat --list-models -f json`; no process SHALL be started through a shell; no osascript call SHALL address a Terminal_App that the process table shows as not running; and while the drawer is closed, the only files read SHALL be lease files and `messages.jsonl` files of live sessions.
+*For any* sequence of watcher polls, drawer opens and closes, and key presses with mocked ports, every child process SHALL be `/bin/ps` with the fixed argument list, `/usr/bin/osascript` with `-l JavaScript -e <static script constant>` and data arguments, or the resolved `kiro-cli` path with exactly `chat --list-models -f json`; no process SHALL be started through a shell; no osascript call SHALL address a Terminal_App that the process table shows as not running; and while the drawer is closed, the only files read SHALL be lease files, the `session.json` of each CLI_Lease Session_Dir with a running pid, and the `messages.jsonl` files of Live_CLI_Sessions and their Tangent_Childs.
 
-**Validates: Requirements 2.2, 2.3, 26.1, 26.3, 26.4, 27.2**
+**Validates: Requirements 2.2, 2.3, 7.16, 26.1, 26.3, 26.4, 27.2**
 
 ### Property 12: Model_Id acceptance
 
@@ -753,9 +805,9 @@ The prework classified each acceptance criterion. Criteria that only describe wi
 
 ### Property 14: Tangent flag state machine
 
-*For any* sequence of Tangent presses (random targets, guard outcomes) and session endings, the flag of a session SHALL equal the parity of its passing presses since its last ending; each passing press SHALL send exactly `/tangent`; a failing press SHALL send nothing and change no flag; and an ended session SHALL have no flag.
+*For any* sequence of Tangent presses (random targets, guard outcomes), session endings and Tangent_Child record changes, the flag of a session SHALL equal the parity of its passing presses since its last ending; each passing press SHALL send exactly `/tangent`; a failing press SHALL send nothing and change no flag; a Tangent_Child record change SHALL change no flag; and an ended session SHALL have no flag.
 
-**Validates: Requirements 22.1, 22.2, 22.3, 22.4**
+**Validates: Requirements 22.1, 22.2, 22.3, 22.4, 22.5**
 
 ### Property 15: Model drawer paging
 
@@ -815,13 +867,31 @@ The prework classified each acceptance criterion. Criteria that only describe wi
 
 *For any* interleaving of view changes (drawer open, sub-page open and close, BACK, CLOSE_DRAWER, KEYS_LOST, WORK_START, alert on and off), contributor calls (`setImage`, `play`, `stop`) and animator ticks, with deck writes that resolve in random order, the recording deck SHALL receive no write to a contributed key or opener key that carries a render epoch older than the view in which that write is issued, and after a view that showed a contributed page ends, no write for that page's keys SHALL be issued.
 
-**Validates: Requirements 10.8, 25.4, 31.1, 31.3**
+**Validates: Requirements 10.8, 22.11, 25.4, 31.1, 31.3**
 
 ### Property 25: Logs carry no session data above debug
 
 *For any* generated session data (titles, folder paths, Session_Ids, lease tokens, `instanceId`s, `hostId`s, prompt and message text) run through the watcher and every key flow with a recording logger, no info, warn or error line SHALL contain any of these values; no line at any level SHALL contain a token, `instanceId`, `hostId`, prompt text or `messages.jsonl` content; a log line about a typed command SHALL name only `voice`, `compact`, `tangent`, `model` or `enter`; and no card image SHALL contain message text.
 
 **Validates: Requirements 10.9, 28.2, 28.3, 28.4**
+
+### Property 26: Session_Group card state
+
+*For any* Session_Group (a parent and zero or more Tangent_Childs) and *for any* sequence of Turn_Records and approval records per member, the Card_State of the parent SHALL be `waiting` if and only if at least one member has an Open_Turn and at least one Open_Approval in its own `messages.jsonl`; otherwise `working` if and only if at least one member has an Open_Turn; otherwise `idle`; a group with no children SHALL get the same state as `cardState` of the parent alone; and the parent SHALL be a Waiting_Session if and only if its group state is `waiting`.
+
+**Validates: Requirements 7.13, 7.14, 7.15, 7.18, 23.10**
+
+### Property 27: Tangent_Child linking
+
+*For any* set of live CLI leases with `session.json` facts (random Session_Ids, pids, `parentSessionId` values that name a live parent, a Tangent_Dir, a dead session or nothing, with and without the `_meta.kiro.executionTarget` marker), `linkGroups` SHALL make every lease that is not a Tangent_Dir a Live_CLI_Session with its own group; SHALL put a Tangent_Dir into the group of P if and only if its `parentSessionId` equals the Session_Id of the Live_CLI_Session P and its Lease `pid` equals the Lease `pid` of P; SHALL ignore every other Tangent_Dir; SHALL give no Tangent_Dir a card, a past entry or a place in the live list used by `chooseSendTarget` and `guardDecision`; SHALL return the same groups for any order of the input; and adding Tangent_Childs to the input SHALL NOT change the ttys or Ambiguous_TTY flags that `resolveTtys` reports for the Live_CLI_Sessions.
+
+**Validates: Requirements 7.9, 7.11, 7.17, 7.19, 7.20**
+
+### Property 28: Tangent key display
+
+*For any* tangent flag value and *for any* list of Tangent_Child log states of the display target, `tangentKeyView` SHALL report `on` equal to the flag; SHALL report `blink` if and only if at least one child has an Open_Turn and an Open_Approval; SHALL report `strip` if and only if no child qualifies for `blink` and at least one child has an Open_Turn; SHALL report `none` otherwise; and the activity SHALL NOT depend on the flag, nor the flag on the activity.
+
+**Validates: Requirements 22.2, 22.7, 22.8, 22.9, 22.10**
 
 ## Error Handling
 
@@ -848,6 +918,7 @@ The prework classified each acceptance criterion. Criteria that only describe wi
 | A contributor throws in `onPress`, `onShow` or `imageFor` | `ContributionHost` try/catch | `onPress` maps to `alert` with one warning; a throwing `imageFor` falls back to the placeholder. The core keeps running. |
 | `cli.json` invalid | settings validator | Invalid fields use defaults, one warning naming the field (R14.3). |
 | Two `kiro-cli` processes on one tty | Ambiguous_TTY | Refuse focus and send (Open Question 14, check task C6). |
+| Tangent_Dir whose parent is not live, or whose Lease `pid` differs from the parent's | `linkGroups` | Ignored: no card, no part in any Card_State or the Approval_Pulse, no file read beyond its `session.json` (R7.17). One debug line per Session_Id, not repeated while unchanged. |
 
 Errors never carry stderr text, arguments, titles or paths into a notification or an info-level log. `classifyOsaError` already returns messages with the exit code only.
 
@@ -861,7 +932,7 @@ vitest one-shot (`npm test`, `npm run test:fast`) and fast-check, as in core. Te
 
 - Each correctness property above is implemented by **one** fast-check property test with at least 100 runs (`numRuns: 100` or more).
 - Each test carries the tag comment `// Feature: phantomdeck-cli, Property <n>: <property title>`.
-- Generators: lease directories with garbage and oversize files; process forests with cycles; `messages.jsonl` record streams with arbitrary byte splits (multi-byte titles included); session lists with duplicate ids and equal times; router event sequences over a layout with one contributed drawer and one sub-page; deck writes that resolve in random order.
+- Generators: lease directories with garbage and oversize files; process forests with cycles; lease sets with Tangent_Dirs that have matching, orphaned, mismatched-pid and nested parents; `messages.jsonl` record streams with arbitrary byte splits (multi-byte titles included); session lists with duplicate ids and equal times; router event sequences over a layout with one contributed drawer and one sub-page; deck writes that resolve in random order.
 - Property 5 uses a whole-file reference model; Property 23 keeps a frozen copy of the pre-change `route` and `resolveView` in `packages/core/test/fixtures/legacy-router.ts` as its oracle.
 - Property 17 uses a pure reference decoder for AppleScript string literals in the test folder. Property 18 uses a pure POSIX single-quote word splitter and the real `/bin/sh`.
 - A bug found by a property is recorded by the owner in `docs/kiro-usage-journal.md` with the date (R29.5).
@@ -873,6 +944,7 @@ vitest one-shot (`npm test`, `npm run test:fast`) and fast-check, as in core. Te
 - Fake-port flows: live card focus, ambiguous and not-found cases, drawer close after each card press (R12); past card resume command, invalid folder, missing `kiro-cli` (R13); preferred terminal fallback and the warning (R14); folder chooser cancel and default location (R15); Compact, Voice and Tangent keep the drawer open (R25.3); model press returns to the drawer, guard failure stays (R19.8, R19.9); catalogue cache and one run per open, loading tiles, failure notification (R20.1, R20.4 to R20.6); permission errors map to the named notification and `showAlert` (R17.5).
 - Ordering of the guard: the mocked port log shows focus, settle delay, fresh lease check, fresh `frontTab`, then `sendFixed` (R16.4).
 - Watcher: poll interval with a fake timer while the drawer is closed (R6.9); past scan and tab list only while open (R26.2); single flight (R26.5); alert on and off calls (R23.1, R23.2, R23.4, R23.8); no store work events (R24.1).
+- Tangent sessions, with a fake disk shaped like check C2 (parent and child leases with one pid, child `parentSessionId`, no child marker): the child gets no card and the parent card shows the child's `working` and `waiting` (R7.11, R7.13, R7.14); a child approval written while the drawer is closed starts the pulse within two polls (R23.11), and resolving it stops the pulse (R23.12); the parent keeps its tty and is not Ambiguous_TTY (R7.19); a Tangent key press sends to the parent tab (R7.20); the Tangent key shows `↯ TANGENT` with a blink or a strip and stops on drawer close (R22.7 to R22.11).
 - Cards: bone frame present, blink frames alternate every 5 ticks, working strip moves, idle label, past badge, name fallback, marquee only for wide names (R10).
 - Core: `KeyAnimator` dedupe and skip-when-pending; `ContributionHost` ignores `nav` calls with an old token; existing core router, view, renderer and scheduler tests keep passing unchanged (R31.9).
 - Source scans: `scanCliReferences` over `packages/core/src` (R1.3, R31.8); `scanSources` hygiene over all packages (R28.1); script constants in `mac/scripts.ts` contain no `${`; `keystroke(` and `keyCode(` appear only in `SEND_FIXED`; no `createServer`, `listen(` or `net.` in `packages/cli-drawer/src` (R27.1); `appleScriptLiteral` and `shellQuote` are the only quoting helpers (R27.3, R27.5); no `kiro-cli` process with `acp` or `serve` arguments (R2.3).
@@ -885,7 +957,7 @@ These become explicit tasks. Each records the date (from `date`), the Kiro and k
 | Id | Check | Open question |
 |---|---|---|
 | C1 | Owner live CLI turn test from `docs/spikes/phase2-cli-ide-signals.md` ("Owner test"): one prompt with a held approval and one Ctrl+C. Confirms `working`, `waiting` and the return to `idle` on the deck. | 19 |
-| C2 | `/tangent` in a CLI session with one prompt and one tool approval inside the tangent: which `messages.jsonl` receives the turn and approval records. | 20 |
+| C2 | Done (2026-11-15, kiro-cli 3.3.0, iTerm2 3.7.7). `/tangent` in a CLI session with one prompt and one tool approval inside the tangent: the turn and approval records went only to the child `messages.jsonl`; the child has its own lease with the parent's pid; leaving the tangent wrote nothing. The design follows it in "Tangent linking", "LogTracker" and "Card state". | 20 (resolved) |
 | C3 | `kiro-cli chat --resume-id` with `sess_<uuid>` and with the bare uuid on the installed kiro-cli. Sets the default `resumeIdForm`. | 13 |
 | C4 | A fresh CLI session after the next Kiro or kiro-cli update still has `_meta.kiro.executionTarget`. | 11 |
 | C5 | Focus by tty on real windows: iTerm2 with two windows and split panes, Terminal.app with two tabs. Also the first-run Automation and Accessibility prompts on a fresh permission state. | 5 |
@@ -909,12 +981,13 @@ These become explicit tasks. Each records the date (from `date`), the Kiro and k
 | 13 | Resume id form | `resumeIdForm` setting, default `session-id`. Check C3. |
 | 14 | Two `kiro-cli` on one tty | Refuse, as required. Check C6. |
 | 15 | Art | Proposal: reuse `new_session` and `voice`; placeholders for the rest. Owner decision on finished art. |
-| 16 | Toggle drift | Decision: accept. The Voice timeout and the clear-on-end rules bound the drift. No long press (not required). |
+| 16 | Voice state drift (tangent part resolved by R22.5) | Decision: accept. The Voice timeout and the clear-on-end rules bound the drift. No long press (not required). |
 | 17 | Voice guard failure in REC | Keep REC (R18.4). |
 | 18 | Card name source | `title` first (R10.2). One function `cardName()` holds the rule. |
 | 19 | Live CLI turn | Check C1. |
-| 20 | Tangent directory | Check C2. The design follows only the lease directory (R7.9). |
+| 20 | Tangent directory | Resolved by check C2 and the owner decision of 2026-11-15. A Tangent_Child gets no card and adds its state to the parent card, the Approval_Pulse and the Tangent key (R7.9 to R7.11, R7.13 to R7.20, R22, R23.10 to R23.12). |
 | 21 | Open turn with no end | Decision: no timeout. A dead lease pid covers a killed process (R7.6). |
+| 22 | Tangent drift correction | Deferred. The design keeps the press-only flag of R22.5. Owner question: should a new `turn_start` in a Tangent_Child set the flag, and a new `turn_start` in the parent clear it? The watcher already tracks both files, so the change would stay inside `tangentStep` and its property. |
 
 ## Deviations to record with the tasks
 
@@ -937,7 +1010,7 @@ Each line goes into `docs/spec-deviations.md` in the task that implements it:
 | R4 | ProcessResolver; Properties 2, 3 |
 | R5 | SessionLocator, PastScanner; Property 4 |
 | R6 | LogTracker; Property 5 |
-| R7 | LogTracker, card state; Properties 5, 6; check C1, C2 |
+| R7 | LogTracker, Tangent linking, card state; Properties 5, 6, 26, 27; check C1, C2 |
 | R8 | Drawer pages; Property 7; layout example |
 | R9 | Ordering; Property 7 |
 | R10 | Card rendering; Properties 24, 25; examples |
@@ -952,8 +1025,8 @@ Each line goes into `docs/spec-deviations.md` in the task that implements it:
 | R19 | Model drawer; Properties 15, 21 |
 | R20 | Catalogue; Property 16; examples |
 | R21 | Compact; examples |
-| R22 | Tangent; Property 14 |
-| R23 | Approval_Pulse, X5; Property 22; examples; check C10 |
+| R22 | Tangent; Properties 14, 24, 28; examples |
+| R23 | Approval_Pulse, X5; Properties 22, 26; examples; check C10 |
 | R24 | Watcher (no work events); core origin gate (existing) |
 | R25 | Router rules; Properties 21, 24 |
 | R26 | Watcher loop and limits; Property 11 |
