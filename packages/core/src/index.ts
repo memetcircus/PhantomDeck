@@ -31,7 +31,7 @@ export { createSessionOriginClassifier, LEASE_MAX_BYTES } from "./work/session-o
 export type { LeaseFs, SessionOrigin, SessionOriginClassifier } from "./work/session-origin";
 export type { HookServer, HookServerOptions } from "./hooks/server";
 export { DeckStore } from "./store";
-export type { DeckStoreOptions, HookEvent, Mood, RunEffect, StoreSnapshot } from "./store";
+export type { DeckStoreOptions, HookEvent, Mood, PressEffect, RunEffect, StoreSnapshot } from "./store";
 export { resolveView } from "./router/view";
 export type { Cell } from "./router/view";
 export { createKeyImageResolver } from "./images/key-image";

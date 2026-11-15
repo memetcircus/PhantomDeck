@@ -53,6 +53,16 @@ describe("ContributionHost.press", () => {
     expect(calls).toEqual([KEY_ID]);
   });
 
+  it("DeckStore.press returns the KEY effect of a custom key and keeps it out of onEffect", () => {
+    const registry = new DrawerRegistry(LAYOUT, { iconsDir: ICONS_DIR, flowIds: ACTION_IDS });
+    registry.contributeDrawer({ drawer: DRAWER, page: page(), onPress: () => ({ feedback: "ok" }) });
+    const effects: unknown[] = [];
+    const store = new DeckStore({ registry, phase: 2, now: () => 0, onEffect: (e) => effects.push(e) });
+    store.press(OPENER);
+    expect(store.press(posOfIndex(1))).toEqual(EFFECT);
+    expect(effects).toEqual([]);
+  });
+
   it("nav.close dispatches CLOSE_DRAWER and shows the parent screen", async () => {
     const { host, store } = setup((_id, nav) => {
       nav.close();

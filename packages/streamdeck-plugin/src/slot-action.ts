@@ -1,6 +1,6 @@
 import { action, SingletonAction } from "@elgato/streamdeck";
 import type { KeyDownEvent, KeyUpEvent, WillAppearEvent, WillDisappearEvent } from "@elgato/streamdeck";
-import type { KeyRegistry, FlowResult, Pos, RunEffect } from "@phantomdeck/core";
+import type { KeyRegistry, FlowResult, Pos, PressEffect, RunEffect } from "@phantomdeck/core";
 import type { KeyHandle, PluginDeckPort } from "./deck-port";
 import type { PhoneRecGesture } from "./phone-rec-gesture";
 
@@ -25,12 +25,14 @@ export interface SlotActionOptions {
   store: {
     keyAppeared(pos: Pos): void;
     keyLost(pos: Pos): void;
-    press(pos: Pos): RunEffect | undefined;
+    press(pos: Pos): PressEffect | undefined;
   };
   registry: KeyRegistry;
   deck: PluginDeckPort;
   /** Runs the effect returned by the store and presents its feedback on the pressed key. */
   runner?: { run(actionId: string): Promise<FlowResult> };
+  /** Receives a `KEY` effect of a contributed key (`ContributionHost`, design X1). */
+  contributions?: { press(effect: KeyEffect): Promise<FlowResult> };
   /** Defers the Phone Rec action until release so a long hold can open QR setup. */
   phoneGesture?: PhoneRecGesture;
   /** Called after a key is registered and the store knows it, so the plugin can draw it. */
@@ -47,8 +49,14 @@ export async function applyFlowFeedback(
   else if (result.feedback === "alert") await deck.showAlert(pos);
 }
 
+type KeyEffect = Extract<PressEffect, { type: "KEY" }>;
+
 function isRunEffect(value: unknown): value is RunEffect {
   return typeof value === "object" && value !== null && (value as { type?: unknown }).type === "RUN";
+}
+
+function isKeyEffect(value: unknown): value is KeyEffect {
+  return typeof value === "object" && value !== null && (value as { type?: unknown }).type === "KEY";
 }
 
 /** Stream Deck coordinates to a grid position. Undefined for anything off the 5x3 grid. */
@@ -103,6 +111,10 @@ export class SlotAction extends SingletonAction {
     const pos = toPos(ev.payload.coordinates);
     if (pos === undefined) return;
     const effect = this.opts.store.press(pos);
+    if (isKeyEffect(effect)) {
+      this.pressContributed(effect, pos);
+      return;
+    }
     if (!isRunEffect(effect) || this.opts.runner === undefined) return;
     if (effect.action === "rec.phone" && this.opts.phoneGesture !== undefined) {
       this.opts.phoneGesture.start(pos);
@@ -116,6 +128,15 @@ export class SlotAction extends SingletonAction {
     const ev = slotEvent(sdkEvent);
     const pos = toPos(ev.payload.coordinates);
     if (pos !== undefined) this.opts.phoneGesture.release(pos);
+  }
+
+  private pressContributed(effect: KeyEffect, pos: Pos): void {
+    if (this.opts.contributions === undefined) return;
+    void this.opts.contributions
+      .press(effect)
+      .then((result) => applyFlowFeedback(this.opts.deck, pos, result))
+      // ContributionHost.press never rejects; this guard protects the SDK callback from a custom host.
+      .catch(() => undefined);
   }
 
   private runEffect(actionId: string, pos: Pos): void {

@@ -16,6 +16,8 @@ export type HookEvent =
   | { type: "ACTIVITY"; id: SessionId };
 
 export type RunEffect = Extract<Effect, { type: "RUN" }>;
+/** What a key press can return: a `RUN` effect, or a `KEY` effect for a contributed `custom` key (X1). */
+export type PressEffect = NonNullable<Effect>;
 
 export interface StoreSnapshot {
   readonly router: RouterState;
@@ -98,7 +100,8 @@ export class DeckStore {
     return this.visible.has(posIndex(pos));
   }
 
-  press(pos: Pos): RunEffect | undefined {
+  /** `onEffect` sees only `RUN`; a `KEY` effect is returned for the caller to route (X1). */
+  press(pos: Pos): PressEffect | undefined {
     const effect = this.dispatch({ type: "PRESS", pos });
     this.settle();
     return effect;
@@ -163,19 +166,17 @@ export class DeckStore {
     this.settle();
   }
 
-  private dispatch(event: RouterEvent): RunEffect | undefined {
+  private dispatch(event: RouterEvent): PressEffect | undefined {
     const [next, effect] = route(this.router, event, this.layout, this.opts.phase);
     if (next.mode !== this.router.mode || next.drawer !== this.router.drawer) {
       this.epoch += 1;
       this.dirty = true;
     }
     this.router = next;
-    // A `KEY` effect (contributed custom key) is not handed on yet; SlotAction routes it in a later task.
-    if (effect !== null && effect.type === "RUN") {
-      this.opts.onEffect(effect);
-      return effect;
-    }
-    return undefined;
+    if (effect === null) return undefined;
+    // A `KEY` effect (contributed custom key) is not a flow; SlotAction hands it to the contribution host.
+    if (effect.type === "RUN") this.opts.onEffect(effect);
+    return effect;
   }
 
   /** Evaluate the open drawer's auto-close predicate, then notify once (R4.9). */

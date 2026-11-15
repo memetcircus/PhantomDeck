@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { DeckStore, DrawerRegistry, KeyRegistry, LAYOUT, posOfIndex } from "@phantomdeck/core";
-import type { FlowResult, Pos } from "@phantomdeck/core";
+import type { FlowResult, Pos, PressEffect } from "@phantomdeck/core";
 import { PluginDeckPort } from "../src/deck-port";
 import { SlotAction, toPos } from "../src/slot-action";
 import type { SlotEvent } from "../src/slot-action";
@@ -127,5 +127,61 @@ describe("SlotAction", () => {
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
     expect(runner.run).toHaveBeenCalledTimes(2);
     expect(feedback).toEqual({ ok: 1, alert: 1 });
+  });
+});
+
+/** **Validates: Requirements 31.2** (design X1) */
+describe("SlotAction routes contributed keys to the contribution host", () => {
+  const KEY: PressEffect = { type: "KEY", drawer: "kiro-cli", sub: null, keyId: "kiro-cli.custom" };
+  const RUN: PressEffect = { type: "RUN", action: "go" };
+
+  function hostSetup(effect: PressEffect, hostResult: FlowResult = { feedback: "ok" }) {
+    const feedback: string[] = [];
+    const registry = new KeyRegistry();
+    const deck = new PluginDeckPort(registry);
+    const store = { keyAppeared: () => {}, keyLost: () => {}, press: () => effect };
+    const runner = { run: vi.fn(async (): Promise<FlowResult> => ({ feedback: "alert" })) };
+    const host = { press: vi.fn(async (): Promise<FlowResult> => hostResult) };
+    const slot = new SlotAction({ store, registry, deck, runner, contributions: host });
+    const event = {
+      action: {
+        id: "k",
+        setImage: async () => {},
+        setTitle: async () => {},
+        showOk: async () => void feedback.push("ok"),
+        showAlert: async () => void feedback.push("alert"),
+      },
+      payload: { coordinates: { row: 0, column: 1 } },
+    } as unknown as WillAppearEvent & KeyDownEvent;
+    slot.onWillAppear(event);
+    const press = async () => {
+      slot.onKeyDown(event);
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    };
+    return { press, host, runner, feedback };
+  }
+
+  it("a KEY effect calls host.press once and shows its feedback; the runner is not used", async () => {
+    const { press, host, runner, feedback } = hostSetup(KEY, { feedback: "alert" });
+    await press();
+    expect(host.press).toHaveBeenCalledTimes(1);
+    expect(host.press).toHaveBeenCalledWith(KEY);
+    expect(runner.run).not.toHaveBeenCalled();
+    expect(feedback).toEqual(["alert"]);
+  });
+
+  it("an ignored KEY result shows no feedback", async () => {
+    const { press, host, feedback } = hostSetup(KEY, { feedback: "ignored" });
+    await press();
+    expect(host.press).toHaveBeenCalledTimes(1);
+    expect(feedback).toEqual([]);
+  });
+
+  it("a RUN effect runs through the runner as before and never reaches the host", async () => {
+    const { press, host, runner, feedback } = hostSetup(RUN);
+    await press();
+    expect(runner.run).toHaveBeenCalledWith("go");
+    expect(host.press).not.toHaveBeenCalled();
+    expect(feedback).toEqual(["alert"]);
   });
 });
