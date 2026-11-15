@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { DRAWER_IDS, PAGE_SIZE } from "./types";
-import type { KeyDef, Layout, Page } from "./types";
+import type { DrawerId, KeyDef, Layout, Page } from "./types";
 
 export interface LayoutProblem {
   /** Offending key id, or the page name (`home`, `drawer:<id>`) or `layout` for page-level problems. */
@@ -15,7 +15,8 @@ export interface LayoutProblem {
     | "no-flow"
     | "missing-target"
     | "exclude-count"
-    | "bad-phase";
+    | "bad-phase"
+    | "custom-placement";
   message: string;
 }
 
@@ -23,6 +24,8 @@ export interface ValidateOptions {
   iconsDir: string;
   /** Action ids that have a flow in the catalogue. */
   flowIds: ReadonlySet<string> | readonly string[];
+  /** Drawers whose page was contributed. Only these pages may hold `custom` keys. Default: none. */
+  contributedDrawers?: ReadonlySet<DrawerId> | readonly DrawerId[];
 }
 
 const EXTENSION = ".png";
@@ -32,9 +35,10 @@ export function validateLayout(layout: Layout, options: ValidateOptions): Layout
   const flowIds = new Set(options.flowIds);
   const known = new Set<string>(DRAWER_IDS);
 
-  const pages: Array<[string, Page, boolean]> = [["home", layout.home, false]];
+  const contributed = new Set<string>(options.contributedDrawers ?? []);
+  const pages: Array<[string, Page, boolean, boolean]> = [["home", layout.home, false, false]];
   for (const [drawerId, page] of Object.entries(layout.drawers)) {
-    pages.push([`drawer:${drawerId}`, page, true]);
+    pages.push([`drawer:${drawerId}`, page, true, contributed.has(drawerId)]);
   }
   for (const d of DRAWER_IDS) {
     if (!(d in layout.drawers)) {
@@ -45,7 +49,7 @@ export function validateLayout(layout: Layout, options: ValidateOptions): Layout
   const seen = new Set<string>();
   let excluded = 0;
 
-  const checkKey = (key: KeyDef, index: number, isDrawer: boolean): void => {
+  const checkKey = (key: KeyDef, index: number, isDrawer: boolean, isContributed: boolean): void => {
     if (seen.has(key.id)) {
       problems.push({ id: key.id, rule: "duplicate-id", message: `Duplicate key id "${key.id}"` });
     }
@@ -63,6 +67,9 @@ export function validateLayout(layout: Layout, options: ValidateOptions): Layout
     if ((key.kind === "action" || key.kind === "stat") && (key.action === undefined || !flowIds.has(key.action))) {
       problems.push({ id: key.id, rule: "no-flow", message: `Key "${key.id}" has no flow for action "${String(key.action)}"` });
     }
+    if (key.kind === "custom" && !isContributed) {
+      problems.push({ id: key.id, rule: "custom-placement", message: `Custom key "${key.id}" is only allowed in a contributed drawer page` });
+    }
     if (key.art !== undefined && !existsSync(join(options.iconsDir, key.art + EXTENSION))) {
       problems.push({ id: key.id, rule: "missing-art", message: `Key "${key.id}" art "${key.art}" not found in icons directory` });
     }
@@ -72,11 +79,11 @@ export function validateLayout(layout: Layout, options: ValidateOptions): Layout
     if (key.excludeFromAnimation) excluded += 1;
   };
 
-  for (const [name, page, isDrawer] of pages) {
+  for (const [name, page, isDrawer, isContributed] of pages) {
     if (page.length !== PAGE_SIZE) {
       problems.push({ id: name, rule: "page-size", message: `Page "${name}" has ${page.length} entries, expected ${PAGE_SIZE}` });
     }
-    page.forEach((key, index) => checkKey(key, index, isDrawer));
+    page.forEach((key, index) => checkKey(key, index, isDrawer, isContributed));
   }
 
   if (excluded !== 2) {

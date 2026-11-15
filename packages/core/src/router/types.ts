@@ -21,6 +21,12 @@ export type RouterEvent =
   /** An auto-close condition fired for a drawer (R4.9). */
   | { type: "AUTO_CLOSE"; drawer: DrawerId };
 
-export type Effect = { type: "RUN"; action: ActionId } | null;
+/** Id of a drawer sub-page. Sub-pages do not exist yet, so `sub` is always null for now. */
+export type SubPageId = string;
+export type Effect =
+  | { type: "RUN"; action: ActionId }
+  /** Press on an available `custom` key of a contributed drawer. */
+  | { type: "KEY"; drawer: DrawerId; sub: SubPageId | null; keyId: string }
+  | null;
 
 export const INITIAL_ROUTER_STATE: RouterState = { mode: "idle", drawer: null };

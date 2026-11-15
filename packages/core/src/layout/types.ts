@@ -88,7 +88,11 @@ export const ACTION_IDS = [
 ] as const;
 export type ActionId = (typeof ACTION_IDS)[number];
 
-export type KeyKind = "action" | "opener" | "back" | "stat" | "empty";
+/**
+ * `custom`: a key owned by a contributed drawer. A press yields a `KEY` effect
+ * that the contribution handles; the validator allows it only in a contributed page.
+ */
+export type KeyKind = "action" | "opener" | "back" | "stat" | "empty" | "custom";
 
 export interface KeyDef {
   /** Unique across the whole layout, for example `home.screenshot`. */
@@ -170,6 +174,9 @@ export const back = (drawer: DrawerId): KeyDef => ({
   availableFrom: 1,
 });
 
+/** Key of a contributed drawer, handled by the contribution (kind `custom`). */
+export const custom = (id: string, label: string, opts: KeyOptions = {}): KeyDef =>
+  withOptions({ id, label, kind: "custom", availableFrom: 1 }, opts);
 /** Explicit empty slot, rendered as a plain dark tile. The id must still be unique. */
 export const empty = (id: string): KeyDef => ({
   id,

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import fc from "fast-check";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { action, back, DRAWER_IDS, empty, opener, posIndex, posOfIndex } from "../src/layout/types";
+import { action, back, custom, DRAWER_IDS, empty, opener, posIndex, posOfIndex } from "../src/layout/types";
 import type { DrawerId, KeyDef, Layout } from "../src/layout/types";
 import { assertValidLayout, validateLayout } from "../src/layout/validate";
 
@@ -135,6 +135,26 @@ describe("validateLayout examples", () => {
     const home = [...l.home];
     home[6] = action("home.voice", "Voice", "voice");
     expect(() => assertValidLayout({ ...l, home }, { iconsDir, flowIds: FLOWS })).toThrow(/home\.voice/);
+  });
+});
+
+describe("custom keys (phantomdeck-cli X1)", () => {
+  /** **Validates: Requirements 31.2, 31.9** */
+  it("a custom key in the core layout fails validation", () => {
+    const l = validLayout();
+    const home = [...l.home];
+    home[5] = custom("home.custom", "Custom");
+    const snippets = [...l.drawers.snippets];
+    snippets[5] = custom("snippets.custom", "Custom");
+    const problems = check({ home, drawers: { ...l.drawers, snippets } }).filter((p) => p.rule === "custom-placement");
+    expect(problems.map((p) => p.id)).toEqual(["home.custom", "snippets.custom"]);
+  });
+  it("a custom key in a contributed drawer page is valid", () => {
+    const l = validLayout();
+    const snippets = [...l.drawers.snippets];
+    snippets[5] = custom("snippets.custom", "Custom");
+    const layout = { home: l.home, drawers: { ...l.drawers, snippets } };
+    expect(validateLayout(layout, { iconsDir, flowIds: FLOWS, contributedDrawers: ["snippets"] })).toEqual([]);
   });
 });
 

@@ -54,6 +54,11 @@ function press(
     return [{ ...state, drawer: key.opens }, null];
   }
 
+  if (key.kind === "custom") {
+    // Only a drawer page can hold a custom key; the state does not change.
+    if (state.drawer === null) return [state, null];
+    return [state, { type: "KEY", drawer: state.drawer, sub: null, keyId: key.id }];
+  }
   if ((key.kind === "action" || key.kind === "stat") && key.action !== undefined) {
     return [state, { type: "RUN", action: key.action }];
   }

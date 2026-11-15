@@ -37,6 +37,7 @@ const isDrawerId = (id: string): id is DrawerId => (DRAWER_IDS as readonly strin
 export class DrawerRegistry {
   private drawers: Record<DrawerId, Page>;
   private readonly autoClose = new Map<DrawerId, AutoClosePredicate>();
+  private readonly contributed = new Set<DrawerId>();
   private frozen: Layout | null = null;
 
   constructor(
@@ -56,9 +57,11 @@ export class DrawerRegistry {
     }
     const candidate: Layout = { home: this.base.home, drawers: { ...this.drawers, [id]: page } };
     const ownIds = new Set<string>([`drawer:${id}`, ...page.map((k) => k.id)]);
-    const problems = validateLayout(candidate, this.options).filter((p) => ownIds.has(p.id));
+    const contributedDrawers = new Set<DrawerId>([...this.contributed, id]);
+    const problems = validateLayout(candidate, { ...this.options, contributedDrawers }).filter((p) => ownIds.has(p.id));
     if (problems.length > 0) throw new DrawerContributionError(id, problems);
     this.drawers[id] = page;
+    this.contributed.add(id);
   }
 
   /** Register the predicate that closes `id` when it returns true. One predicate per drawer; a later call replaces it. */

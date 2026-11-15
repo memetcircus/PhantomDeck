@@ -15,7 +15,7 @@ export type HookEvent =
   | { type: "STOP_HOOK"; id: SessionId }
   | { type: "ACTIVITY"; id: SessionId };
 
-export type RunEffect = Exclude<Effect, null>;
+export type RunEffect = Extract<Effect, { type: "RUN" }>;
 
 export interface StoreSnapshot {
   readonly router: RouterState;
@@ -165,7 +165,8 @@ export class DeckStore {
       this.dirty = true;
     }
     this.router = next;
-    if (effect !== null) {
+    // A `KEY` effect (contributed custom key) is not handed on yet; SlotAction routes it in a later task.
+    if (effect !== null && effect.type === "RUN") {
       this.opts.onEffect(effect);
       return effect;
     }
