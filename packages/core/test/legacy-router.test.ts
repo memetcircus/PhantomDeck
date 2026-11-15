@@ -5,23 +5,23 @@ import { posOfIndex } from "../src/layout/types";
 import type { Pos } from "../src/layout/types";
 import { route } from "../src/router/router";
 import { INITIAL_ROUTER_STATE } from "../src/router/types";
-import type { RouterEvent, RouterState } from "../src/router/types";
+import type { RouterState } from "../src/router/types";
 import { resolveView } from "../src/router/view";
 import { LEGACY_INITIAL_STATE, legacyResolveView, legacyRoute } from "./fixtures/legacy-router";
-import type { LegacyRouterState } from "./fixtures/legacy-router";
+import type { LegacyRouterEvent, LegacyRouterState } from "./fixtures/legacy-router";
 
 const homePos = (id: string): Pos => {
   const index = LAYOUT.home.findIndex((k) => k.id === id);
   if (index < 0) throw new Error(`no home key ${id}`);
   return posOfIndex(index);
 };
-const press = (pos: Pos): RouterEvent => ({ type: "PRESS", pos });
+const press = (pos: Pos): LegacyRouterEvent => ({ type: "PRESS", pos });
 const BACK = press({ row: 0, col: 0 });
-const START: RouterEvent = { type: "WORK_START" };
-const END: RouterEvent = { type: "WORK_END" };
+const START: LegacyRouterEvent = { type: "WORK_START" };
+const END: LegacyRouterEvent = { type: "WORK_END" };
 
 /** Runs both routers side by side and checks state, effect and cells after every event. */
-function expectAgreement(events: RouterEvent[], phase: number): void {
+function expectAgreement(events: LegacyRouterEvent[], phase: number): void {
   let live: RouterState = INITIAL_ROUTER_STATE;
   let legacy: LegacyRouterState = LEGACY_INITIAL_STATE;
   expect(resolveView(live, LAYOUT, phase)).toEqual(legacyResolveView(legacy, LAYOUT, phase));
@@ -38,7 +38,7 @@ function expectAgreement(events: RouterEvent[], phase: number): void {
 
 describe("legacy router oracle", () => {
   /** **Validates: Requirements 31.9** */
-  const sequences: Record<string, RouterEvent[]> = {
+  const sequences: Record<string, LegacyRouterEvent[]> = {
     "open a drawer, run a key, go back": [press(homePos("home.snippets")), press({ row: 0, col: 1 }), BACK, BACK],
     "home action runs while idle": [press(homePos("home.go")), press(homePos("home.voice"))],
     "work start closes a drawer and blocks non-live keys": [

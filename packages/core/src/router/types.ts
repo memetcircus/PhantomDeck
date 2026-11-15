@@ -19,7 +19,9 @@ export type RouterEvent =
   /** A key of the open drawer disappeared (R4.6). */
   | { type: "KEYS_LOST" }
   /** An auto-close condition fired for a drawer (R4.9). */
-  | { type: "AUTO_CLOSE"; drawer: DrawerId };
+  | { type: "AUTO_CLOSE"; drawer: DrawerId }
+  /** A contributed key handler closed its drawer (design X4, R31.4). */
+  | { type: "CLOSE_DRAWER"; drawer: DrawerId };
 
 /** Id of a drawer sub-page. Sub-pages do not exist yet, so `sub` is always null for now. */
 export type SubPageId = string;

@@ -21,6 +21,9 @@ export function route(
     case "KEYS_LOST":
       return [state.drawer === null ? state : { ...state, drawer: null }, null];
     case "AUTO_CLOSE":
+    case "CLOSE_DRAWER":
+      // Mode is kept, so the parent Screen is home when idle and the
+      // working screen when working (R25.1, R31.4).
       return [state.drawer === event.drawer ? { ...state, drawer: null } : state, null];
     case "PRESS":
       return press(state, event.pos, layout, phase);
