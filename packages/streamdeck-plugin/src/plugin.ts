@@ -54,6 +54,7 @@ import { SlotAction, applyFlowFeedback } from "./slot-action";
 import { PhoneRecGesture } from "./phone-rec-gesture";
 import { createAskKiroComposition } from "./ask-kiro-composition";
 import { createStopComposition } from "./stop-composition";
+import { createLayoutRenderer } from "./layout-wiring";
 
 /** Interval of the work-state clock tick (R7.6). */
 const TICK_INTERVAL_MS = 5000;
@@ -169,10 +170,10 @@ const statsController = stats;
 // Bone frame behind the Stats keys, read once. Model frames are cached per label.
 const statsFrameUri = createStatsFrameLoader((path) => readFileSync(path), join(generatedKeysDir(pluginDir), STATS_FRAME_FILE));
 const modelFrames = createModelFrameCache(STATS_MODEL_TITLE, statsFrameUri);
-renderer = new Renderer({
+// Drawn from the frozen registry layout the store routes on, so contributed pages are drawn too (X9).
+renderer = createLayoutRenderer(drawers, {
   deck,
   registry: keyRegistry,
-  layout: LAYOUT,
   phase: SHIPPED_PHASE,
   library,
   getMood: () => store.getSnapshot().mood,
