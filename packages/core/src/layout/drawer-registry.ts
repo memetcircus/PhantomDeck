@@ -2,6 +2,9 @@ import { DRAWER_IDS } from "./types";
 import type { DrawerId, Layout, Page } from "./types";
 import { validateLayout } from "./validate";
 import type { LayoutProblem, ValidateOptions } from "./validate";
+import type { DrawerNav, KeySurface } from "../contrib/host";
+import type { FlowResult } from "../flows/action-runner";
+import type { SubPageId } from "../router/types";
 
 /** Small read-only view of the deck state that an auto-close predicate may inspect. */
 export interface AutoCloseSnapshot {
@@ -13,6 +16,22 @@ export interface AutoCloseSnapshot {
 
 /** Returns true when the drawer must close. */
 export type AutoClosePredicate = (snapshot: AutoCloseSnapshot) => boolean;
+
+/**
+ * A drawer page whose keys are handled by the contributing package
+ * (phantomdeck-cli X1, X2). `custom` keys of `page` reach `onPress`.
+ */
+export interface DrawerContribution {
+  readonly drawer: DrawerId;
+  readonly page: Page;
+  onPress(keyId: string, nav: DrawerNav): Promise<FlowResult> | FlowResult;
+  /** Called after the drawer's view is drawn. */
+  onShow?(view: { sub: SubPageId | null }, surface: KeySurface): void;
+  /** Called when the drawer's view ends. */
+  onHide?(): void;
+  /** Current static image of a custom key, read whenever the core draws the key. */
+  imageFor?(keyId: string): string | undefined;
+}
 
 export class DrawerContributionError extends Error {
   constructor(
@@ -38,6 +57,7 @@ export class DrawerRegistry {
   private drawers: Record<DrawerId, Page>;
   private readonly autoClose = new Map<DrawerId, AutoClosePredicate>();
   private readonly contributed = new Set<DrawerId>();
+  private readonly contributions = new Map<DrawerId, DrawerContribution>();
   private frozen: Layout | null = null;
 
   constructor(
@@ -62,6 +82,20 @@ export class DrawerRegistry {
     if (problems.length > 0) throw new DrawerContributionError(id, problems);
     this.drawers[id] = page;
     this.contributed.add(id);
+  }
+
+  /**
+   * Contribute a drawer with its own key handler (phantomdeck-cli X1). The page
+   * is validated like `contribute`; a later call for the same drawer replaces it.
+   */
+  contributeDrawer(c: DrawerContribution): void {
+    this.contribute(c.drawer, c.page);
+    this.contributions.set(c.drawer, c);
+  }
+
+  /** The contribution registered for `id`, if any. */
+  contribution(id: DrawerId): DrawerContribution | undefined {
+    return this.contributions.get(id);
   }
 
   /** Register the predicate that closes `id` when it returns true. One predicate per drawer; a later call replaces it. */

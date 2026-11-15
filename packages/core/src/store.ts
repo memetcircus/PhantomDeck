@@ -1,6 +1,6 @@
 import { posIndex } from "./layout/types";
 import type { DrawerRegistry } from "./layout/drawer-registry";
-import type { Layout, Pos } from "./layout/types";
+import type { DrawerId, Layout, Pos } from "./layout/types";
 import { INITIAL_ROUTER_STATE } from "./router/types";
 import type { Effect, RouterEvent, RouterState } from "./router/types";
 import { route } from "./router/router";
@@ -104,6 +104,11 @@ export class DeckStore {
     return effect;
   }
 
+  /** A contributed key handler closes its drawer (X4). Ignored unless `drawer` is open. */
+  closeDrawer(drawer: DrawerId): void {
+    this.dispatch({ type: "CLOSE_DRAWER", drawer });
+    this.settle();
+  }
   hookEvent(event: HookEvent): void {
     if (event.type === "SUBMIT" || event.type === "STOP_HOOK") {
       this.lastHook = event.id;
