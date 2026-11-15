@@ -41,7 +41,10 @@ Out of scope on purpose: a deck-owned `kiro-cli acp` session (ACP is deferred an
 - **CLI_Lease**: a Lease whose `clientName` equals `kiro-cli`.
 - **Session_Dir**: a directory `~/.kiro/sessions/<hash>/sess_<uuid>/`, found by glob, with `session.json` and optionally `messages.jsonl`.
 - **Session_Id**: the `sess_<uuid>` name of a Session_Dir, which equals the Lease file name without `.lease`.
-- **Live_CLI_Session**: a session that has a CLI_Lease whose `pid` is a running process.
+- **Live_CLI_Session**: a session that has a CLI_Lease whose `pid` is a running process and whose Session_Dir is not a Tangent_Dir.
+- **Tangent_Dir**: a Session_Dir whose `session.json` has a string `parentSessionId` and does not contain `_meta.kiro.executionTarget` as an object. `/tangent` creates one, with its own CLI_Lease (check C2, `docs/spikes/phase2-cli-checks.md`, kiro-cli 3.3.0).
+- **Tangent_Child**: a Tangent_Dir of a Live_CLI_Session P: its `parentSessionId` equals the Session_Id of P, and its CLI_Lease `pid` is a running process equal to the Lease `pid` of P.
+- **Session_Group**: a Live_CLI_Session together with all its Tangent_Childs. Each of them is a member of the Session_Group.
 - **Past_CLI_Session**: a Session_Dir whose `session.json` contains the object `_meta.kiro.executionTarget` and that has no Live_CLI_Session with the same Session_Id. This marker is a heuristic seen in 5 sessions (Open Question 11).
 - **Owning_Process**: for a CLI_Lease, the ancestor of the Lease `pid` whose command name is `kiro-cli`. If several ancestors qualify, the one nearest the shell.
 - **Session_TTY**: the controlling terminal of the Owning_Process, for example `ttys007`.
@@ -53,8 +56,8 @@ Out of scope on purpose: a deck-owned `kiro-cli acp` session (ACP is deferred an
 - **Open_Approval**: a `messages.jsonl` record with `payload.type` `pending_interaction` and `payload.interactionType` `tool_approval`, with no later record of `payload.type` `interaction_resolved` with the same `toolCallId`.
 - **Turn_Record**: a `messages.jsonl` record whose `payload.type` is `turn_start` or `turn_end`.
 - **Last_Turn_Record**: the last Turn_Record of a `messages.jsonl` in file order.
-- **Open_Turn**: the condition that a Live_CLI_Session's Last_Turn_Record has `payload.type` `turn_start`.
-- **Card_State**: the state of a session card: `waiting`, `working`, `idle` or `past`.
+- **Open_Turn**: the condition that the Last_Turn_Record of the `messages.jsonl` of a Live_CLI_Session or of a Tangent_Child has `payload.type` `turn_start`.
+- **Card_State**: the state of a session card: `waiting`, `working`, `idle` or `past`. For a Live_CLI_Session it is the combined state of its Session_Group (Requirement 7.13 to 7.15).
 - **Waiting_Session**: a Live_CLI_Session whose Card_State is `waiting`.
 - **Activity_Time**: for a session, the newest modification time of `session.json`, `messages.jsonl` and the Session_Dir.
 - **Session_Slot**: one of the nine session positions of the Kiro_CLI_Drawer.
@@ -165,10 +168,18 @@ Source: spike `docs/spikes/phase2-cli-ide-signals.md`, section "CLI working sign
 6. IF the Lease `pid` of a session is not a running process, THEN THE CLI_Package SHALL treat the session as not live, whatever its `messages.jsonl` holds (Requirement 3.2).
 7. THE CLI_Package SHALL decide `working` and `idle` from the Lease and the Last_Turn_Record, and SHALL NOT make a session `working` from a `session.json` `status` of `in_progress` alone. That `status` value is supporting evidence only.
 8. THE CLI_Package SHALL find the Last_Turn_Record with the per-path cache and the appended-bytes read of Requirements 6.6 and 6.7, at the poll interval of Requirement 6.9, and SHALL keep the last seen Card_State between polls.
-9. THE CLI_Package SHALL read the Turn_Records and Open_Approvals of a Live_CLI_Session only from the Session_Dir whose name equals the Lease Session_Id.
-10. WHEN a `/compact` or `/tangent` command runs, THE CLI_Package SHALL leave the Card_State unchanged, because both commands write no Turn_Record (spike findings 7 and 8).
-11. THE CLI_Package SHALL list no Session_Dir whose `session.json` has a `parentSessionId` and no `_meta.kiro.executionTarget` as a separate card. `/tangent` creates such a directory (Open Question 20).
+9. THE CLI_Package SHALL read the Turn_Records and Open_Approvals of a Live_CLI_Session from the Session_Dir whose name equals the Lease Session_Id and from the Session_Dir of each of its Tangent_Childs. Turns and approvals inside a tangent are written only to the Tangent_Child's `messages.jsonl` (check C2).
+10. WHEN a `/compact` or `/tangent` command runs, THE CLI_Package SHALL leave the Card_State unchanged, because both commands write no Turn_Record (spike findings 7 and 8, check C2).
+11. THE CLI_Package SHALL list no Tangent_Dir as a separate card, and SHALL show the state of each Tangent_Child only on the card of its parent Live_CLI_Session.
 12. FOR ALL sequences of Turn_Records and approval records, THE Card_State SHALL equal the result of a reference model that applies the rules of criteria 1 to 3 to the whole sequence.
+13. WHEN at least one member of the Session_Group of a Live_CLI_Session has an Open_Turn and at least one Open_Approval in its own `messages.jsonl`, THE CLI_Package SHALL give that Live_CLI_Session the Card_State `waiting`, and this rule SHALL take precedence over criteria 2, 3 and 5.
+14. WHEN no member of the Session_Group meets criterion 13 and at least one member has an Open_Turn, THE CLI_Package SHALL give the Live_CLI_Session the Card_State `working`, and this rule SHALL take precedence over criteria 3 and 5.
+15. WHEN no member of the Session_Group has an Open_Turn, THE CLI_Package SHALL give the Live_CLI_Session the Card_State `idle`.
+16. THE CLI_Package SHALL count the Open_Approvals and find the Last_Turn_Record of each Tangent_Child with the rules of Requirements 6.2 to 6.7, cached per Tangent_Child file path, at the poll interval of Requirement 6.9, also while the Kiro_CLI_Drawer is closed. This adds the `session.json` of each CLI_Lease Session_Dir and the `messages.jsonl` of each Tangent_Child to the reads of Requirement 26.1.
+17. IF the `parentSessionId` of a Tangent_Dir names no Live_CLI_Session, or the Tangent_Dir's CLI_Lease `pid` differs from the Lease `pid` of the named Live_CLI_Session, THEN THE CLI_Package SHALL ignore that Tangent_Dir: no card, no part in any Card_State, and no part in the Approval_Pulse (proposal).
+18. FOR ALL Session_Groups and all sequences of Turn_Records and approval records per member, THE Card_State of the Live_CLI_Session SHALL equal the result of a reference model that applies criteria 13 to 15 to the members.
+19. THE CLI_Package SHALL resolve no Session_TTY for a Tangent_Child, and a Tangent_Child SHALL add no session to the count of an Ambiguous_TTY. A Tangent_Child shares the Lease `pid`, and so the tty, of its parent (check C2).
+20. THE CLI_Package SHALL use the Session_Dir of a Tangent_Child only for reading, and SHALL use the parent Live_CLI_Session for card presses (Requirement 12) and as the Send_Target (Requirement 16).
 
 ### Requirement 8: Kiro CLI drawer layout
 
@@ -367,10 +378,16 @@ Kiro_CLI_Drawer layout:
 #### Acceptance Criteria
 
 1. WHEN Tangent is pressed and the Send_Guard passes, THE CLI_Package SHALL type `/tangent` and Enter into the Send_Target and SHALL flip the deck's tangent flag for that Session_Id.
-2. WHILE the tangent flag is set for the Send_Target of the drawer, THE Tangent key SHALL show the `TANGENT` state.
+2. WHILE the tangent flag is set for the Send_Target of the drawer, THE Tangent key SHALL show the `TANGENT` state (the "on" state, marked ↯).
 3. IF the Send_Guard fails, THEN THE CLI_Package SHALL leave the tangent flag unchanged.
 4. WHEN a Live_CLI_Session ends, THE CLI_Package SHALL clear its tangent flag.
-5. THE tangent flag SHALL reflect only presses of the deck key. A `/tangent` typed by the user is not seen (Open Question 16).
+5. THE CLI_Package SHALL change the tangent flag only on presses of the deck Tangent key. Leaving a tangent writes no record and the Tangent_Child Lease stays alive, so whether the CLI is in a tangent cannot be read from disk (check C2), and a `/tangent` typed by the user makes the flag drift from the CLI (owner decision, 2026-11-15).
+6. THE README SHALL state that the Tangent key `TANGENT` state follows the deck's own Tangent presses only, and can be wrong after the user types `/tangent` by hand.
+7. WHILE a Tangent_Child of the Send_Target of the drawer has an Open_Turn and at least one Open_Approval, THE Tangent key SHALL blink with the two orange-red frames and the interval of Requirement 10.4.
+8. WHILE a Tangent_Child of the Send_Target of the drawer has an Open_Turn and no Tangent_Child of that Send_Target meets criterion 7, THE Tangent key SHALL draw the calm purple strip of Requirement 10.5 along its bottom edge.
+9. WHILE no Tangent_Child of the Send_Target of the drawer has an Open_Turn, THE Tangent key SHALL show no blink and no strip.
+10. THE Tangent key SHALL take the `TANGENT` state of criterion 2 from the tangent flag and the activity of criteria 7 to 9 from the Tangent_Child files, and SHALL show both at the same time when both apply.
+11. WHEN the Kiro_CLI_Drawer closes, THE CLI_Package SHALL stop the Tangent key animation before the Core restores the parent Screen, and SHALL set no Tangent key image afterwards.
 
 ### Requirement 23: Approval alert on the home key
 
@@ -389,6 +406,9 @@ The alert is a visual effect on the existing Kiro CLI key position `(2,3)`. It a
 7. WHEN the Working_CLI_Key is pressed, THE Core SHALL open the Kiro_CLI_Drawer from the Working_Screen, and BACK in the Kiro_CLI_Drawer SHALL return as in Requirement 25.1.
 8. WHEN the last Waiting_Session leaves the Card_State `waiting` while the Working_Screen is shown, THE Core SHALL show the current scene frame at `(2,3)` within one poll interval of Requirement 6.9.
 9. THE Approval_Pulse SHALL fire only when the CLI writes an Open_Approval. In "approve for me" mode no alert fires (Open Question 6).
+10. THE CLI_Package SHALL count a Live_CLI_Session as a Waiting_Session for the Home_CLI_Key and the Working_CLI_Key also when only an Open_Approval of one of its Tangent_Childs gives that Live_CLI_Session the Card_State `waiting` (Requirement 7.13).
+11. WHEN an Open_Approval is written to the `messages.jsonl` of a Tangent_Child with an Open_Turn, THE Approval_Pulse SHALL start within two poll intervals of Requirement 6.9.
+12. WHEN the last Open_Approval of every member of every Session_Group is resolved, THE Kiro CLI key at `(2,3)` SHALL stop the Approval_Pulse as in criteria 2 and 8.
 
 ### Requirement 24: CLI work stays off the IDE screens
 
@@ -457,7 +477,7 @@ The alert is a visual effect on the existing Kiro CLI key position `(2,3)`. It a
 #### Acceptance Criteria
 
 1. THE test suite SHALL use vitest and fast-check, SHALL run one-shot, and SHALL send no real keystroke, run no real AppleScript and start no real `kiro-cli`.
-2. THE test suite SHALL have property tests for: the approval count against a simple reference model (Requirement 6), session ordering and slot filling (Requirement 9), the Owning_Process and Ambiguous_TTY rules (Requirement 4), the Card_State rule (Requirement 7.12), the time badge (Requirement 11), Model_Drawer paging (Requirement 19.11), the Voice and Tangent state machines (Requirements 18 and 22), the Send_Guard decision (Requirement 16), and the round trips of Requirements 20.7, 27.4 and 27.6.
+2. THE test suite SHALL have property tests for: the approval count against a simple reference model (Requirement 6), session ordering and slot filling (Requirement 9), the Owning_Process and Ambiguous_TTY rules (Requirement 4), the Card_State rule (Requirement 7.12), the Session_Group Card_State rule (Requirement 7.18), the Tangent_Child linking rule (the Tangent_Child glossary entry and Requirement 7.17), the time badge (Requirement 11), Model_Drawer paging (Requirement 19.11), the Voice and Tangent state machines (Requirements 18 and 22), the Tangent key display (Requirements 22.7 to 22.10), the Send_Guard decision (Requirement 16), and the round trips of Requirements 20.7, 27.4 and 27.6.
 3. THE test suite SHALL have a regression test that reads file A, then file B, then file A, and gets each file's own approval count.
 4. THE test suite SHALL have a test that every keystroke the CLI_Package issues through a mocked Automation_Layer is a Fixed_Command.
 5. WHEN a property test finds a bug, THE owner SHALL record it in `docs/kiro-usage-journal.md` with the date.
@@ -500,7 +520,7 @@ The conflicts between Model A and the steering files listed in commit d96d797 we
 
 ### Remaining open questions
 
-Questions 1 to 4 and 9 were resolved by the owner on 2026-11-14 and removed: ACP (deferred, not used), drawer in drawer and core extension points (Requirement 31), the alert position (Requirement 23) and the Turn_Record rule (Requirement 7). The remaining numbers are kept so that references stay stable.
+Questions 1 to 4 and 9 were resolved by the owner on 2026-11-14 and removed: ACP (deferred, not used), drawer in drawer and core extension points (Requirement 31), the alert position (Requirement 23) and the Turn_Record rule (Requirement 7). Question 20 (tangent session directory) was resolved by check C2 (`docs/spikes/phase2-cli-checks.md`, commit d09b487) and the owner decision of 2026-11-15, and removed: a Tangent_Child gets no card of its own and adds its state to the parent card, the Approval_Pulse and the Tangent key (Requirements 7.9 to 7.11, 7.13 to 7.20, 22 and 23.10 to 23.12). The tangent part of question 16 was resolved by the same decision (Requirement 22.5 and 22.6). The remaining numbers are kept so that references stay stable.
 
 5. **Accessibility and Automation permission UX.** The spike host already had the permission. A fresh install may show a macOS prompt on the first keystroke or the first AppleScript call to iTerm2, Terminal.app or System Events. Options: a first-run check with a notification, or only the error path of Requirement 17.5.
 6. **"Approve for me" mode.** The CLI status line showed this mode. Approvals may not be asked in it, so no Open_Approval is written and no alert fires. Is a README note (Requirement 30.5) enough?
@@ -512,12 +532,12 @@ Questions 1 to 4 and 9 were resolved by the owner on 2026-11-14 and removed: ACP
 13. **Resume id form.** Does `kiro-cli chat --resume-id` accept the v3 `sess_<uuid>` form, the bare uuid, or both? The probe tested `--resume-id` only on a v2 session (kiro-cli 3.0.0). Untested on 3.3.0.
 14. **Two `kiro-cli` processes on one tty.** Seen once on `ttys002` and not reproduced. Requirement 4.4 refuses to focus or send in that case. Confirm this is acceptable.
 15. **Art.** No finished art exists for Model, Compact, Tangent, Up, Down, the `REC` and `TANGENT` states, the Approval_Pulse frames or the session cards. May New Session and Voice reuse the home art (`new_session`, `voice`), or do they need CLI variants?
-16. **Toggle state drift.** The Voice `REC` state and the tangent flag are deck-side. If the user types `/tangent` or stops `/voice` by hand, the key shows the wrong state. Accept this, or add a reset (for example a long press)?
+16. **Voice state drift.** The Voice `REC` state is deck-side. If the user stops `/voice` by hand, the key shows the wrong state. Accept this, or add a reset (for example a long press)? The tangent part was resolved on 2026-11-15 (Requirement 22.5).
 17. **Voice guard failure while recording.** Requirement 18.4 keeps `REC` when the second press fails the Send_Guard. Alternative: reset to normal. Confirm.
 18. **Card name source.** Requirement 10.2 uses `title` and falls back to the folder name. Is the folder name more useful on a 144 px key?
 19. **Live CLI turn test pending.** The Turn_Record rule of Requirement 7 has not been checked on a running CLI turn. The owner test in `docs/spikes/phase2-cli-ide-signals.md` ("Owner test") checks one prompt with a held approval and one Ctrl+C, and records whether `status` shows `in_progress`. Until it passes, the rule has medium confidence for a running CLI turn.
-20. **Tangent session directory.** `/tangent` creates a new `sess_*` directory with `parentSessionId` and no `executionTarget` marker. Whether the CLI process writes the tangent turns and approvals to that directory is untested. If it does, Requirement 7.9 misses the turns and approvals of a tangent, and its card shows `idle`.
 21. **Open turn with no end.** The earlier draft returned a working card to `idle` after a timeout. Requirement 7 drops that timeout, because a turn can stay open for minutes and a killed process is covered by the dead Lease `pid` (Requirement 7.6). A live process that leaves a turn open without a `turn_end` was not observed. Confirm that no timeout is wanted.
+22. **Tangent drift correction.** A deck press flips both the CLI and the tangent flag. After a hand-typed `/tangent`, one deck press therefore leaves the key still inverted; the flag matches again only after another hand-typed `/tangent`. A disk hint exists: a new `turn_start` in a Tangent_Child shows the user is in that tangent, and a new `turn_start` in the parent shows the user is back. Keep the press-only flag of Requirement 22.5, or let new turns set the flag?
 
 ### Values deferred to design
 
