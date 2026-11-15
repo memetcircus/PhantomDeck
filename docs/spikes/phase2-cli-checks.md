@@ -76,17 +76,63 @@ Rules for each entry:
 
 ## C2: tangent directory
 
-- Status: pending
+- Status: done
 - Open question: 20
 - Check: run `/tangent` in a CLI session, then one prompt and one tool
   approval inside the tangent. Record which `messages.jsonl` receives the
   turn and approval records.
-- Date:
-- Kiro IDE version:
-- kiro-cli version:
-- Terminal version:
-- Steps:
+- Date: 2026-11-15 (Sun Nov 15 2026, +03)
+- Kiro IDE version: 1.4.178
+- kiro-cli version: 3.3.0 (V3 engine)
+- Terminal version: iTerm2 3.7.7
+- Steps (owner, in an iTerm2 `kiro-cli` session):
+  1. 17:47: typed `/tangent`. The CLI entered `tangent-1`.
+  2. 17:47: asked Kiro to run `sw_vers`. The approval prompt appeared.
+  3. 17:48: approved.
+  4. 17:48: typed `/tangent` and returned to the main conversation.
+  5. Record types, times and labels were read from disk. The sessions are
+     redacted here as MAIN (the session the tangent started from) and
+     TANGENT.
+- Session layout:
+  - TANGENT is a new `sess_*` directory with its own lease (`clientName`
+    `kiro-cli`).
+  - The TANGENT lease has the same pid as the MAIN lease. One `kiro-cli`
+    process owns both.
+  - TANGENT `session.json` has `parentSessionId` pointing to MAIN.
+  - TANGENT `session.json` has no `_meta.kiro.executionTarget` marker.
+- Records on disk (TANGENT `messages.jsonl`):
+
+  | Time | Records |
+  | --- | --- |
+  | 17:47:41 | `user`, `turn_start` |
+  | 17:47:43 | `pending_interaction` (`tool_approval`), `assistant` |
+  | 17:48:07 | `interaction_resolved`, `tool_call`, `tool_result` |
+  | 17:48:09 | `assistant` (2 records), `turn_end` (`end_turn`) |
+
+- MAIN received no records during the tangent. Its files last changed at
+  17:18:30.
+- Returning with `/tangent` at 17:48 wrote nothing to either session. Both
+  files were unchanged afterwards, and the TANGENT lease stayed alive.
 - Result:
+  - The tangent writes its turns and approvals to its child directory, not
+    to MAIN. A deck that watched only MAIN would miss them.
+  - Whether the user is in a tangent or back in main cannot be read from
+    disk. Leaving the tangent leaves no record and the lease stays alive.
+  - This contradicts Requirement 7.9 to 7.11 as written. Per task 1.3 the
+    owner was asked (Open Question 20).
+- Owner decision:
+  - A tangent gets no session card of its own. The parent card is found
+    through `parentSessionId` and cross-checked by the same lease pid. It
+    shows the combined state: it blinks if MAIN or any of its tangents
+    waits for approval, and it shows WORKING if any of them has an open
+    turn.
+  - The home Kiro CLI key pulse also counts tangent approvals.
+  - The Tangent key `(2,1)` shows the tangent. Its "↯ on" state is tracked
+    from the deck's own presses. It can drift when the user types
+    `/tangent` by hand, and the next press corrects it. The README notes
+    this.
+  - The Tangent key also shows the tangent's activity (working strip and
+    approval blink), read from the child directory of the target session.
 
 ## C3: resume id form
 
