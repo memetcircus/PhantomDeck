@@ -1,0 +1,201 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, describe, expect, it } from "vitest";
+import { scanCliReferences, scanSources } from "../../core/test/helpers/hygiene-scan";
+import {
+  type CliScanViolation,
+  scanCliAcpServe,
+  scanCliDrawerSources,
+  scanNetworkListeners,
+  scanQuotingHelpers,
+  scanStopHandlers,
+  scanTmpAndLogFiles,
+  scanWorkDispatch,
+} from "./helpers/source-scan";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const repoRoot = resolve(here, "../../..");
+const pkgSrc = join(repoRoot, "packages", "cli-drawer", "src");
+
+let fixture: string | undefined;
+afterEach(() => {
+  if (fixture) rmSync(fixture, { recursive: true, force: true });
+  fixture = undefined;
+});
+
+/** Plant `files` under `<tmp>/packages/<pkg>/src` and return the fixture root. */
+function plant(files: Record<string, string>, pkg = "cli-drawer"): string {
+  fixture = mkdtempSync(join(tmpdir(), "pd-cli-scan-"));
+  const src = join(fixture, "packages", pkg, "src");
+  mkdirSync(src, { recursive: true });
+  for (const [name, content] of Object.entries(files)) {
+    const full = join(src, name);
+    mkdirSync(dirname(full), { recursive: true });
+    writeFileSync(full, content);
+  }
+  return fixture;
+}
+
+function plantSrc(files: Record<string, string>): string {
+  return join(plant(files), "packages", "cli-drawer", "src");
+}
+
+const where = (v: CliScanViolation[]): string[] => v.map((x) => `${x.rule} ${x.file}:${x.line}`);
+
+describe("cli-drawer source scans on the real tree", () => {
+  it("every cli-drawer scan is clean for packages/cli-drawer/src", () => {
+    expect(scanCliDrawerSources(pkgSrc)).toEqual([]);
+  });
+
+  it("scanSources hygiene (console, /tmp literals) is clean for cli-drawer (R28.1)", () => {
+    expect(scanSources(repoRoot).filter((v) => v.file.startsWith(pkgSrc))).toEqual([]);
+  });
+
+  it("scanCliReferences is clean for packages/core/src (R1.3)", () => {
+    expect(scanCliReferences(repoRoot)).toEqual([]);
+  });
+});
+
+describe("no network listener (R27.1)", () => {
+  it("flags createServer, listen( and net.", () => {
+    const src = plantSrc({
+      "io/server.ts": [
+        'import { createServer } from "node:http";',
+        "const s = createServer();",
+        "s.listen(9999);",
+        "const sock = net.connect(1);",
+        "// a comment may say createServer or listen( without a hit",
+      ].join("\n"),
+    });
+    expect(where(scanNetworkListeners(src))).toEqual([
+      "network-listener io/server.ts:1",
+      "network-listener io/server.ts:2",
+      "network-listener io/server.ts:3",
+      "network-listener io/server.ts:4",
+    ]);
+  });
+});
+
+describe("no acp or serve argument to kiro-cli (R2.3)", () => {
+  it("flags acp and serve as argv items or command words", () => {
+    const src = plantSrc({
+      "io/spawn.ts": [
+        'execFile(cli, ["acp"]);',
+        'execFile(cli, ["serve", "--port", "1"]);',
+        "const line = `${cli} acp --agent-engine v3`;",
+        'const ok = ["chat", "--list-models", "-f", "json"];',
+        'const text = "Observed by the deck";',
+        "// kiro-cli acp is never started",
+      ].join("\n"),
+    });
+    expect(where(scanCliAcpServe(src))).toEqual([
+      "cli-acp-serve io/spawn.ts:1",
+      "cli-acp-serve io/spawn.ts:2",
+      "cli-acp-serve io/spawn.ts:3",
+    ]);
+  });
+});
+
+describe("appleScriptLiteral and shellQuote are the only quoting helpers (R27.3, R27.5)", () => {
+  it("flags another helper, a helper outside quoting.ts and an inline escape", () => {
+    const src = plantSrc({
+      "model/quoting.ts": [
+        "export function shellQuote(s: string): string { return s.replaceAll(\"'\", \"'\\\\''\"); }",
+        "export function appleScriptLiteral(s: string): string { return s; }",
+        "export function escapeForScript(s: string): string { return s; }",
+      ].join("\n"),
+      "mac/script.ts": [
+        "const quoteArg = (s: string) => s;",
+        "export function shellQuote(s: string): string { return s; }",
+        'const t = name.replace(/"/g, "\\\\\\"");',
+        'const ok = title.replace(/\\s+/g, " ");',
+      ].join("\n"),
+    });
+    expect(where(scanQuotingHelpers(src))).toEqual([
+      "quoting-helper mac/script.ts:1",
+      "quoting-helper mac/script.ts:2",
+      "inline-escape mac/script.ts:3",
+      "quoting-helper model/quoting.ts:3",
+    ]);
+  });
+});
+
+describe("no Stop handler registration (R2.5)", () => {
+  it("flags the core Stop handler API", () => {
+    const src = plantSrc({
+      "drawer/stop.ts": [
+        'import { createStopFlow, type StopHandlers } from "@phantomdeck/core";',
+        "const handlers: StopHandlers = { cli: () => undefined };",
+        "export const flow = createStopFlow(store, handlers, \"cli\");",
+        "// R2.5: the CLI drawer registers no Stop handler",
+      ].join("\n"),
+    });
+    expect(where(scanStopHandlers(src))).toEqual([
+      "stop-handler drawer/stop.ts:1",
+      "stop-handler drawer/stop.ts:2",
+      "stop-handler drawer/stop.ts:3",
+    ]);
+  });
+});
+
+describe("no work event dispatch (R24.1)", () => {
+  it("flags hook events, the Stop key and work event types", () => {
+    const src = plantSrc({
+      "watch/watcher.ts": [
+        'store.hookEvent({ type: "SUBMIT", id });',
+        'store.hookEvent({ type: "STOP_HOOK", id });',
+        "store.stopKey();",
+        'const e = { type: "WORK_START" };',
+        "const w = reduceWork(state, event);",
+        'const card = { state: "working", label: "submit" };',
+        "// no WORK_START from the CLI watcher",
+      ].join("\n"),
+    });
+    expect(where(scanWorkDispatch(src))).toEqual([
+      "work-dispatch watch/watcher.ts:1",
+      "work-dispatch watch/watcher.ts:2",
+      "work-dispatch watch/watcher.ts:3",
+      "work-dispatch watch/watcher.ts:4",
+      "work-dispatch watch/watcher.ts:5",
+    ]);
+  });
+});
+
+describe("no /tmp and no log file writes (R28.1)", () => {
+  it("flags temp paths, appends, write streams and .log files", () => {
+    const src = plantSrc({
+      "io/log.ts": [
+        'const p = "/tmp/phantomdeck-cli";',
+        "const d = tmpdir();",
+        'appendFileSync(p, "line");',
+        "const s = createWriteStream(p);",
+        'const f = join(home, "cli.log");',
+        'const lib = join(home, "Library/Logs/phantomdeck");',
+        'await writeFile(join(dir, "cli.json.tmp-1"), body, { mode: 0o600 });',
+        "// never write to /tmp",
+      ].join("\n"),
+    });
+    expect(where(scanTmpAndLogFiles(src))).toEqual([
+      "tmp-path io/log.ts:1",
+      "tmp-path io/log.ts:2",
+      "log-file io/log.ts:3",
+      "log-file io/log.ts:4",
+      "log-file io/log.ts:5",
+      "log-file io/log.ts:6",
+    ]);
+  });
+
+  it("scanSources flags a /tmp literal and console logging in cli-drawer", () => {
+    const root = plant({ "bad.ts": 'const p = "/tmp/x";\nconsole.log(p);\n' });
+    expect(scanSources(root).map((v) => v.rule).sort()).toEqual(["console", "tmp-literal"]);
+  });
+});
+
+describe("scanCliReferences over packages/core/src (R1.3)", () => {
+  it("flags a CLI reference planted in core", () => {
+    const root = plant({ "cli.ts": 'export const bin = "kiro-cli";\nexport function approveTool(): void {}\n' }, "core");
+    expect(scanCliReferences(root).map((v) => `${v.rule}:${v.line}`)).toEqual(["kiro-cli:1", "approval:2"]);
+  });
+});
