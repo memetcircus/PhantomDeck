@@ -3,7 +3,7 @@ import type { SettingsStore } from "./io/settings";
 import type { FolderPort } from "./mac/folder-port";
 import type { TerminalPort } from "./mac/terminal-port";
 import type { CliWatcher, ListTabs } from "./drawer/watcher";
-import type { CliFs } from "./io/cli-fs";
+import type { CliFs, CliLogFs } from "./io/cli-fs";
 import type { ExecPort } from "./io/exec";
 import type { PidLiveness } from "./io/lease-reader";
 
@@ -61,6 +61,8 @@ export interface CliDrawerPorts {
 /** Read-only ports the watcher polls through. */
 export interface CliWatchPorts {
   fs: CliFs;
+  /** Ranged reads of `messages.jsonl` for the `LogTracker`; `createNodeCliFs()` provides both ports. */
+  logFs: CliLogFs;
   /** Default: `processIsAlive`. */
   isAlive?: PidLiveness;
   /** Runs `/bin/ps` for the `ProcessResolver`. */

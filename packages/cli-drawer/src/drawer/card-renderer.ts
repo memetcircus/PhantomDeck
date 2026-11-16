@@ -11,9 +11,21 @@
  * - The deck ignores `clip-path`, so text stays inside the inner area of the
  *   frame by layout: the name uses the core marquee window (x 24 to 120).
  *
- * This task draws the `idle` card. The `waiting` blink, the `working` strip
- * (task 7.7) and the past time badge (task 9.7) add their layers later; until
- * then those states draw the name with no status line.
+ * States (R10.4 to R10.6):
+ * - `idle`: the name and the `idle` label.
+ * - `waiting`: the whole card blinks orange-red, two frames of `BLINK_TICKS`
+ *   ticks each (500 ms at the 100 ms card tick), under the name and the frame.
+ * - `working`: a static `WORKING` label and a purple strip sliding
+ *   `STRIP_STEP_PX` per tick along the bottom, inside the marquee window
+ *   (x 24 to 120), wrapping at the right edge. The deck ignores `clip-path`,
+ *   so the wrapped part is a second rect starting at the left edge.
+ * The past time badge (task 9.7) adds its layer later; until then `past`
+ * draws the name with no status line.
+ *
+ * The frame list of a card repeats every `frames.length` ticks. Its length is
+ * a multiple of the state's period (10 ticks for the blink, 24 for the strip),
+ * so the slot view can index it with `tick mod length`. A scrolling name holds
+ * its resting frame a little longer to reach that multiple.
  */
 import { posix } from "node:path";
 import {
@@ -36,6 +48,19 @@ export const STATUS_Y = 92;
 export const STATUS_FONT_SIZE = 18;
 /** Status label of an `idle` card (R10.6). */
 export const IDLE_LABEL = "idle";
+/** Status label of a `working` card (R10.5). */
+export const WORKING_LABEL = "WORKING";
+/** Ticks per blink frame of a `waiting` card (R10.4; design "Contributed-key animation tick"). */
+export const BLINK_TICKS = 5;
+/** Blink fills: frame A, then frame B (design "Card blink colors"). */
+export const BLINK_FILLS = ["#ff5a1f", "#6e1406"] as const;
+/** Working strip (design "Working strip"): a 36 x 6 px bar at y 112. */
+export const STRIP_WIDTH = 36;
+export const STRIP_HEIGHT = 6;
+export const STRIP_Y = 112;
+export const STRIP_STEP_PX = 4;
+export const STRIP_FILL = "#8a4dff";
+export const STRIP_OPACITY = 0.8;
 /** Most cached card frame sets; the oldest is dropped beyond it. */
 export const CARD_CACHE_LIMIT = 64;
 
@@ -71,12 +96,52 @@ export interface CardSpec {
 /** Prebuilt frames of one card. Frame 0 is the resting frame. */
 export interface CardFrames {
   readonly frames: readonly string[];
-  /** True when the frames differ over time (a marquee). */
+  /** True when the frames differ over time (a marquee, the blink or the strip). */
   readonly animated: boolean;
 }
 
+/** Strip positions per pass: the window width over the step. */
+export const STRIP_FRAMES = WINDOW_WIDTH / STRIP_STEP_PX;
+
 function statusLayer(state: CardState): string {
-  return state === "idle" ? valueLine(IDLE_LABEL, STATUS_FONT_SIZE, 72, STATUS_Y) : "";
+  if (state === "idle") return valueLine(IDLE_LABEL, STATUS_FONT_SIZE, 72, STATUS_Y);
+  if (state === "working") return valueLine(WORKING_LABEL, STATUS_FONT_SIZE, 72, STATUS_Y);
+  return "";
+}
+
+/** Full-card blink fill of phase `phase` (0 or 1), drawn under the text and the frame. */
+function blinkLayer(phase: number): string {
+  return `<rect x="0" y="0" width="144" height="144" fill="${BLINK_FILLS[phase % 2]}"/>`;
+}
+
+const stripRect = (x: number, width: number): string =>
+  `<rect x="${x}" y="${STRIP_Y}" width="${width}" height="${STRIP_HEIGHT}" fill="${STRIP_FILL}" fill-opacity="${STRIP_OPACITY}"/>`;
+
+/**
+ * The strip at position `step` (0 to `STRIP_FRAMES - 1`). Its left edge is
+ * `24 + 4 * step`; the part past x 120 wraps to x 24, so no pixel leaves the
+ * window (R10.5).
+ */
+export function stripLayer(step: number): string {
+  const left = MARQUEE_WINDOW_LEFT + ((((step * STRIP_STEP_PX) % WINDOW_WIDTH) + WINDOW_WIDTH) % WINDOW_WIDTH);
+  const right = left + STRIP_WIDTH;
+  if (right <= MARQUEE_WINDOW_RIGHT) return stripRect(left, STRIP_WIDTH);
+  const over = right - MARQUEE_WINDOW_RIGHT;
+  return stripRect(left, STRIP_WIDTH - over) + stripRect(MARQUEE_WINDOW_LEFT, over);
+}
+
+/** Ticks after which the state layer repeats: 10 for the blink, 24 for the strip, else 1. */
+function statePeriod(state: CardState): number {
+  if (state === "waiting") return 2 * BLINK_TICKS;
+  if (state === "working") return STRIP_FRAMES;
+  return 1;
+}
+
+/** Layers of the state at tick `t`: below the name (`under`) and above the status line (`over`). */
+function stateLayers(state: CardState, t: number): { under: string; over: string } {
+  if (state === "waiting") return { under: blinkLayer(Math.floor(t / BLINK_TICKS) % 2), over: "" };
+  if (state === "working") return { under: "", over: stripLayer(t % STRIP_FRAMES) };
+  return { under: "", over: "" };
 }
 
 /** Name layers: one centered static line, or the marquee layers for a wide name (R10.3). */
@@ -88,17 +153,25 @@ function nameLayers(name: string): string[] {
 /** Builds the frames of one card. `frameUri` is the bone frame PNG data URI (R10.1). */
 export function buildCardFrames(spec: CardSpec, frameUri: string | undefined): CardFrames {
   const status = statusLayer(spec.state);
-  const byLayer = new Map<string, string>();
-  const frames = nameLayers(spec.name).map((layer) => {
-    let svg = byLayer.get(layer);
+  const period = statePeriod(spec.state);
+  const names = nameLayers(spec.name);
+  // Pad with resting frames up to a multiple of the period, so every tick
+  // `t mod length` lands on the state phase `t mod period`.
+  const length = Math.ceil(names.length / period) * period;
+  const layers = [...Array.from({ length: length - names.length }, () => names[0]!), ...names];
+  const bySvg = new Map<string, string>();
+  const frames = layers.map((name, t) => {
+    const { under, over } = stateLayers(spec.state, t);
+    // Layers: background, state fill, name, status, strip, then the bone frame on top (normalTileSvg draws it last).
+    const body = under + name + status + over;
+    let svg = bySvg.get(body);
     if (svg === undefined) {
-      // Layers: background, name, status, then the bone frame on top (normalTileSvg draws it last).
-      svg = normalTileSvg(layer + status, frameUri);
-      byLayer.set(layer, svg);
+      svg = normalTileSvg(body, frameUri);
+      bySvg.set(body, svg);
     }
     return svg;
   });
-  return { frames, animated: frames.length > 1 };
+  return { frames, animated: new Set(frames).size > 1 };
 }
 
 export interface CardRendererOptions {
@@ -112,7 +185,7 @@ export interface CardRendererOptions {
 export interface CardRenderer {
   /** Cached frames for a card. */
   frames(spec: CardSpec): CardFrames;
-  /** The frame for animation tick `tick` (name offset `tick mod nameFrames`). */
+  /** The frame for animation tick `tick` (`tick mod frames.length`; name, blink and strip phases together). */
   frame(spec: CardSpec, tick: number): string;
 }
 

@@ -1,3 +1,4 @@
+import { EMPTY_LOG_STATE } from "../src/model/log-records";
 import { describe, expect, it, vi } from "vitest";
 import { createSilentLogger, type DrawerNav } from "@phantomdeck/core";
 import { createCardPressFlow, focusOrder } from "../src/drawer/card-press";
@@ -100,7 +101,7 @@ describe("live card press (R12)", () => {
   });
 
   it("a card whose group has a Tangent_Child focuses the parent's tty (R7.20)", async () => {
-    const f = setup({ sessions: [live({ children: [{ sessionId: CHILD }] })], focus: { iterm2: "focused" } });
+    const f = setup({ sessions: [live({ children: [{ sessionId: CHILD, log: EMPTY_LOG_STATE }] })], focus: { iterm2: "focused" } });
     await f.flow.press(SLOT0, f.nav);
     expect(f.focusTty).toHaveBeenCalledExactlyOnceWith("iterm2", "ttys003");
   });

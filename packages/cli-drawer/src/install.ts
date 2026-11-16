@@ -8,6 +8,7 @@ import { createNewSessionFlow } from "./drawer/new-session";
 import { createSlotView } from "./drawer/slot-view";
 import { type CliWatcher, createCliWatcher } from "./drawer/watcher";
 import { createLeaseReader } from "./io/lease-reader";
+import { createLogTracker } from "./io/log-tracker";
 import { createProcessResolver } from "./io/process-resolver";
 import { createSessionJsonReader } from "./io/session-json";
 import { createSessionLocator } from "./io/session-locator";
@@ -27,6 +28,7 @@ export function createWatcherFromPorts(
     locator: createSessionLocator({ fs, home }),
     sessionJson: createSessionJsonReader({ fs, log }),
     processes: createProcessResolver({ now: deps.now, exec: watch.exec, log }),
+    logs: createLogTracker({ fs: watch.logFs, log }),
     fs,
     ...(watch.listTabs === undefined ? {} : { listTabs: watch.listTabs }),
     log,

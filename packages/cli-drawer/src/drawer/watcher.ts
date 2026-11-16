@@ -13,23 +13,35 @@
  * - Open drawer (R26.2): additionally the `session.json` title, folder and
  *   model, the Activity_Time stats and the card order every poll, and the
  *   terminal tab list on open and every `TAB_LIST_INTERVAL_MS`.
+ * - Every poll, open or closed (R6.9, R7.16): the `messages.jsonl` of every
+ *   Session_Group member (the parent and each linked Tangent_Child) through
+ *   one per-path `LogTracker`. An ignored Tangent_Dir is in no group, so its
+ *   file is never read (R7.17). The poll awaits all reads, then `retain`s the
+ *   member paths, so entries of ended sessions and of children that left
+ *   their group are deleted.
+ * - `LiveSession.state` and the snapshot `waiting` flag come from
+ *   `groupCardState` (R7.13 to R7.15, R23.10); each child carries its own log
+ *   state.
  * - Publishes a `CliSnapshot` to its subscribers when it changes, together
- *   with the Session_Ids of Live_CLI_Sessions that ended.
+ *   with the Session_Ids of Live_CLI_Sessions that ended and whether the
+ *   `waiting` flag changed.
  * - Dispatches nothing to the core store (R24.1, R24.3). A Tangent_Child gets
  *   no card (R7.11).
  *
- * Until task 7.6 every `LiveSession.state` is `idle` and `children` carry no
- * log state. Until task 9.4 `past` is empty.
+ * Until task 9.4 `past` is empty.
  */
 import type { PollTimer } from "@phantomdeck/core";
 import { join } from "node:path";
 import type { CliFs } from "../io/cli-fs";
+import type { LogTracker } from "../io/log-tracker";
 import type { LeaseReader } from "../io/lease-reader";
 import type { ProcessResolver } from "../io/process-resolver";
 import type { SessionJsonFacts, SessionJsonReader } from "../io/session-json";
 import type { SessionLocator } from "../io/session-locator";
 import type { TerminalApp } from "../mac/scripts";
 import { createIgnoredTangentReporter, type LeaseFacts, linkGroups, toLeaseFacts } from "../model/groups";
+import { groupCardState } from "../model/card-state";
+import { EMPTY_LOG_STATE, type LogState } from "../model/log-records";
 import { type CardState, orderCards } from "../model/order";
 import type { CliLog } from "./logging";
 
@@ -48,7 +60,7 @@ export interface LiveSession {
   readonly ambiguous: boolean;
   /** Terminal_App whose cached tab list holds `tty`, else null. */
   readonly app: TerminalApp | null;
-  /** Group Card_State. Always `idle` until task 7.6. */
+  /** Group Card_State from `groupCardState` (R7.13 to R7.15). */
   readonly state: LiveCardState;
   /** Activity_Time; 0 while the drawer is closed. */
   readonly activityMs: number;
@@ -56,8 +68,8 @@ export interface LiveSession {
   readonly title: string | null;
   readonly folder: string | null;
   readonly modelId: string | null;
-  /** Tangent_Childs of the group, by Session_Id. Log states arrive in task 7.6. */
-  readonly children: readonly { readonly sessionId: string }[];
+  /** Tangent_Childs of the group with the state of each child's own `messages.jsonl` (R7.9, R7.16). */
+  readonly children: readonly { readonly sessionId: string; readonly log: LogState }[];
 }
 
 export interface CliSnapshot {
@@ -65,6 +77,7 @@ export interface CliSnapshot {
   readonly live: readonly LiveSession[];
   /** Past sessions arrive with the past scan (task 9.4); empty until then. */
   readonly past: readonly never[];
+  /** True while at least one Live_CLI_Session is a Waiting_Session (R23.10). */
   readonly waiting: boolean;
 }
 
@@ -72,6 +85,8 @@ export interface CliWatcherChange {
   readonly snapshot: CliSnapshot;
   /** Live_CLI_Sessions that were in the previous snapshot and are gone now. */
   readonly ended: readonly string[];
+  /** True when `snapshot.waiting` differs from the previous snapshot's flag. */
+  readonly waitingChanged: boolean;
 }
 
 /** Tab list port: normalized tty to the Terminal_App that holds it (task 2.16 provides it). */
@@ -84,6 +99,8 @@ export interface CliWatcherDeps {
   locator: SessionLocator;
   sessionJson: SessionJsonReader;
   processes: ProcessResolver;
+  /** Per-path `messages.jsonl` reader of the Session_Group members. */
+  logs: LogTracker;
   /** Used only for the Activity_Time stats while the drawer is open. */
   fs: CliFs;
   /** Optional until task 2.16. Called only while the drawer is open. */
@@ -108,13 +125,20 @@ export interface CliWatcher {
 
 export const EMPTY_SNAPSHOT: CliSnapshot = Object.freeze({ live: Object.freeze([]), past: Object.freeze([]), waiting: false });
 
+/** Snapshot comparison key: a `Set` of open approvals becomes its sorted ids. */
+function snapshotKey(s: CliSnapshot): string {
+  return JSON.stringify(s, (_k, v: unknown) => (v instanceof Set ? [...(v as Set<string>)].sort() : v));
+}
+
+const messagesPath = (dir: string | undefined): string | null => (dir === undefined ? null : join(dir, "messages.jsonl"));
+
 export function createCliWatcher(deps: CliWatcherDeps): CliWatcher {
-  const { timer, now, leases, locator, sessionJson, processes, fs, listTabs, log } = deps;
+  const { timer, now, leases, locator, sessionJson, processes, logs, fs, listTabs, log } = deps;
   const intervalMs = deps.intervalMs ?? WATCH_INTERVAL_MS;
   const reportIgnored = createIgnoredTangentReporter(log);
   const listeners = new Set<(change: CliWatcherChange) => void>();
   let current: CliSnapshot = EMPTY_SNAPSHOT;
-  let currentKey = JSON.stringify(EMPTY_SNAPSHOT);
+  let currentKey = snapshotKey(EMPTY_SNAPSHOT);
   let handle: unknown;
   let started = false;
   /** Bumped by `stop()`, so a poll that outlives its loop publishes nothing. */
@@ -150,14 +174,16 @@ export function createCliWatcher(deps: CliWatcherDeps): CliWatcher {
   }
 
   function publish(next: CliSnapshot): void {
-    const key = JSON.stringify(next);
+    const key = snapshotKey(next);
     const nextIds = new Set(next.live.map((s) => s.sessionId));
     const ended = current.live.map((s) => s.sessionId).filter((id) => !nextIds.has(id));
     if (key === currentKey && ended.length === 0) return;
+    const waitingChanged = next.waiting !== current.waiting;
     current = next;
     currentKey = key;
     for (const id of ended) log?.debug("cli session ended", { sessionId: id });
-    const change: CliWatcherChange = { snapshot: next, ended };
+    if (waitingChanged) log?.debug(next.waiting ? "cli waiting on" : "cli waiting off");
+    const change: CliWatcherChange = { snapshot: next, ended, waitingChanged };
     for (const listener of [...listeners]) {
       try {
         listener(change);
@@ -187,8 +213,34 @@ export function createCliWatcher(deps: CliWatcherDeps): CliWatcher {
     const ttys = await processes.resolve(parents.map((f) => ({ sessionId: f.sessionId, pid: f.pid })));
     if (open) await refreshTabs();
 
+    // Log state of every Session_Group member, also while the drawer is closed (R6.9, R7.16).
+    const members = new Map<string, readonly string[]>();
+    const paths = new Set<string>();
+    for (const f of parents) {
+      const ids = [f.sessionId, ...(linked.groups.get(f.sessionId) ?? [])];
+      members.set(f.sessionId, ids);
+      for (const id of ids) {
+        const path = messagesPath(dirs.get(id));
+        if (path !== null) paths.add(path);
+      }
+    }
+    const states = new Map<string, LogState>();
+    await Promise.all(
+      [...paths].map(async (path) => {
+        states.set(path, await logs.read(path));
+      }),
+    );
+    // After every read of this poll has settled (no read can re-add a dropped entry).
+    logs.retain(paths);
+    const logOf = (id: string): LogState => {
+      const path = messagesPath(dirs.get(id));
+      return (path === null ? undefined : states.get(path)) ?? EMPTY_LOG_STATE;
+    };
+
     const sessions: LiveSession[] = [];
     for (const f of parents) {
+      const ids = members.get(f.sessionId) ?? [f.sessionId];
+      const children = ids.slice(1).map((sessionId) => ({ sessionId, log: logOf(sessionId) }));
       const tty = ttys.get(f.sessionId) ?? { tty: null, ambiguous: false };
       const json = open ? (jsons.get(f.sessionId) ?? null) : null;
       const dir = dirs.get(f.sessionId);
@@ -198,19 +250,19 @@ export function createCliWatcher(deps: CliWatcherDeps): CliWatcher {
         tty: tty.tty,
         ambiguous: tty.ambiguous,
         app: tty.tty === null ? null : (tabs.get(tty.tty) ?? null),
-        state: "idle",
+        state: groupCardState([logOf(f.sessionId), ...children.map((c) => c.log)]),
         activityMs: open && dir !== undefined ? await activityOf(dir) : 0,
         title: json?.title ?? null,
         folder: json?.folder ?? null,
         modelId: json?.modelId ?? null,
-        children: (linked.groups.get(f.sessionId) ?? []).map((sessionId) => ({ sessionId })),
+        children,
       });
     }
     const live = open
       ? orderCards(sessions.map((s) => ({ sessionId: s.sessionId, state: s.state, timeMs: s.activityMs, s }))).map((c) => c.s)
       : sessions;
     if (gen !== generation) return;
-    publish({ live, past: [], waiting: false });
+    publish({ live, past: [], waiting: sessions.some((s) => s.state === "waiting") });
   }
 
   function poll(): Promise<void> {

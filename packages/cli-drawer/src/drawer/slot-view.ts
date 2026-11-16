@@ -8,7 +8,8 @@
  *   differs from the last one, so a static card costs one write. Empty slots
  *   get the core empty tile.
  * - Each watcher change (the 2000 ms poll) redraws only the slots whose card
- *   changed.
+ *   changed. A card is its `(state, name)`, so a Card_State change restarts
+ *   that slot with the new state's frames (R10.4, R10.5).
  * - `hide()` stops every slot animation and drops the surface before the core
  *   restores the parent Screen; nothing is written after it.
  * - `imageFor(slotKey)` returns the current static frame for a slot key that
@@ -69,7 +70,18 @@ export function createSlotView(opts: SlotViewOptions): SlotView {
       const spec: CardSpec = { name: cardName(s.title, s.folder), state: s.state };
       const key = `${spec.state}\u0000${spec.name}`;
       let frames = next.get(key) ?? uriCache.get(key);
-      if (frames === undefined) frames = renderer.frames(spec).frames.map(svgUri);
+      if (frames === undefined) {
+        // Repeated frames (blink, resting marquee) share one encoded URI.
+        const bySvg = new Map<string, string>();
+        frames = renderer.frames(spec).frames.map((svg) => {
+          let u = bySvg.get(svg);
+          if (u === undefined) {
+            u = svgUri(svg);
+            bySvg.set(svg, u);
+          }
+          return u;
+        });
+      }
       next.set(key, frames);
       return { key, frames };
     });

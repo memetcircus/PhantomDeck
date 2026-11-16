@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { DrawerNav, KeySurface, Logger, PollTimer } from "@phantomdeck/core";
 import { installCliDrawer } from "../src/index";
 import { CLI_KEY, SLOT_KEY_IDS } from "../src/drawer/layout";
-import type { CliDirent, CliFs, CliStat } from "../src/io/cli-fs";
+import type { CliDirent, CliFs, CliLogFs, CliStat } from "../src/io/cli-fs";
 import { ExecError, type ExecPort } from "../src/io/exec";
 import type { CliSettings, SettingsStore } from "../src/io/settings";
 import { OsaPortError } from "../src/mac/osascript";
@@ -175,8 +175,14 @@ function buildDisk(w: World): Map<string, Node> {
   return f;
 }
 
-function fakeFs(files: Map<string, Node>): CliFs {
+function fakeFs(files: Map<string, Node>): CliFs & CliLogFs {
   return {
+    async readRange(path, position, length) {
+      const n = files.get(path);
+      if (n?.fail !== undefined) throw new Error(n.fail);
+      if (n?.text === undefined) throw new Error(`ENOENT ${path}`);
+      return new TextEncoder().encode(n.text).slice(position, position + length);
+    },
     async readDir(path) {
       const node = files.get(path);
       if (node?.dir !== true) throw new Error(`ENOENT ${path}`);
@@ -300,6 +306,7 @@ async function runWorld(w: World) {
   d.notify = async () => {};
   d.resolveTool = (name) =>
     w.kiroCli ? { status: "found", path: `${HOME}/.local/bin/kiro-cli`, source: "extra-dir" } : { status: "missing", name };
+  const disk = fakeFs(files);
   d.ports = {
     terminal,
     folder: {
@@ -312,7 +319,7 @@ async function runWorld(w: World) {
     },
     settings: store,
     isDirectory: async (p) => w.isDir && p.startsWith("/"),
-    watch: { fs: fakeFs(files), exec, isAlive: (pid) => alive.has(pid), listTabs: createListTabs(terminal) },
+    watch: { fs: disk, logFs: disk, exec, isAlive: (pid) => alive.has(pid), listTabs: createListTabs(terminal) },
   };
 
   const handle = installCliDrawer(d);

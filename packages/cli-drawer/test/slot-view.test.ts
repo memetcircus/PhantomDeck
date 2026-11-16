@@ -41,7 +41,7 @@ function fakeWatcher(initial: CliSnapshot) {
     listeners,
     emit(next: CliSnapshot) {
       current = next;
-      for (const l of [...listeners]) l({ snapshot: next, ended: [] });
+      for (const l of [...listeners]) l({ snapshot: next, ended: [], waitingChanged: false });
     },
   };
 }
@@ -137,6 +137,30 @@ describe("Session_Slots on the drawer surface", () => {
       { op: "stop", keyId: SLOT_KEY_IDS[2] },
       { op: "setImage", keyId: SLOT_KEY_IDS[2], image: EMPTY_SLOT_IMAGE },
     ]);
+  });
+
+  it("a Card_State change redraws the slot with the new state's frames", () => {
+    const a = live(1, "alpha");
+    const { drawer, w, card } = setup([a, live(2, "beta")]);
+    const { surface, calls } = fakeSurface();
+    drawer.onShow!({ sub: null }, surface);
+    calls.length = 0;
+
+    const working: LiveSession = { ...a, state: "working" };
+    w.emit(snap([working, live(2, "beta")]));
+    expect(plays(calls).map((x) => x.keyId)).toEqual([SLOT_KEY_IDS[0]]);
+    const strip = plays(calls)[0]!;
+    for (let t = 0; t < 30; t++) expect(strip.frame(t)).toBe(card(working, t));
+    expect(strip.frame(1)).not.toBe(strip.frame(0));
+
+    calls.length = 0;
+    const waiting: LiveSession = { ...a, state: "waiting" };
+    w.emit({ ...snap([waiting, live(2, "beta")]), waiting: true });
+    const blink = plays(calls)[0]!;
+    expect(blink.keyId).toBe(SLOT_KEY_IDS[0]);
+    expect(blink.frame(4)).toBe(blink.frame(0));
+    expect(blink.frame(5)).not.toBe(blink.frame(0));
+    expect(blink.frame(10)).toBe(blink.frame(0));
   });
 
   it("onHide stops every animation and nothing is written afterwards", () => {

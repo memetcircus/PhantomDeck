@@ -1,8 +1,8 @@
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import type { PollTimer } from "@phantomdeck/core";
+import { ContributionHost, type PollTimer } from "@phantomdeck/core";
 import { installCliDrawer } from "../src/index";
-import type { CliDirent, CliFs, CliStat } from "../src/io/cli-fs";
+import type { CliDirent, CliFs, CliLogFs, CliStat } from "../src/io/cli-fs";
 import type { ExecPort } from "../src/io/exec";
 import { createWatcherFromPorts } from "../src/install";
 import { createCliLog } from "../src/drawer/logging";
@@ -29,7 +29,13 @@ interface Node {
 /** A fake disk: an absolute path map, recording every call. */
 function fakeFs(files: Map<string, Node>) {
   const calls: { op: string; path: string }[] = [];
-  const fs: CliFs = {
+  const fs: CliFs & CliLogFs = {
+    async readRange(path, position, length) {
+      calls.push({ op: "readRange", path });
+      const n = files.get(path);
+      if (n?.text === undefined) throw new Error("ENOENT");
+      return new TextEncoder().encode(n.text).slice(position, position + length);
+    },
     async readDir(path) {
       calls.push({ op: "readDir", path });
       const node = files.get(path);
@@ -111,14 +117,19 @@ function setup(files = c2Disk(), opts: { listTabs?: () => Promise<ReadonlyMap<st
   const alive = new Set([500, 600, 700]);
   const d = cliDeps();
   const watcher = createWatcherFromPorts(
-    { fs: disk.fs, exec, isAlive: (pid) => alive.has(pid), ...(opts.listTabs ? { listTabs: opts.listTabs } : {}) },
+    { fs: disk.fs, logFs: disk.fs, exec, isAlive: (pid) => alive.has(pid), ...(opts.listTabs ? { listTabs: opts.listTabs } : {}) },
     { timer, now: () => t },
     HOME,
     createCliLog(d.logger),
   );
   const changes: CliWatcherChange[] = [];
   watcher.subscribe((c) => changes.push(c));
-  return { watcher, disk, exec, alive, timer, fire, intervals, changes, advance: (ms: number) => (t += ms) };
+  /** Append JSON lines to a file of the fake disk with a new mtime. */
+  const append = (path: string, ...records: object[]) => {
+    const n = files.get(path) ?? { text: "", mtimeMs: 0 };
+    files.set(path, { text: (n.text ?? "") + records.map((r) => JSON.stringify(r) + "\n").join(""), mtimeMs: n.mtimeMs + 1 });
+  };
+  return { watcher, disk, exec, alive, timer, fire, intervals, changes, files, append, advance: (ms: number) => (t += ms) };
 }
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -134,7 +145,7 @@ describe("CliWatcher discovery", () => {
     expect(s.timer.clearInterval).toHaveBeenCalledWith(1);
   });
 
-  it("closed drawer: reads only leases, ps and CLI_Lease session.json; the child gets no card", async () => {
+  it("closed drawer: reads only leases, ps, CLI_Lease session.json and group members' messages.jsonl; the child gets no card", async () => {
     const s = setup();
     s.watcher.start();
     await s.watcher.poll();
@@ -150,8 +161,10 @@ describe("CliWatcher discovery", () => {
         join(WS, PARENT, "session.json"),
       ].sort(),
     );
-    // No messages.jsonl, no Activity_Time stat and no IDE Session_Dir while closed.
-    expect(s.disk.calls.some((c) => c.path.endsWith("messages.jsonl"))).toBe(false);
+    // messages.jsonl only of the Session_Group members (OTHER has none on disk); no IDE Session_Dir.
+    const logPaths = [...new Set(s.disk.calls.filter((c) => c.path.endsWith("messages.jsonl")).map((c) => c.path))].sort();
+    expect(logPaths).toEqual([join(WS, CHILD, "messages.jsonl"), join(WS, OTHER, "messages.jsonl"), join(WS, PARENT, "messages.jsonl")].sort());
+    expect(s.disk.calls.filter((c) => c.op === "readRange").every((c) => c.path.endsWith("messages.jsonl"))).toBe(true);
     expect(s.disk.calls.some((c) => c.path.includes(IDE) && !c.path.startsWith(LEASES))).toBe(false);
     expect(s.exec).toHaveBeenCalledTimes(1);
 
@@ -159,7 +172,8 @@ describe("CliWatcher discovery", () => {
     expect(live.map((l) => l.sessionId)).toEqual([PARENT, OTHER]);
     const parent = live[0]!;
     expect(parent).toMatchObject({ tty: "ttys001", ambiguous: false, state: "idle", title: null, folder: null, modelId: null, activityMs: 0 });
-    expect(parent.children).toEqual([{ sessionId: CHILD }]);
+    expect(parent.children.map((c) => c.sessionId)).toEqual([CHILD]);
+    expect(parent.children[0]!.log).toMatchObject({ lastTurn: null });
     expect(live.every((l) => l.state === "idle")).toBe(true);
     expect(s.watcher.snapshot().past).toEqual([]);
     expect(s.watcher.snapshot().waiting).toBe(false);
@@ -261,6 +275,109 @@ describe("CliWatcher discovery", () => {
   });
 });
 
+const turn = (type: "turn_start" | "turn_end") => ({ payload: { type } });
+const pending = (toolCallId: string) => ({ payload: { type: "pending_interaction", interactionType: "tool_approval", toolCallId } });
+const resolved = (toolCallId: string) => ({ payload: { type: "interaction_resolved", toolCallId } });
+
+describe("CliWatcher log state (R6.9, R7.9, R7.13 to R7.17, R23.10)", () => {
+  const PARENT_LOG = join(WS, PARENT, "messages.jsonl");
+  const CHILD_LOG = join(WS, CHILD, "messages.jsonl");
+
+  it("the parent card shows the child's working and waiting while the drawer is closed, and publishes waiting changes", async () => {
+    const s = setup();
+    s.watcher.start();
+    await s.watcher.poll();
+    expect(s.watcher.snapshot().live[0]!.state).toBe("idle");
+
+    s.append(CHILD_LOG, turn("turn_start"));
+    s.fire();
+    await s.watcher.poll();
+    let snap = s.watcher.snapshot();
+    expect(snap.live.map((l) => [l.sessionId, l.state])).toEqual([
+      [PARENT, "working"],
+      [OTHER, "idle"],
+    ]);
+    expect(snap.live[0]!.children[0]!.log.lastTurn).toBe("turn_start");
+    expect(snap.waiting).toBe(false);
+    expect(s.changes.at(-1)!.waitingChanged).toBe(false);
+
+    s.append(CHILD_LOG, pending("t1"));
+    s.fire();
+    await s.watcher.poll();
+    snap = s.watcher.snapshot();
+    expect(snap.live[0]!.state).toBe("waiting");
+    expect(snap.waiting).toBe(true);
+    expect(s.changes.at(-1)!.waitingChanged).toBe(true);
+    expect([...snap.live[0]!.children[0]!.log.openApprovals]).toEqual(["t1"]);
+
+    s.append(CHILD_LOG, resolved("t1"));
+    s.fire();
+    await s.watcher.poll();
+    expect(s.watcher.snapshot().live[0]!.state).toBe("working");
+    expect(s.watcher.snapshot().waiting).toBe(false);
+    expect(s.changes.at(-1)!.waitingChanged).toBe(true);
+
+    s.append(CHILD_LOG, turn("turn_end"));
+    s.fire();
+    await s.watcher.poll();
+    expect(s.watcher.snapshot().live[0]!.state).toBe("idle");
+    expect(s.watcher.snapshot().live.some((l) => l.title !== null)).toBe(false);
+  });
+
+  it("a parent approval with only a child Open_Turn is working, not waiting", async () => {
+    const s = setup();
+    s.append(PARENT_LOG, pending("p1"));
+    s.append(CHILD_LOG, turn("turn_start"));
+    s.watcher.start();
+    await s.watcher.poll();
+    expect(s.watcher.snapshot().live[0]!.state).toBe("working");
+    expect(s.watcher.snapshot().waiting).toBe(false);
+  });
+
+  it("only appended bytes are read on the next poll", async () => {
+    const s = setup();
+    s.append(PARENT_LOG, turn("turn_start"));
+    s.watcher.start();
+    await s.watcher.poll();
+    const before = s.disk.calls.filter((c) => c.op === "readRange").length;
+    s.fire();
+    await s.watcher.poll();
+    expect(s.disk.calls.filter((c) => c.op === "readRange").length).toBe(before);
+  });
+
+  it("an ignored Tangent_Dir gets no messages.jsonl read", async () => {
+    const files = c2Disk();
+    const ORPHAN = "sess_55555555-5555-4555-8555-555555555555";
+    files.set(join(LEASES, `${ORPHAN}.lease`), { text: lease("kiro-cli", 600), mtimeMs: 1 });
+    files.set(join(WS, ORPHAN), { dir: true, mtimeMs: 1 });
+    files.set(join(WS, ORPHAN, "session.json"), {
+      text: JSON.stringify({ parentSessionId: "sess_99999999-9999-4999-8999-999999999999" }),
+      mtimeMs: 1,
+    });
+    files.set(join(WS, ORPHAN, "messages.jsonl"), { text: JSON.stringify(turn("turn_start")) + "\n", mtimeMs: 1 });
+    const s = setup(files);
+    s.watcher.start();
+    await s.watcher.poll();
+    s.watcher.setDrawerOpen(true);
+    await s.watcher.poll();
+    expect(s.disk.calls.some((c) => c.path === join(WS, ORPHAN, "messages.jsonl"))).toBe(false);
+    expect(s.watcher.snapshot().live.map((l) => l.sessionId)).not.toContain(ORPHAN);
+    expect(s.watcher.snapshot().live.every((l) => l.state === "idle")).toBe(true);
+  });
+
+  it("open drawer orders a waiting card first", async () => {
+    const s = setup();
+    s.append(PARENT_LOG, turn("turn_start"), pending("a"));
+    s.watcher.setDrawerOpen(true);
+    s.watcher.start();
+    await s.watcher.poll();
+    expect(s.watcher.snapshot().live.map((l) => [l.sessionId, l.state])).toEqual([
+      [PARENT, "waiting"],
+      [OTHER, "idle"],
+    ]);
+  });
+});
+
 describe("installCliDrawer with watch ports", () => {
   it("start runs the watcher, the drawer show and hide hooks set the open state, and no notification is sent", async () => {
     const files = c2Disk();
@@ -272,9 +389,11 @@ describe("installCliDrawer with watch ports", () => {
       terminal: { running: vi.fn(), installed: vi.fn(), openWindow: vi.fn() },
       folder: { chooseFolder: vi.fn() },
       settings: { load: vi.fn(), save: vi.fn() },
-      watch: { fs: disk.fs, exec, isAlive: () => true },
+      watch: { fs: disk.fs, logFs: disk.fs, exec, isAlive: () => true },
     } as unknown as NonNullable<typeof d.ports>;
-    const handle = installCliDrawer({ ...d, timer, home: HOME, ports });
+    const store = { getSnapshot: vi.fn(() => ({ epoch: 0 })), closeDrawer: vi.fn() };
+    const host = new ContributionHost({ registry: d.registry, store });
+    const handle = installCliDrawer({ ...d, host, timer, home: HOME, ports });
     expect(intervals).toHaveLength(0);
     handle.start();
     expect(intervals.map((i) => i.ms)).toEqual([WATCH_INTERVAL_MS]);
@@ -286,6 +405,15 @@ describe("installCliDrawer with watch ports", () => {
     await handle.watcher!.poll();
     expect(handle.watcher!.snapshot().live[0]!.title).toBe("Other");
     contribution.onHide?.();
+
+    // CLI work reaches no core store: a waiting session dispatches nothing (R24.1).
+    files.set(join(WS, PARENT, "messages.jsonl"), {
+      text: [turn("turn_start"), pending("x")].map((r) => JSON.stringify(r) + "\n").join(""),
+      mtimeMs: 301,
+    });
+    await handle.watcher!.poll();
+    expect(handle.watcher!.snapshot().waiting).toBe(true);
+    expect(store.closeDrawer).not.toHaveBeenCalled();
     handle.stop();
 
     expect(d.notify).not.toHaveBeenCalled();

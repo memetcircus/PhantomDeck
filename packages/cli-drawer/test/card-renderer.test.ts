@@ -1,12 +1,19 @@
 import { describe, expect, it } from "vitest";
 import {
+  BLINK_FILLS,
+  BLINK_TICKS,
   CARD_NAME_FALLBACK,
+  STRIP_FRAMES,
+  STRIP_STEP_PX,
+  STRIP_WIDTH,
+  WORKING_LABEL,
   IDLE_LABEL,
   NAME_FONT_SIZE,
   buildCardFrames,
   cardName,
   createCardRenderer,
   nameFits,
+  stripLayer,
 } from "../src/drawer/card-renderer";
 import type { CardSpec } from "../src/drawer/card-renderer";
 
@@ -97,6 +104,87 @@ describe("idle card frames (R10.1, R10.3, R10.6)", () => {
   });
 });
 
+/** The strip rects `[x, width]` of a frame (y 112). */
+const strips = (svg: string): [number, number][] =>
+  [...svg.matchAll(/<rect x="([\d.]+)" y="112" width="([\d.]+)" height="6"/g)].map((m) => [Number(m[1]), Number(m[2])]);
+
+/** Common rules of every card frame (Stats rendering rules). */
+function expectStatsRules(svg: string): void {
+  expect(svg).not.toContain("<tspan");
+  expect(svg).not.toContain("clip-path");
+  expect(svg.indexOf(`href="${FRAME_URI}"`)).toBeGreaterThan(Math.max(svg.lastIndexOf("</text>"), svg.lastIndexOf("<rect")));
+  expect(svg.endsWith("</svg>")).toBe(true);
+}
+
+describe("waiting card blink (R10.4)", () => {
+  it("alternates the two orange-red fills every 5 ticks, under the name and the frame", () => {
+    const r = createCardRenderer({ frameUri: () => FRAME_URI });
+    const spec: CardSpec = { name: "Deck", state: "waiting" };
+    const fill = (t: number) => r.frame(spec, t).match(/<rect x="0" y="0" width="144" height="144" fill="(#[0-9a-f]+)"/)![1];
+    const seq = Array.from({ length: 20 }, (_, t) => fill(t));
+    expect(seq).toEqual(Array.from({ length: 20 }, (_, t) => BLINK_FILLS[Math.floor(t / BLINK_TICKS) % 2]));
+    expect(r.frames(spec).animated).toBe(true);
+    expect(new Set(r.frames(spec).frames).size).toBe(2);
+    for (let t = 0; t < 10; t++) {
+      const svg = r.frame(spec, t);
+      expectStatsRules(svg);
+      expect(svg.indexOf("<rect x=\"0\" y=\"0\" width=\"144\"")).toBeLessThan(svg.indexOf("<text"));
+      expect(texts(svg).map((x) => x.body)).toEqual(["Deck"]);
+    }
+  });
+
+  it("a wide waiting name keeps scrolling and the blink stays on its 5-tick phase", () => {
+    const r = createCardRenderer({ frameUri: () => FRAME_URI });
+    const spec: CardSpec = { name: LONG, state: "waiting" };
+    const { frames } = r.frames(spec);
+    expect(frames.length % (2 * BLINK_TICKS)).toBe(0);
+    for (let t = 0; t < frames.length * 2; t++) {
+      expect(r.frame(spec, t)).toContain(`fill="${BLINK_FILLS[Math.floor(t / BLINK_TICKS) % 2]}"`);
+    }
+  });
+});
+
+describe("working card strip (R10.5)", () => {
+  it("shows a static WORKING label and a strip moving 4 px per tick that wraps inside x 24..120", () => {
+    const r = createCardRenderer({ frameUri: () => FRAME_URI });
+    const spec: CardSpec = { name: "Deck", state: "working" };
+    expect(STRIP_FRAMES).toBe(24);
+    expect(r.frames(spec).frames).toHaveLength(STRIP_FRAMES);
+    for (let t = 0; t < STRIP_FRAMES * 2; t++) {
+      const svg = r.frame(spec, t);
+      expectStatsRules(svg);
+      expect(texts(svg).map((x) => x.body)).toEqual(["Deck", WORKING_LABEL]);
+      const rects = strips(svg);
+      expect(rects.reduce((a, [, w]) => a + w, 0)).toBe(STRIP_WIDTH);
+      for (const [x, w] of rects) {
+        expect(x).toBeGreaterThanOrEqual(24);
+        expect(x + w).toBeLessThanOrEqual(120);
+      }
+      expect(rects[0]![0]).toBe(24 + ((t * STRIP_STEP_PX) % 96));
+    }
+    // Wraps: past the right edge the rest of the bar reappears at x 24, and the pass repeats.
+    expect(strips(r.frame(spec, 20))).toEqual([[104, 16], [24, 20]]);
+    expect(r.frame(spec, STRIP_FRAMES)).toBe(r.frame(spec, 0));
+    expect(stripLayer(STRIP_FRAMES)).toBe(stripLayer(0));
+  });
+
+  it("a wide working name keeps the strip on its per-tick phase", () => {
+    const r = createCardRenderer({ frameUri: () => FRAME_URI });
+    const spec: CardSpec = { name: LONG, state: "working" };
+    const { frames } = r.frames(spec);
+    expect(frames.length % STRIP_FRAMES).toBe(0);
+    for (let t = 0; t < frames.length + 30; t++) expect(strips(r.frame(spec, t))[0]![0]).toBe(24 + ((t * 4) % 96));
+  });
+
+  it("idle and past cards have no strip and no blink", () => {
+    for (const state of ["idle", "past"] as const) {
+      const svg = buildCardFrames({ name: "Deck", state }, FRAME_URI).frames[0]!;
+      expect(strips(svg)).toEqual([]);
+      expect(svg).not.toContain(BLINK_FILLS[0]);
+    }
+  });
+});
+
 describe("no message text in any image (R10.9)", () => {
   it("a card built from session facts shows only the name and the status", () => {
     const session = {
@@ -106,12 +194,14 @@ describe("no message text in any image (R10.9)", () => {
       lastMessage: "assistant said hello",
     };
     const r = createCardRenderer({ frameUri: () => FRAME_URI });
-    const spec: CardSpec = { name: cardName(session.title, session.folder), state: "idle" };
-    for (let tick = 0; tick < 40; tick++) {
-      const svg = r.frame(spec, tick);
-      expect(svg).not.toContain("SECRET");
-      expect(svg).not.toContain("hello");
-      expect(svg).not.toContain("proj");
+    for (const state of ["idle", "working", "waiting", "past"] as const) {
+      const spec: CardSpec = { name: cardName(session.title, session.folder), state };
+      for (let tick = 0; tick < 40; tick++) {
+        const svg = r.frame(spec, tick);
+        expect(svg).not.toContain("SECRET");
+        expect(svg).not.toContain("hello");
+        expect(svg).not.toContain("proj");
+      }
     }
   });
 });
