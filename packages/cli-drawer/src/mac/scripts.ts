@@ -48,6 +48,112 @@ export const OPEN_WINDOW: Readonly<Record<TerminalApp, string>> = {
   ].join("\n"),
 };
 
+/**
+ * argv: `[]`. Lists the tty of every tab (Terminal.app) or every session
+ * (iTerm2) as the app reports it, for example `/dev/ttys003`. The port
+ * normalizes them (R4.5). Prints `{"ttys":[...]}`; empty or non-string values
+ * are skipped. Apple event errors are rethrown, so `mac/errors.ts` maps them.
+ */
+export const LIST_TTYS: Readonly<Record<TerminalApp, string>> = {
+  iterm2: [
+    "function run(argv) {",
+    "  if (argv.length !== 0) {",
+    "    return JSON.stringify({ ok: false, error: 'bad-argv' });",
+    "  }",
+    "  var app = Application('com.googlecode.iterm2');",
+    "  var ttys = [];",
+    "  app.windows().forEach(function (w) {",
+    "    w.tabs().forEach(function (t) {",
+    "      t.sessions().forEach(function (s) {",
+    "        var tty = s.tty();",
+    "        if (typeof tty === 'string' && tty.length > 0) ttys.push(tty);",
+    "      });",
+    "    });",
+    "  });",
+    "  return JSON.stringify({ ttys: ttys });",
+    "}",
+  ].join("\n"),
+  terminal: [
+    "function run(argv) {",
+    "  if (argv.length !== 0) {",
+    "    return JSON.stringify({ ok: false, error: 'bad-argv' });",
+    "  }",
+    "  var app = Application('com.apple.Terminal');",
+    "  var ttys = [];",
+    "  app.windows().forEach(function (w) {",
+    "    w.tabs().forEach(function (t) {",
+    "      var tty = t.tty();",
+    "      if (typeof tty === 'string' && tty.length > 0) ttys.push(tty);",
+    "    });",
+    "  });",
+    "  return JSON.stringify({ ttys: ttys });",
+    "}",
+  ].join("\n"),
+};
+
+/**
+ * argv: `[tty]`, as `ttysNNN` or `/dev/ttysNNN`. Finds the first session
+ * (iTerm2) or tab (Terminal.app) whose tty matches and brings it to the front.
+ * Prints `{"result":"focused"}` or `{"result":"not-found"}`, and
+ * `{"ok":false,"error":"bad-argv"}` without touching the app for any other argv.
+ * iTerm2: `select()` the session, its tab and its window, then `activate()`.
+ * Terminal.app: set `selectedTab` of the window, set its `index` to 1, then
+ * `activate()`. Apple event errors are rethrown.
+ */
+export const FOCUS_TTY: Readonly<Record<TerminalApp, string>> = {
+  iterm2: [
+    "function run(argv) {",
+    "  function bare(s) {",
+    "    return s.indexOf('/dev/') === 0 ? s.slice(5) : s;",
+    "  }",
+    "  if (argv.length !== 1 || typeof argv[0] !== 'string' || !/^ttys[0-9]{1,6}$/.test(bare(argv[0]))) {",
+    "    return JSON.stringify({ ok: false, error: 'bad-argv' });",
+    "  }",
+    "  var want = bare(argv[0]);",
+    "  var app = Application('com.googlecode.iterm2');",
+    "  var found = app.windows().some(function (w) {",
+    "    return w.tabs().some(function (t) {",
+    "      return t.sessions().some(function (s) {",
+    "        var tty = s.tty();",
+    "        if (typeof tty !== 'string' || bare(tty) !== want) return false;",
+    "        s.select();",
+    "        t.select();",
+    "        w.select();",
+    "        return true;",
+    "      });",
+    "    });",
+    "  });",
+    "  if (!found) return JSON.stringify({ result: 'not-found' });",
+    "  app.activate();",
+    "  return JSON.stringify({ result: 'focused' });",
+    "}",
+  ].join("\n"),
+  terminal: [
+    "function run(argv) {",
+    "  function bare(s) {",
+    "    return s.indexOf('/dev/') === 0 ? s.slice(5) : s;",
+    "  }",
+    "  if (argv.length !== 1 || typeof argv[0] !== 'string' || !/^ttys[0-9]{1,6}$/.test(bare(argv[0]))) {",
+    "    return JSON.stringify({ ok: false, error: 'bad-argv' });",
+    "  }",
+    "  var want = bare(argv[0]);",
+    "  var app = Application('com.apple.Terminal');",
+    "  var found = app.windows().some(function (w) {",
+    "    return w.tabs().some(function (t) {",
+    "      var tty = t.tty();",
+    "      if (typeof tty !== 'string' || bare(tty) !== want) return false;",
+    "      w.selectedTab = t;",
+    "      w.index = 1;",
+    "      return true;",
+    "    });",
+    "  });",
+    "  if (!found) return JSON.stringify({ result: 'not-found' });",
+    "  app.activate();",
+    "  return JSON.stringify({ result: 'focused' });",
+    "}",
+  ].join("\n"),
+};
+
 /** Fixed prompt of the folder chooser (design table). */
 export const CHOOSE_FOLDER_PROMPT = "Choose a folder for the new Kiro CLI session";
 
