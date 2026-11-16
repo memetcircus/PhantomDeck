@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@elgato/streamdeck": "^3.0.4",
+    "@phantomdeck/cli-drawer": "*",
     "@phantomdeck/core": "*"
   },
   "devDependencies": {

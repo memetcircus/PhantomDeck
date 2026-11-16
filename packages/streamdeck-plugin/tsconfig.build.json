@@ -1,5 +1,5 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": { "noEmit": false, "declaration": false, "outDir": "com.phantomdeck.deck.sdPlugin/bin" },
-  "include": ["src", "../core/src"]
+  "include": ["src", "../core/src", "../cli-drawer/src"]
 }

@@ -1,0 +1,11 @@
+{
+  "name": "@phantomdeck/cli-drawer",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "src/index.ts",
+  "dependencies": {
+    "@phantomdeck/core": "*"
+  }
+}
