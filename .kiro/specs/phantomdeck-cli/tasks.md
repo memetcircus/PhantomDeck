@@ -47,137 +47,137 @@ The task numbers follow the steps: task `N.k` belongs to CLI step N. Tasks that 
     - _Requirements: 7.9, 7.10, 7.11_
 
 - [ ] 1. CLI step 1: Drawer layout, BACK and New Session
-  - [ ] 1.1 Build the Renderer from the frozen registry layout (X9)
+  - [x] 1.1 Build the Renderer from the frozen registry layout (X9)
     - `packages/streamdeck-plugin/src/plugin.ts`: build the Renderer (and every other layout consumer) from `drawers.freeze()` instead of the static `LAYOUT`, so a contributed page is drawn as well as routed.
     - Add one line to `docs/spec-deviations.md`.
     - Tests: a plugin-level test with a test contribution shows that the contributed page is both routed and drawn; without a contribution the frozen layout equals `LAYOUT` and every existing renderer and router test passes unchanged.
     - _Requirements: 1.1, 31.9_
-  - [ ] 1.2 Freeze the pre-change router as a test oracle
+  - [x] 1.2 Freeze the pre-change router as a test oracle
     - Copy the current `route` and `resolveView` into `packages/core/test/fixtures/legacy-router.ts` (test-only, never imported by `src`). Add an example test that the oracle and the live code agree on a few event sequences.
     - Tests: the new test passes; `scanCliReferences` stays clean.
     - _Requirements: 31.9_
-  - [ ] 1.3 `custom` key kind and the `KEY` effect (X1)
+  - [x] 1.3 `custom` key kind and the `KEY` effect (X1)
     - `layout/types.ts`: `KeyKind` gains `custom`. `router/types.ts`: `Effect` gains `{ type: 'KEY', drawer, sub, keyId }` (with `sub` null until task 6.1). `route` returns it for an available `custom` key and changes no state. `validateLayout`: a `custom` key is allowed only in a contributed page.
     - Add one line to `docs/spec-deviations.md`.
     - Tests: a `custom` key in the core Layout fails validation; a press on a contributed `custom` key returns exactly one `KEY` effect; existing router tests pass unchanged.
     - _Requirements: 31.2, 31.8, 31.9_
-  - [ ] 1.4 `CLOSE_DRAWER` event (X4)
+  - [x] 1.4 `CLOSE_DRAWER` event (X4)
     - Add `CLOSE_DRAWER { drawer }`: when `drawer` matches, clear the drawer and keep `mode` (home when idle, Working_Screen when working). Otherwise no change.
     - Add one line to `docs/spec-deviations.md` (core R5.10 exception).
     - Tests: close while idle shows home; close while working shows the Working_Screen; a close for another drawer changes nothing.
     - _Requirements: 31.4, 12.4, 13.5, 25.1_
-  - [ ] 1.5 (property test) Unused extension points keep core behavior
+  - [x] 1.5 (property test) Unused extension points keep core behavior
     - **Property 23: Unused extension points keep core behavior**
     - **Validates: Requirements 31.9**
     - Uses the oracle of task 1.2. The later core changes (tasks 6.1, 6.3, 8.1, 8.3 and 8.4) must keep it passing.
     - Tests: the property passes with at least 100 runs over the pre-existing events on the real `LAYOUT`.
-  - [ ] 1.6 `KeyAnimator`
+  - [x] 1.6 `KeyAnimator`
     - `packages/core/src/contrib/key-animator.ts`: one interval per distinct `intervalMs`, one tick counter per key, writes a frame only when it differs from the last frame written to that key, skips a tick while the previous writes of that interval are pending, `stopAll()` clears every interval at once. Injected timer.
     - Needed here because the Renderer order of task 1.9 calls `keyAnimator.stopAll()`. The first contributed animation plays in step 2.
     - Tests: dedupe of identical frames; skip-when-pending; `stop(keyId)` and `stopAll()`; no write after `stopAll()`.
     - _Requirements: 31.1, 10.8_
-  - [ ] 1.7 `DrawerContribution`, `contributeDrawer` and `ContributionHost.press` (X1, X4)
+  - [x] 1.7 `DrawerContribution`, `contributeDrawer` and `ContributionHost.press` (X1, X4)
     - `DrawerRegistry.contributeDrawer(c)` with `page`, `onPress`, `imageFor` and the optional show and hide hooks; `contribution(id)`. `packages/core/src/contrib/host.ts`: `ContributionHost.press(effect)` builds a `DrawerNav` (`close`) bound to the open token of the current view, so a `nav` call from an older view is ignored. A throwing `onPress` maps to `alert` with one warning.
     - Split from former task 4.2: `subPages`, `openSub` and `closeSub` (X6) move to task 6.3.
     - Add one line to `docs/spec-deviations.md`.
     - Tests: `press` reaches the handler with the key id; `nav.close` dispatches `CLOSE_DRAWER`; a stale `nav` call is ignored; a throwing handler gives `alert`; `contribute(id, page)` still works.
     - _Requirements: 31.2, 31.4, 1.1_
-  - [ ] 1.8 Route `KEY` effects from `SlotAction` to the host (X1)
+  - [x] 1.8 Route `KEY` effects from `SlotAction` to the host (X1)
     - `packages/streamdeck-plugin/src/slot-action.ts`: hand a `KEY` effect to `ContributionHost.press` and show its `FlowResult` feedback as for core flows.
     - Tests: plugin test with a fake host: a `KEY` effect calls `press` once; a `RUN` effect behaves as before.
     - _Requirements: 31.2_
-  - [ ] 1.9 `KeySurface` and the Renderer order on a view change (X2, X7)
+  - [x] 1.9 `KeySurface` and the Renderer order on a view change (X2, X7)
     - Renderer order: `keyAnimator.stopAll()`, `onHide` for the views that end, scene stop and epoch bump, draw key cells (a `custom` key through `imageFor`, then art, then placeholder; a throwing `imageFor` falls back to the placeholder), start the scene if needed, then `onShow(view, surface)` for the new view. `KeySurface.setImage` checks the epoch right before each `DeckPort.setImage` and drops writes for keys not on the shown page. A key that appears later draws `imageFor(keyId)`.
     - Add one line to `docs/spec-deviations.md`.
     - The sub-page open case of the call-order test is added in task 6.3, when sub-pages exist.
     - Tests: order of calls on drawer open, BACK, `KEYS_LOST` and `WORK_START`; no write after the view ended; with no contribution the call order equals today's order and existing renderer tests pass unchanged.
     - _Requirements: 31.1, 10.8, 25.4, 31.9_
-  - [ ] 1.10 Public exports and `ContributionHost` wiring
+  - [x] 1.10 Public exports and `ContributionHost` wiring
     - Export the new types and classes from `packages/core/src/index.ts`. Wire `ContributionHost` in `plugin.ts` with no contributor yet.
     - Split from former task 4.6: `setAlert` (X5) moves to task 8.4.
     - Tests: the export list test includes the new names; `scanCliReferences` stays clean; existing plugin tests pass.
     - _Requirements: 31.8_
-  - [ ] 1.11 Add `resolveTool` to the executable resolver (X8)
+  - [x] 1.11 Add `resolveTool` to the executable resolver (X8)
     - `packages/streamdeck-plugin/src/executable-resolver.ts`: `resolveTool(name, { extraDirs })` for any name matching `^[A-Za-z0-9._-]{1,64}$`, searching `PATH`, then the extra directories, then the Homebrew defaults, without a shell or `which`. `resolve(MediaExecutableName)` keeps its behavior.
     - Add one line to `docs/spec-deviations.md`.
     - Tests: invalid names are refused; `extraDirs` are searched after `PATH`; duplicates are removed; a non-executable file is skipped; existing Phone Rec resolver tests pass unchanged.
     - _Requirements: 27.9, 31.9_
-  - [ ] 1.12 Record the core R24.4 deviation
+  - [x] 1.12 Record the core R24.4 deviation
     - Add one line to `docs/spec-deviations.md`: `phantomdeck-cli` registers no `cli` Stop handler (Requirement 2.5); the core `StopHandlers` map is unchanged. No code change.
     - Tests: none (docs); markdownlint on `docs/spec-deviations.md` reports no new error.
     - _Requirements: 2.4, 2.5_
-  - [ ] 1.13 Create `packages/cli-drawer`
+  - [x] 1.13 Create `packages/cli-drawer`
     - `package.json` (`@phantomdeck/cli-drawer`, type module, main `src/index.ts`, dependency `@phantomdeck/core`), `tsconfig.json`, `src/index.ts` with a stub `installCliDrawer` and the `CliDrawerDeps` type. Root: add the workspace and its `tsconfig` to `typecheck`; add the dependency to the plugin. The package imports only `@phantomdeck/core` and Node built-ins.
     - Tests: a smoke test in `packages/cli-drawer/test/`; a source scan that `packages/cli-drawer/src` imports no `@elgato/streamdeck` and no core internals; `scanSources` hygiene covers the new package; `npm run typecheck` and the plugin build pass.
     - _Requirements: 1.2, 28.1_
-  - [ ] 1.14 Ids and quoting helpers
+  - [x] 1.14 Ids and quoting helpers
     - `model/ids.ts` (`isSessionId` from core `isValidSessionId`, `isModelId` with `^[A-Za-z0-9._:-]{1,64}$`), `model/quoting.ts` (`shellQuote`, `appleScriptLiteral`). In the test folder: a pure reference AppleScript string-literal decoder and a pure POSIX single-quote word splitter.
     - Tests: examples with quotes, backslashes, newlines, `$`, backticks, empty strings and non-ASCII text; invalid ids are refused.
     - _Requirements: 27.3, 27.5, 27.7, 17.4_
-  - [ ] 1.15 (property test) AppleScript literal round trip
+  - [x] 1.15 (property test) AppleScript literal round trip
     - **Property 17: AppleScript literal round trip**
     - **Validates: Requirements 27.3, 27.4**
     - Tests: the property passes with at least 100 runs against the reference decoder.
-  - [ ] 1.16 (property test) POSIX shell quoting round trip
+  - [x] 1.16 (property test) POSIX shell quoting round trip
     - **Property 18: POSIX shell quoting round trip**
     - **Validates: Requirements 27.5, 27.6**
     - Uses the reference splitter and the real `/bin/sh` (and `/bin/zsh -f` when present) through `execFile` with an argument array.
     - Tests: the property passes with at least 100 runs.
-  - [ ] 1.17 Source scans
+  - [x] 1.17 Source scans
     - Tests in `packages/cli-drawer/test/`: no `createServer`, `listen(` or `net.` in `src` (R27.1); no `acp` or `serve` argument to `kiro-cli` (R2.3); `appleScriptLiteral` and `shellQuote` are the only quoting helpers (R27.3, R27.5); no Stop handler registration (R2.5); no work event dispatch (R24.1); no `/tmp` and no log file writes (R28.1); `scanCliReferences` clean for `packages/core/src` (R1.3).
     - A scan whose subject does not exist yet (for example work event dispatch before the watcher of task 2.14) passes on the tree and still fails on its planted fixture. Every later task keeps the scans green.
     - Tests: each scan passes on the tree and fails on a planted bad fixture.
     - _Requirements: 1.2, 1.3, 2.3, 2.5, 24.1, 27.1, 27.3, 27.5, 28.1_
-  - [ ] 1.18 Notifications and redacting log helpers
+  - [x] 1.18 Notifications and redacting log helpers
     - `drawer/notifications.ts` with the fixed texts of the design (title `Kiro CLI`, no session data). `drawer/logging.ts`: helpers that log titles, folders and Session_Ids only at debug, commands only by name, and never tokens or message text.
     - Tests: each notification text is fixed; helpers drop session data above debug.
     - _Requirements: 28.1, 28.2, 28.3, 28.4_
-  - [ ] 1.19 `exec` wrapper
+  - [x] 1.19 `exec` wrapper
     - `io/exec.ts`: `execFile` with an argument array, timeout, `maxBuffer`, stdin ignored, no shell.
     - Split from former task 7.6: `ProcessResolver` moves to task 2.7.
     - Tests: fake `execFile`: fixed argv passed unchanged and no shell; stdin ignored; timeout and `maxBuffer` applied.
     - _Requirements: 27.2, 26.4_
-  - [ ] 1.20 Static JXA scripts for new windows and the folder chooser, and osascript error mapping
+  - [x] 1.20 Static JXA scripts for new windows and the folder chooser, and osascript error mapping
     - `mac/scripts.ts`: the constants `OPEN_WINDOW` and `CHOOSE_FOLDER` for iTerm2 and Terminal.app, each reading only `argv` and printing JSON. `mac/errors.ts` maps failures through core `classifyOsaError` (Accessibility, Automation with the addressed app, cancel -128).
     - Split from former task 9.1: `LIST_TTYS` and `FOCUS_TTY` move to task 2.15; `FRONT_TAB` and `SEND_FIXED` move to task 3.1.
     - Tests: source scans: no `${` in `mac/scripts.ts`; no `keystroke(` or `keyCode(` anywhere yet (the `SEND_FIXED` exception arrives in task 3.1); no other file builds script text; error mapping examples for Accessibility, Automation and cancel.
     - _Requirements: 27.2, 27.3, 17.5_
-  - [ ] 1.21 `TerminalPort` (new windows) and `FolderPort`
+  - [x] 1.21 `TerminalPort` (new windows) and `FolderPort`
     - `mac/terminal-port.ts` (`running` from the process table, `installed`, `openWindow`) and `mac/folder-port.ts` (`chooseFolder`), each running `/usr/bin/osascript -l JavaScript -e <constant> <args>` with a 5000 ms timeout (none for the chooser), stdin ignored, 64 KiB output cap.
     - Split from former task 9.2: `listTtys`, `focusTty` and the Automation pause move to task 2.16; `frontTab` moves to task 3.2.
     - Tests: fake `ExecPort`: exact argv per method; values only in argv; JSON output parsing.
     - _Requirements: 14.4, 15.1, 26.4, 27.2_
-  - [ ] 1.22 Settings and terminal choice
+  - [x] 1.22 Settings and terminal choice
     - `io/settings.ts`: load `~/.config/phantomdeck/cli.json` (`preferredTerminal`, `lastFolder`); invalid fields fall back with one warning naming the field and never its value; atomic save (temp file in the same directory, mode 0600, rename) only when `lastFolder` changes. `model/terminal-choice.ts` `chooseTerminal(setting, itermInstalled)`.
     - Split from former task 8.9: `resumeIdForm` (default set by C3) and `pastSessionsFolder` move to task 9.9.
     - Tests: missing file gives defaults; each invalid field falls back alone; the warning has no value; save writes mode 0600 through a temp file; `chooseTerminal` covers `iterm2`, `terminal`, missing iTerm2 and an unknown value.
     - _Requirements: 14.1, 14.2, 14.3, 28.3_
-  - [ ] 1.23 New-session command
+  - [x] 1.23 New-session command
     - `model/commands.ts`: `buildNewSessionCommand`. Folders must be absolute, at most 1024 characters, without control characters.
     - Split from former task 10.3: `FixedCommand` and `buildKeystrokes` move to task 3.5; `toModelId` moves to task 6.6; `buildResumeCommand` and `toResumeId` move to task 9.10.
     - Tests: the command text for a plain folder and for folders with spaces and quotes; refused folders (relative, too long, control characters).
     - _Requirements: 15.2, 15.4, 27.5, 27.7_
-  - [ ] 1.24 (property test) New-window commands are built from fixed parts
+  - [x] 1.24 (property test) New-window commands are built from fixed parts
     - **Property 19: New-window commands are built from fixed parts**
     - **Validates: Requirements 13.2, 15.2, 15.4, 27.7**
     - The generators cover `buildNewSessionCommand` here; task 9.10 extends them to `buildResumeCommand`.
     - Tests: the property passes with at least 100 runs using the reference POSIX splitter.
-  - [ ] 1.25 Drawer page and contribution
+  - [x] 1.25 Drawer page and contribution
     - `drawer/layout.ts`: the Kiro_CLI_Drawer page with the ids, art names (`new_session`, `voice`) and placeholder labels of the design, all keys `availableFrom: 2`. `install.ts`: `installCliDrawer` calls `registry.contributeDrawer` synchronously and returns `{ start, stop }`; slots and cards render the empty tile and ignore presses for now.
     - Until their step, Voice, Compact, Tangent and Model draw their art or placeholder and `onPress` ignores them.
     - Split from former task 11.1: the `model` sub-page moves to task 6.4.
     - Tests: every position matches the requirement tables; the contribution passes core validation; no approve, deny or cancel key; the registry is frozen after install; `scanCliReferences` stays clean.
     - _Requirements: 1.1, 1.4, 1.5, 2.4, 8.1, 8.2, 8.3, 8.4, 8.5, 25.1_
-  - [ ] 1.26 Wire `installCliDrawer` into the plugin
+  - [x] 1.26 Wire `installCliDrawer` into the plugin
     - `plugin.ts`: call `installCliDrawer({ registry, host, notify, resolveTool, logger, timer, now })` before the `DeckStore` exists; call `start()` after; `stop()` on shutdown. Rollup bundles the package into `bin/plugin.js`.
     - The watcher that `start()` runs arrives in task 2.14; until then `start()` and `stop()` do nothing.
     - Tests: plugin test: the contribution exists before the store and the stub is replaced; the watcher starts after the store; plugin build passes and the bundle contains no `scripts/cli-check.ts` code.
     - _Requirements: 1.1, 1.3, 2.5_
-  - [ ] 1.27 New Session key
+  - [x] 1.27 New Session key
     - `chooseFolder` with the default location (`lastFolder`, else `~/Projects`, else home); cancel does nothing; validate the folder, save `lastFolder`, resolve `kiro-cli` through `resolveTool` with `~/.local/bin`, build `buildNewSessionCommand`, `openWindow` in the terminal from `chooseTerminal`. Missing `kiro-cli` notifies and opens nothing. Drawer stays open.
     - Tests: fake ports: cancel gives no window and no notification; default location order; invalid folder refused; iTerm2 missing falls back to Terminal.app; the command passed to `openWindow` equals `buildNewSessionCommand`.
     - _Requirements: 13.4, 14.1, 14.2, 14.4, 15.1, 15.2, 15.3, 15.4, 15.5, 27.9_
-  - [ ] 1.28 (manual) Deck check: drawer layout, BACK and New Session
+  - [-] 1.28 (manual) Deck check: drawer layout, BACK and New Session
     - Before the check: full `npm test`, `npm run typecheck`, `check-layout` and the plugin build pass. Create `docs/spikes/cli-acceptance.md` if it does not exist. The owner reloads the plugin.
     - Owner checks on the MK.2: the home Kiro CLI key at `(2,3)` opens the Kiro_CLI_Drawer; BACK at `(0,0)` returns home; New Session at `(0,1)` shows the `new_session` art and opens the macOS folder chooser at the default location; cancel opens nothing and shows no notification; a chosen folder opens a new iTerm2 window that changes to the folder and runs `kiro-cli`; a folder whose name has a space or a quote works; with `preferredTerminal` set to `terminal` in `~/.config/phantomdeck/cli.json` the window opens in Terminal.app; the other keys show their art or placeholder and ignore presses; empty slots are dark tiles; home, the Working_Screen, mood and the other drawers are unchanged.
     - Tests: owner confirms every item; result recorded in `docs/spikes/cli-acceptance.md` under "CLI step 1" (date from `date`, versions).

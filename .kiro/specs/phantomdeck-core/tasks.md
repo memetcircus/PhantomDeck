@@ -609,72 +609,72 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
 
 ### Phase 2: Sessions, Stats, CLI stub and live Sessions key
 
-- [ ] 24. Live Sessions key and working-screen completion
-  - [ ] 24.1 Enable the Sessions opener
+- [x] 24. Live Sessions key and working-screen completion
+  - [x] 24.1 Enable the Sessions opener
     - Set `shippedPhase` to 2. The Sessions opener becomes available; on the working screen it is a Live key and opens the Sessions drawer; BACK from that drawer returns to the working screen.
     - Tests: RT-4 and RT-8 with the phase 2 layout; RT-6 and RT-7 for the Sessions path; WORK_END while in the Sessions drawer lands on home; scheduler suspends while the drawer is open and resumes on BACK.
     - _Requirements: 5.8, 5.9, 9.3, 9.5, 14.11_
-  - [ ] 24.2 Phase 2 scenario test
+  - [x] 24.2 Phase 2 scenario test
     - Scenario: open Git, press Review Changes, `SUBMIT` arrives; only Sessions and Stop remain visible; open Sessions; BACK returns to the scene; `STOP_HOOK` returns home.
     - Tests: the full scenario of R9.9 with both Live keys.
     - _Requirements: 9.9, 5.11_
 
-- [ ] 25. Multiple sessions
-  - [ ] 25.1 Multi-session integration test
+- [x] 25. Multiple sessions
+  - [x] 25.1 Multi-session integration test
     - Integration of tracker, store and router: sessions A and B working, `STOP_HOOK(A)` keeps the working screen, `STOP_HOOK(B)` returns home; mood follows the most recently submitted working session; per-session timeout.
     - Tests: WT-5 at store level; mood source test; timeout of one session does not end the other.
     - _Requirements: 10.2, 10.3, 10.4, 10.6_
-  - [ ] 25.2 Several workspaces and sessions at once (later task)
+  - [x] 25.2 Several workspaces and sessions at once (later task)
     - Depends on the decision for open question 17 in requirements.md. Hooks are installed globally on purpose, so events arrive from every Kiro workspace. Use the hook payload `cwd` together with `session_id`: one Stop must not end the working screen while another workspace or session still works; define which session drives the mood and Stats; decide how events from unknown workspaces are treated. Change the hook server and `WorkTracker` only as far as that decision needs.
     - Tests: two workspaces working, `STOP_HOOK` for one keeps the working screen, the second returns home; the same `session_id` from two hooks (global and workspace copy) counts once; mood follows the chosen session; per-session timeout does not end the other.
     - _Requirements: 10.2, 10.3, 10.4, 10.6_
 
-- [ ] 26. Sessions drawer shortcut keys
-  - [ ] 26.1 Verification document and inert keys
+- [x] 26. Sessions drawer shortcut keys
+  - [x] 26.1 Verification document and inert keys
     - Create `docs/kiro-shortcut-verification.md` with one row per shortcut, status `untested`. Every Sessions key except any already verified renders its placeholder and ignores presses.
     - Tests: catalogue marks every Sessions shortcut `verified: false`; a pressed unverified key sends no keystroke.
     - _Requirements: 25.1, 25.2, 25.4_
-  - [ ] 26.2 (manual) Verify and implement Previous Tab
+  - [x] 26.2 (manual) Verify and implement Previous Tab
     - Verify Cmd+Opt+Left on the installed Kiro with the chat focused and not focused; record. If it works, implement the flow and mark `verified: true`.
     - Tests: owner confirms; flow test sends exactly Cmd+Opt+Left; the key is inert while `verified: false`.
     - _Requirements: 25.2, 25.3, 25.6_
-  - [ ] 26.3 (manual) Verify and implement Next Tab
+  - [x] 26.3 (manual) Verify and implement Next Tab
     - Same for Cmd+Opt+Right.
     - Tests: owner confirms; flow test sends exactly Cmd+Opt+Right.
     - _Requirements: 25.2, 25.3, 25.6_
-  - [ ] 26.4 (manual) Verify and implement Find in Chat
+  - [x] 26.4 (manual) Verify and implement Find in Chat
     - Same for Cmd+F with the chat focused.
     - Tests: owner confirms; flow test sends exactly Cmd+F.
     - _Requirements: 25.2, 25.3, 25.6_
-  - [ ] 26.5 (manual) Verify and implement New Session
+  - [x] 26.5 (manual) Verify and implement New Session
     - Verify Cmd+T with chat focus. Spike 1.6 already observed that Cmd+Shift+L opens a new session with no file chip on Kiro 1.4.86; compare the two and let the owner choose one. Implement only a recipe that does not attach the active file.
     - Tests: owner confirms; the flow builds no focus shortcut itself; sequence matches the verified recipe.
     - _Requirements: 25.2, 25.3, 25.5_
-  - [ ] 26.6 (manual) Verify and implement Close Session
+  - [x] 26.6 (manual) Verify and implement Close Session
     - Verify Cmd+W with chat focus and check what Cmd+W does without it. Ask the owner whether to add a double-press confirmation (Open Question 9). Implement as decided.
     - Tests: owner confirms; flow test matches the decision (single press, or second press within the confirm window).
     - _Requirements: 25.2, 25.3, 25.6_
 
-- [ ] 27. Stats drawer
-  - [ ] 27.1 Gauge SVG
+- [x] 27. Stats drawer
+  - [x] 27.1 Gauge SVG
     - `images/gauge.ts`: `gaugeSvg(title, value, fraction?)` with color steps lavender, orange, red following the mood thresholds.
     - Tests: valid SVG at 144x144; unknown value draws `--`; bar width follows the fraction; color step boundaries match the thresholds.
     - _Requirements: 26.2, 26.5_
-  - [ ] 27.2 Credits and model sources
+  - [x] 27.2 Credits and model sources
     - Extend the reader with a credits accumulator (sum of `payload.promptTurnSummaries[].usage` in `usage_summary` records) and read `modelId` from `session.json` when its mtime changes.
     - Tests: parser accumulates credits for synthetic records; incremental equals full for credits too (extend HL-2); missing `modelId` gives unknown; no source is assumed when no `usage_summary` exists.
     - _Requirements: 26.3, 26.4_
-  - [ ] 27.3 (spike, manual) Verify Stats sources
+  - [x] 27.3 (spike, manual) Verify Stats sources
     - Run an IDE session, then check that `usage_summary` and `modelId` appear and what the unit is. If not, record it and ask the owner how the Credits and Model keys should behave.
     - Tests: owner confirms; recorded in `docs/spikes/phase2-stats-sources.md`.
     - _Requirements: 26.3, 26.4_
-  - [ ] 27.4 Stats drawer wiring
+  - [x] 27.4 Stats drawer wiring
     - Stat keys draw values from the health session (hook session, else last hook session, else newest by mtime); poll at the health interval while the drawer is open; pressing a stat key refreshes at once; no remaining-credits key.
     - Tests: fake reader: values update on the poll tick; refresh on press; session selection order; polling stops when the drawer closes; the layout has no remaining-credits key.
     - _Requirements: 26.1, 26.2, 26.6, 26.7, 26.8, 26.9_
 
-- [ ] 28. Kiro CLI stub
-  - [ ] 28.1 Stub drawer and contribution check
+- [x] 28. Kiro CLI stub
+  - [x] 28.1 Stub drawer and contribution check
     - The Kiro CLI opener at `(2,3)` opens the stub (BACK plus one placeholder at `(0,1)`). Add a test contribution that replaces the stub through the registry without touching core files.
     - Tests: opener opens the stub; BACK closes it; a contribution replaces the stub and is validated; no source file in core references ACP, `kiro-cli` or approval.
     - _Requirements: 27.1, 27.2, 27.3, 27.4_
