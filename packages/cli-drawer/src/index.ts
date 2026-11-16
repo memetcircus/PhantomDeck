@@ -1,4 +1,7 @@
 import type { ContributionHost, DrawerRegistry, Logger, PollTimer } from "@phantomdeck/core";
+import type { SettingsStore } from "./io/settings";
+import type { FolderPort } from "./mac/folder-port";
+import type { TerminalPort } from "./mac/terminal-port";
 
 /**
  * Result of a named tool lookup. Structural copy of the plugin resolver's
@@ -28,6 +31,20 @@ export interface CliDrawerDeps {
   now: () => number;
   /** Default: `os.homedir()`. */
   home?: string;
+  /**
+   * The macOS ports and the settings store. Without them (asset build,
+   * check-layout) the keys that need them ignore presses.
+   */
+  ports?: CliDrawerPorts;
+}
+
+/** Ports the plugin builds with `createExec`, `createTerminalPort`, `createFolderPort` and `createSettingsStore`. */
+export interface CliDrawerPorts {
+  terminal: TerminalPort;
+  folder: FolderPort;
+  settings: SettingsStore;
+  /** Default: `fs.stat(path).isDirectory()`. */
+  isDirectory?: (path: string) => Promise<boolean>;
 }
 
 export interface CliDrawerHandle {
@@ -38,3 +55,13 @@ export interface CliDrawerHandle {
 export { installCliDrawer } from "./install";
 export { CLI_DRAWER, CLI_DRAWER_PAGE, CLI_KEY, SESSION_SLOT_COUNT, SLOT_KEY_IDS, slotKeyId } from "./drawer/layout";
 export { createCliDrawer } from "./drawer/cli-drawer";
+export { createCliLog } from "./drawer/logging";
+export { createNewSessionFlow } from "./drawer/new-session";
+export { createExec } from "./io/exec";
+export type { ExecPort } from "./io/exec";
+export { createSettingsStore } from "./io/settings";
+export type { SettingsStore } from "./io/settings";
+export { createFolderPort } from "./mac/folder-port";
+export type { FolderPort } from "./mac/folder-port";
+export { createTerminalPort } from "./mac/terminal-port";
+export type { TerminalPort } from "./mac/terminal-port";

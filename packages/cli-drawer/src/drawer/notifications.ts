@@ -19,6 +19,7 @@ export const CLI_MESSAGES = {
   folderInvalid: "The session folder is missing or invalid.",
   kiroCliMissing: "kiro-cli was not found.",
   modelsFailed: "Could not load the Kiro CLI model list.",
+  noTerminal: "No supported terminal found. Supported: iTerm2 and Terminal.app.",
 } as const;
 
 export type CliMessageId = keyof typeof CLI_MESSAGES;

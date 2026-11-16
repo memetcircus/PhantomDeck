@@ -16,7 +16,7 @@ import {
 import type { Logger } from "@phantomdeck/core";
 import { CLI_DRAWER, CLI_DRAWER_PAGE } from "@phantomdeck/cli-drawer";
 import type { CliDrawerDeps } from "@phantomdeck/cli-drawer";
-import { createPluginDrawers, installPluginCliDrawer, lateStore, pluginLayout } from "../src/cli-wiring";
+import { createCliPorts, createPluginDrawers, installPluginCliDrawer, lateStore, pluginLayout } from "../src/cli-wiring";
 import { buildKeyIcons, buildPlaceholderTiles } from "../scripts/build-assets";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -92,6 +92,14 @@ describe("Kiro CLI drawer wiring in the plugin (phantomdeck-cli R1.1, R1.3, X9)"
     expect(install).toBeLessThan(store);
     expect(store).toBeLessThan(start);
     expect(src).toContain("cliDrawer.stop()");
+    expect(src).toContain("ports: createCliPorts(logger)");
+  });
+
+  it("createCliPorts builds the terminal, folder and settings ports without running anything", () => {
+    const ports = createCliPorts(createSilentLogger());
+    expect(typeof ports.terminal.openWindow).toBe("function");
+    expect(typeof ports.folder.chooseFolder).toBe("function");
+    expect(typeof ports.settings.saveLastFolder).toBe("function");
   });
 
   it("no plugin source imports the scripts folder, so no script code reaches the bundle", () => {

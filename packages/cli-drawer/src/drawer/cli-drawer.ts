@@ -1,5 +1,6 @@
 import { tileSvg, type DrawerContribution, type FlowResult } from "@phantomdeck/core";
-import { CLI_DRAWER, CLI_DRAWER_PAGE, SLOT_KEY_IDS } from "./layout";
+import { CLI_DRAWER, CLI_DRAWER_PAGE, CLI_KEY, SLOT_KEY_IDS } from "./layout";
+import type { NewSessionFlow } from "./new-session";
 
 const IGNORED: FlowResult = { feedback: "ignored" };
 
@@ -10,17 +11,23 @@ const EMPTY_TILE = svgUri(tileSvg("empty", ""));
 
 const slotIds = new Set(SLOT_KEY_IDS);
 
+export interface CliDrawerHandlers {
+  /** New Session flow (task 1.27). Without it the key is ignored. */
+  newSession?: NewSessionFlow;
+}
+
 /**
- * The Kiro_CLI_Drawer contribution. In CLI step 1 no key does anything yet:
- * New Session gets its handler in task 1.27; Voice, Model, Compact and Tangent
- * in their own steps. Every Session_Slot is an empty tile until the watcher
- * fills it (step 2).
+ * The Kiro_CLI_Drawer contribution. New Session runs its flow and keeps the
+ * drawer open; Voice, Model, Compact and Tangent get their handlers in their
+ * own steps. Every Session_Slot is an empty tile until the watcher fills it
+ * (step 2).
  */
-export function createCliDrawer(): DrawerContribution {
+export function createCliDrawer(handlers: CliDrawerHandlers = {}): DrawerContribution {
   return {
     drawer: CLI_DRAWER,
     page: CLI_DRAWER_PAGE,
-    onPress(): FlowResult {
+    onPress(keyId: string): Promise<FlowResult> | FlowResult {
+      if (keyId === CLI_KEY.newSession && handlers.newSession !== undefined) return handlers.newSession.press();
       return IGNORED;
     },
     imageFor(keyId: string): string | undefined {

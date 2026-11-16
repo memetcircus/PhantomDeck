@@ -7,8 +7,16 @@
  */
 import { ACTION_IDS, ContributionHost, DrawerRegistry, LAYOUT, createSilentLogger } from "@phantomdeck/core";
 import type { ContributionHostStore, DrawerId, Layout, Logger } from "@phantomdeck/core";
-import { CLI_DRAWER, installCliDrawer } from "@phantomdeck/cli-drawer";
-import type { CliDrawerDeps, CliDrawerHandle } from "@phantomdeck/cli-drawer";
+import {
+  CLI_DRAWER,
+  createCliLog,
+  createExec,
+  createFolderPort,
+  createSettingsStore,
+  createTerminalPort,
+  installCliDrawer,
+} from "@phantomdeck/cli-drawer";
+import type { CliDrawerDeps, CliDrawerHandle, CliDrawerPorts } from "@phantomdeck/cli-drawer";
 
 /** A fresh registry over the shipped layout. `iconsDir` holds the `<art>.png` files the validation checks. */
 export function createPluginDrawers(iconsDir: string): DrawerRegistry {
@@ -46,6 +54,19 @@ export function installPluginCliDrawer(deps: CliDrawerDeps): CliDrawerHandle {
     deps.logger.debug("Kiro CLI drawer install failure detail", err);
     return NOOP_HANDLE;
   }
+}
+
+/**
+ * The real macOS ports of the CLI drawer: one `exec` wrapper (argv arrays, no
+ * shell), the terminal and folder ports over it, and the `cli.json` store.
+ */
+export function createCliPorts(logger: Logger): CliDrawerPorts {
+  const exec = createExec();
+  return {
+    terminal: createTerminalPort({ exec }),
+    folder: createFolderPort({ exec }),
+    settings: createSettingsStore({ log: createCliLog(logger) }),
+  };
 }
 
 /** Ports that do nothing. Used where only the layout is needed (asset build, check-layout). */

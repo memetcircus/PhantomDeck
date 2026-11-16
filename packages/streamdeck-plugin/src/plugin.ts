@@ -53,7 +53,7 @@ import { PhoneRecGesture } from "./phone-rec-gesture";
 import { createAskKiroComposition } from "./ask-kiro-composition";
 import { createStopComposition } from "./stop-composition";
 import { createLayoutRenderer } from "./layout-wiring";
-import { createPluginDrawers, installPluginCliDrawer, lateStore } from "./cli-wiring";
+import { createCliPorts, createPluginDrawers, installPluginCliDrawer, lateStore } from "./cli-wiring";
 import { DefaultExecutableResolver } from "./executable-resolver";
 
 /** Interval of the work-state clock tick (R7.6). */
@@ -96,6 +96,7 @@ const contributions = new ContributionHost({ registry: drawers, store: lateStore
 // frozen layout the store routes on and the Renderer draws holds it.
 const toolResolver = new DefaultExecutableResolver();
 const cliDrawer = installPluginCliDrawer({
+  ports: createCliPorts(logger),
   registry: drawers,
   host: contributions,
   notify: (title, message) => automation.notify(title, message),
