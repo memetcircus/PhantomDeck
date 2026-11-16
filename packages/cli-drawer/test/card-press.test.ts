@@ -77,12 +77,12 @@ describe("focusOrder", () => {
 });
 
 describe("live card press (R12)", () => {
-  it("reads running() fresh, then focuses in the cached app and closes the drawer", async () => {
+  it("reads running() fresh, then focuses in the cached app and keeps the drawer open", async () => {
     const f = setup({ sessions: [live({ app: "terminal" })], focus: { terminal: "focused" } });
     await expect(f.flow.press(SLOT0, f.nav)).resolves.toEqual({ feedback: "ok" });
     expect(f.calls).toEqual(["running", "focus:terminal:ttys003"]);
     expect(f.notify).not.toHaveBeenCalled();
-    expect(f.close).toHaveBeenCalledOnce();
+    expect(f.close).not.toHaveBeenCalled();
     expect(f.sendFixed).not.toHaveBeenCalled();
   });
 
@@ -90,7 +90,7 @@ describe("live card press (R12)", () => {
     const f = setup({ focus: { iterm2: "not-found", terminal: "focused" } });
     await expect(f.flow.press(SLOT0, f.nav)).resolves.toEqual({ feedback: "ok" });
     expect(f.calls).toEqual(["running", "focus:iterm2:ttys003", "focus:terminal:ttys003"]);
-    expect(f.close).toHaveBeenCalledOnce();
+    expect(f.close).not.toHaveBeenCalled();
   });
 
   it("calls no app that is not running", async () => {
@@ -133,13 +133,13 @@ describe("live card press (R12)", () => {
   ];
 
   for (const c of failures) {
-    it(`${c.name}: notifies, alerts, sends no keystroke and closes the drawer`, async () => {
+    it(`${c.name}: notifies, alerts, sends no keystroke and keeps the drawer open`, async () => {
       const f = setup(c.o);
       await expect(f.flow.press(SLOT0, f.nav)).resolves.toEqual({ feedback: "alert" });
       expect(f.notify).toHaveBeenCalledExactlyOnceWith(CLI_NOTIFY_TITLE, c.message);
       expect(f.focusTty).toHaveBeenCalledTimes(c.focusCalls);
       expect(f.sendFixed).not.toHaveBeenCalled();
-      expect(f.close).toHaveBeenCalledOnce();
+      expect(f.close).not.toHaveBeenCalled();
     });
   }
 
@@ -151,11 +151,11 @@ describe("live card press (R12)", () => {
     }
   });
 
-  it("an unexpected failure still alerts and closes the drawer", async () => {
+  it("an unexpected failure still alerts and keeps the drawer open", async () => {
     const f = setup();
     f.running.mockRejectedValueOnce(new Error("boom"));
     await expect(f.flow.press(SLOT0, f.nav)).resolves.toEqual({ feedback: "alert" });
-    expect(f.close).toHaveBeenCalledOnce();
+    expect(f.close).not.toHaveBeenCalled();
   });
 
   it("an empty slot press is ignored and keeps the drawer open", async () => {

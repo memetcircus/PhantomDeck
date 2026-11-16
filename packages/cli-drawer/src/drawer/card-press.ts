@@ -17,7 +17,8 @@
  *     app, or no running app, gives the tab-not-found notification (R12.3). A
  *     permission error gives the permission notification and tries no other
  *     app.
- *   - Whatever the result, the drawer closes through `nav.close()` (R12.4).
+ *   - Whatever the result, the drawer stays open (owner decision 2026-11-16,
+ *     replaces R12.4); the press never calls `nav.close()`.
  *
  * The press sends no keystroke: the flow has no keystroke port (R12.5).
  * Session_Ids reach the logger only at debug; ttys are never logged (R28.3).
@@ -97,7 +98,7 @@ export function createCardPressFlow(deps: CardPressDeps): CardPressFlow {
   }
 
   return {
-    async press(keyId, nav) {
+    async press(keyId, _nav) {
       const i = slotIndex.get(keyId);
       if (i === undefined || busy) return IGNORED;
       const snapshot = deps.snapshot();
@@ -114,7 +115,6 @@ export function createCardPressFlow(deps: CardPressDeps): CardPressFlow {
         return ALERT;
       } finally {
         busy = false;
-        nav.close();
       }
     },
   };

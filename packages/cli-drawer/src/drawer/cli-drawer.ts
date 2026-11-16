@@ -19,7 +19,7 @@ export interface CliDrawerHandlers {
  * The Kiro_CLI_Drawer contribution. New Session runs its flow and keeps the
  * drawer open; Voice, Model, Compact and Tangent get their handlers in their
  * own steps. The Session_Slots show the watcher's cards; a live card press
- * focuses its terminal tab and closes the drawer (task 2.22).
+ * focuses its terminal tab and keeps the drawer open (task 2.22).
  */
 export function createCliDrawer(handlers: CliDrawerHandlers = {}): DrawerContribution {
   const { slots } = handlers;
