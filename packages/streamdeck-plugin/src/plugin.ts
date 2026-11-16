@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
 import streamDeck from "@elgato/streamdeck";
 import {
+  ContributionHost,
   DrawerRegistry,
   DeckStore,
   KeyRegistry,
@@ -251,6 +252,8 @@ const askKiroComposition = createAskKiroComposition({
   ]),
 });
 const actionRunner = askKiroComposition.runner;
+// Hands `KEY` effects of contributed drawers to their handlers (X1). No contributor is installed yet.
+const contributions = new ContributionHost({ registry: drawers, store, logger });
 const phoneGesture = new PhoneRecGesture({
   capture: () => actionRunner.run("rec.phone"),
   setup: () => actionRunner.run("rec.phone-setup"),
@@ -263,6 +266,7 @@ streamDeck.actions.registerAction(
     registry: keyRegistry,
     deck,
     runner: actionRunner,
+    contributions,
     phoneGesture,
     onKeyVisible: (pos) => {
       renderer?.renderPosition(pos);
