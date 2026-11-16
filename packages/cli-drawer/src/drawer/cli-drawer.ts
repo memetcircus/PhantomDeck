@@ -1,5 +1,6 @@
-import type { DrawerContribution, FlowResult } from "@phantomdeck/core";
+import type { DrawerContribution, DrawerNav, FlowResult } from "@phantomdeck/core";
 import { CLI_DRAWER, CLI_DRAWER_PAGE, CLI_KEY, SLOT_KEY_IDS } from "./layout";
+import type { CardPressFlow } from "./card-press";
 import type { NewSessionFlow } from "./new-session";
 import { EMPTY_SLOT_IMAGE, type SlotView } from "./slot-view";
 const IGNORED: FlowResult = { feedback: "ignored" };
@@ -11,20 +12,23 @@ export interface CliDrawerHandlers {
   onDrawerOpen?: (open: boolean) => void;
   /** Session cards on the slots (task 2.20). Without it every slot is an empty tile. */
   slots?: SlotView;
+  /** Live card press (task 2.22). Without it every slot press is ignored. */
+  cardPress?: CardPressFlow;
 }
 /**
  * The Kiro_CLI_Drawer contribution. New Session runs its flow and keeps the
  * drawer open; Voice, Model, Compact and Tangent get their handlers in their
- * own steps. The Session_Slots show the watcher's cards; a slot press is
- * ignored until the live card press (task 2.22).
+ * own steps. The Session_Slots show the watcher's cards; a live card press
+ * focuses its terminal tab and closes the drawer (task 2.22).
  */
 export function createCliDrawer(handlers: CliDrawerHandlers = {}): DrawerContribution {
   const { slots } = handlers;
   return {
     drawer: CLI_DRAWER,
     page: CLI_DRAWER_PAGE,
-    onPress(keyId: string): Promise<FlowResult> | FlowResult {
+    onPress(keyId: string, nav: DrawerNav): Promise<FlowResult> | FlowResult {
       if (keyId === CLI_KEY.newSession && handlers.newSession !== undefined) return handlers.newSession.press();
+      if (slotIds.has(keyId) && handlers.cardPress !== undefined) return handlers.cardPress.press(keyId, nav);
       return IGNORED;
     },
     imageFor(keyId: string): string | undefined {

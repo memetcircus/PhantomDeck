@@ -1,6 +1,7 @@
 import { homedir } from "node:os";
 import type { CliDrawerDeps, CliDrawerHandle, CliWatchPorts } from "./index";
 import { createCliDrawer } from "./drawer/cli-drawer";
+import { createCardPressFlow } from "./drawer/card-press";
 import { createCardRenderer } from "./drawer/card-renderer";
 import { type CliLog, createCliLog } from "./drawer/logging";
 import { createNewSessionFlow } from "./drawer/new-session";
@@ -58,11 +59,16 @@ export function installCliDrawer(deps: CliDrawerDeps): CliDrawerHandle {
   const watcher = ports?.watch === undefined ? undefined : createWatcherFromPorts(ports.watch, deps, home, log);
   const frameUri = deps.frameUri ?? (() => undefined);
   const slots = watcher === undefined ? undefined : createSlotView({ watcher, renderer: createCardRenderer({ frameUri }) });
+  const cardPress =
+    ports === undefined || watcher === undefined
+      ? undefined
+      : createCardPressFlow({ snapshot: () => watcher.snapshot(), terminal: ports.terminal, notify: deps.notify, log });
   deps.registry.contributeDrawer(
     createCliDrawer({
       ...(newSession === undefined ? {} : { newSession }),
       ...(watcher === undefined ? {} : { onDrawerOpen: (open: boolean) => watcher.setDrawerOpen(open) }),
       ...(slots === undefined ? {} : { slots }),
+      ...(cardPress === undefined ? {} : { cardPress }),
     }),
   );
   return {
