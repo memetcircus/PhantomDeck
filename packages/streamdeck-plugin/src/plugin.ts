@@ -177,6 +177,7 @@ renderer = createLayoutRenderer(drawers, {
   phase: SHIPPED_PHASE,
   library,
   getMood: () => store.getSnapshot().mood,
+  logger,
   imageFor: createKeyImageResolver({
     keysDir: generatedKeysDir(pluginDir),
     readFile: (path) => readFileSync(path),

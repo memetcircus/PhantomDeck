@@ -7,7 +7,13 @@
 import { Renderer } from "@phantomdeck/core";
 import type { DrawerRegistry, RendererOptions } from "@phantomdeck/core";
 
-/** Builds the Renderer from `drawers.freeze()`. Call it after every contribution. */
-export function createLayoutRenderer(drawers: DrawerRegistry, options: Omit<RendererOptions, "layout">): Renderer {
-  return new Renderer({ ...options, layout: drawers.freeze() });
+/**
+ * Builds the Renderer from `drawers.freeze()`. Call it after every contribution.
+ * Contributed `custom` keys are drawn through the registry's contributions (X2, X7).
+ */
+export function createLayoutRenderer(
+  drawers: DrawerRegistry,
+  options: Omit<RendererOptions, "layout" | "contribution">,
+): Renderer {
+  return new Renderer({ ...options, layout: drawers.freeze(), contribution: (id) => drawers.contribution(id) });
 }
