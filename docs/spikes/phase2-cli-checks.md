@@ -177,16 +177,32 @@ Rules for each entry:
 
 ## C6: two kiro-cli processes on one tty
 
-- Status: pending
+- Status: done
 - Open question: 14
 - Check: reproduce two `kiro-cli` processes on one tty and confirm that
   refusing is acceptable.
-- Date:
-- Kiro IDE version:
-- kiro-cli version:
-- Terminal version:
+- Date: 2026-11-16 (Mon Nov 16 2026, +03)
+- Kiro IDE version: 1.4.178
+- kiro-cli version: 3.3.0
+- Terminal version: iTerm2 3.7.7 (installed). The one observed case was
+  in Terminal.app.
 - Steps:
+  1. No new reproduction was run. The owner was not asked to reproduce
+     the case.
+  2. The case was seen once, in the 2026-11-14 lease spike: two
+     `kiro-cli` processes with one parent on Terminal.app `ttys002`.
+     It could not be reproduced later. See
+     `docs/spikes/phase2-cli-ide-signals.md`, "Q1 follow-up 2".
+  3. Why two processes shared that tty is still unknown. This entry
+     does not guess.
 - Result:
+  - Owner decision (2026-11-16): when two live CLI leases resolve to one
+    tty (Ambiguous_TTY), the deck still shows both session cards. It
+    refuses focus and refuses every send to that tty, including
+    `/voice`, `/model`, `/compact`, `/tangent` and Enter.
+  - The owner confirmed that this refusal is acceptable.
+  - No requirement or design change is needed. Requirements 4.4, 12.2
+    and 16.6 already state this rule.
 
 ## C7: hidden models
 
