@@ -34,8 +34,8 @@ const slot = (n: number): KeyDef => custom(slotKeyId(n), `Session ${n}`, PHASE);
  * | 1         | Voice   | Model       | session 4 | session 5 | session 6 |
  * | 2         | Compact | Tangent     | session 7 | session 8 | session 9 |
  *
- * New Session and Voice use art (R8.4); Model, Compact and Tangent use generated
- * placeholders (R8.5). Every key ships in phase 2.
+ * New Session, Voice, Model, Compact and Tangent use art (R8.4; the Model,
+ * Compact and Tangent art was added after R8.5 by owner approval). Every key ships in phase 2.
  */
 export const CLI_DRAWER_PAGE: Page = [
   { ...back(CLI_DRAWER), availableFrom: 2 },
@@ -44,12 +44,12 @@ export const CLI_DRAWER_PAGE: Page = [
   slot(2),
   slot(3),
   custom(CLI_KEY.voice, "Voice", { art: "voice", ...PHASE }),
-  custom(CLI_KEY.model, "Model", PHASE),
+  custom(CLI_KEY.model, "Model", { art: "model", ...PHASE }),
   slot(4),
   slot(5),
   slot(6),
-  custom(CLI_KEY.compact, "Compact", PHASE),
-  custom(CLI_KEY.tangent, "Tangent", PHASE),
+  custom(CLI_KEY.compact, "Compact", { art: "compact", ...PHASE }),
+  custom(CLI_KEY.tangent, "Tangent", { art: "tanjent", ...PHASE }),
   slot(7),
   slot(8),
   slot(9),

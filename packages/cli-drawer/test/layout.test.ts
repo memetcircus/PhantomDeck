@@ -58,10 +58,10 @@ describe("Kiro_CLI_Drawer page (R8, R25.1)", () => {
     expect(SLOT_KEY_IDS).toHaveLength(9);
   });
 
-  it("uses art new_session and voice, placeholders for Model, Compact, Tangent (R8.4, R8.5)", () => {
+  it("uses art for New Session, Voice, Model, Compact and Tangent (R8.4)", () => {
     expect(at(0, 1).art).toBe("new_session");
     expect(at(1, 0).art).toBe("voice");
-    for (const key of [at(1, 1), at(2, 0), at(2, 1)]) expect(key.art).toBeUndefined();
+    expect([at(1, 1).art, at(2, 0).art, at(2, 1).art]).toEqual(["model", "compact", "tanjent"]);
     expect([at(1, 1).label, at(2, 0).label, at(2, 1).label]).toEqual(["Model", "Compact", "Tangent"]);
   });
 
