@@ -28,3 +28,48 @@ Owner results:
    nothing.
 5. PASS. BACK returns home.
 6. PASS. Home, the working screen and the other drawers are unchanged.
+
+## CLI step 2: live session cards
+
+- Date: 2026-11-16
+- Kiro IDE: 1.4.178
+- kiro-cli: 3.3.0
+- iTerm2: 3.7.7
+- Plugin commit: `b68b629`, then fix `4e9e174`
+- Device: Stream Deck MK.2, classic 15 keys
+- Setup: two `kiro-cli` sessions, both opened with the deck's New Session
+  key (iTerm2).
+
+Owner results:
+
+1. PASS. Both sessions appeared as cards with the bone frame, the session
+   name and `idle`.
+2. PASS. Long names scroll inside the frame.
+3. PASS. Compact, Model and Tangent show the owner's art.
+4. PASS. Pressing a card brought its iTerm2 tab to the front.
+5. PASS. The other card brought the other tab to the front.
+6. PASS. A session closed with `/quit` disappeared from the drawer within
+   seconds.
+7. PASS. No macOS permission prompt appeared. The permission was already
+   granted.
+
+Findings:
+
+- (a) After a card press the drawer closed and the deck went home. The
+  owner wants the drawer to stay open. Fixed in `4e9e174`, which replaces
+  R12.4 and R13.5 (recorded in `docs/spec-deviations.md`). Re-check on the
+  deck in the next deck check (CLI step 7).
+- (b) A card showed `idle` while its session was working. This is
+  expected in this step: card states (WORKING, approval blink) belong to
+  CLI step 7. The owner moved step 7 before step 3.
+
+Not covered by this run (listed in task 2.24, no owner result recorded):
+
+- A session in Terminal.app, and an open IDE session that must get no
+  card.
+- Newest-first card order.
+- Unused slots as dark tiles that ignore presses.
+- `/tangent` inside a session adds no card.
+- A failed focus notifies.
+- Starting IDE work while the drawer is open closes it and shows the
+  working screen.
