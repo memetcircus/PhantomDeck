@@ -22,7 +22,6 @@ import {
   FOREGROUND_THRESHOLD,
   holdFrames,
   keyTileFileName,
-  LAYOUT,
   SCENE_FRAME_INTERVAL_MS,
   SCENE_PAUSE_MS,
   SCENE_SCALE,
@@ -34,6 +33,7 @@ import {
 import type { SceneEntry, TileKind } from "@phantomdeck/core";
 import type { Layout } from "@phantomdeck/core";
 import { generatedKeysDir, generatedScenesDir, PLUGIN_FOLDER_NAME } from "../src/generated-dir";
+import { pluginLayout } from "../src/cli-wiring";
 import { LIGHT_ARTIFACT_MAX_BY_MOOD, trimBorders } from "./scenes/trim";
 import { DEFAULT_SCENE_MODE, normalizeFrame, SCENE_HEIGHT, SCENE_WIDTH } from "./scenes/normalize";
 import type { NormalizeMode } from "./scenes/normalize";
@@ -449,16 +449,19 @@ async function folderBytes(dir: string): Promise<number> {
 export async function main(): Promise<void> {
   const started = Date.now();
   const out = buildOutputDirs();
+  const iconsDir = path.join(repoRoot, "assets", "icons");
+  // The layout the plugin runs with, contributed drawers included, so their keys get tiles too.
+  const { layout } = pluginLayout(iconsDir);
   const result = await buildKeyIcons({
-    layout: LAYOUT,
-    iconsDir: path.join(repoRoot, "assets", "icons"),
+    layout,
+    iconsDir,
     outDir: out.keys,
     warn: (m) => process.stderr.write(`warn: ${m}\n`),
   });
   process.stdout.write(`Wrote ${result.written.length} key icons\n`);
-  const tiles = await buildPlaceholderTiles({ layout: LAYOUT, iconsDir: path.join(repoRoot, "assets", "icons"), outDir: out.keys });
+  const tiles = await buildPlaceholderTiles({ layout, iconsDir, outDir: out.keys });
   process.stdout.write(`Wrote ${tiles.length} placeholder tiles\n`);
-  await buildStatsFrame({ iconsDir: path.join(repoRoot, "assets", "icons"), outDir: out.keys });
+  await buildStatsFrame({ iconsDir, outDir: out.keys });
   process.stdout.write("Wrote the Stats bone frame\n");
   const scenes = await buildScenes({
     scenesSrcDir: path.join(repoRoot, "assets"),

@@ -5,11 +5,8 @@ import { readFileSync } from "node:fs";
 import streamDeck from "@elgato/streamdeck";
 import {
   ContributionHost,
-  DrawerRegistry,
   DeckStore,
   KeyRegistry,
-  LAYOUT,
-  ACTION_IDS,
   Renderer,
   createHookServer,
   createOriginGate,
@@ -56,6 +53,8 @@ import { PhoneRecGesture } from "./phone-rec-gesture";
 import { createAskKiroComposition } from "./ask-kiro-composition";
 import { createStopComposition } from "./stop-composition";
 import { createLayoutRenderer } from "./layout-wiring";
+import { createPluginDrawers, installPluginCliDrawer, lateStore } from "./cli-wiring";
+import { DefaultExecutableResolver } from "./executable-resolver";
 
 /** Interval of the work-state clock tick (R7.6). */
 const TICK_INTERVAL_MS = 5000;
@@ -87,9 +86,23 @@ export const automation = new MacAutomation({ scriptsDir: join(pluginDir, "scrip
 
 const keyRegistry = new KeyRegistry();
 const deck = new PluginDeckPort(keyRegistry);
-const drawers = new DrawerRegistry(LAYOUT, {
-  iconsDir: generatedKeysDir(pluginDir),
-  flowIds: ACTION_IDS,
+const drawers = createPluginDrawers(generatedKeysDir(pluginDir));
+const nodeTimer = createNodeTimer();
+// Hands `KEY` effects of contributed drawers to their handlers (X1). It exists before the
+// store because the contribution needs it; presses reach it only once the store routes them.
+let storeRef: DeckStore | undefined;
+const contributions = new ContributionHost({ registry: drawers, store: lateStore(() => storeRef), logger });
+// The Kiro CLI drawer replaces the core stub before the store exists (R1.1), so the
+// frozen layout the store routes on and the Renderer draws holds it.
+const toolResolver = new DefaultExecutableResolver();
+const cliDrawer = installPluginCliDrawer({
+  registry: drawers,
+  host: contributions,
+  notify: (title, message) => automation.notify(title, message),
+  resolveTool: (name, options) => toolResolver.resolveTool(name, options),
+  logger,
+  timer: nodeTimer,
+  now: () => Date.now(),
 });
 
 const readScene = (path: string): Uint8Array => readFileSync(join(generatedScenesDir(pluginDir), path));
@@ -137,10 +150,10 @@ const store: DeckStore = new DeckStore({
     modelMarquee?.sync();
   },
 });
+storeRef = store;
 
 // Session health polling over ~/.kiro/sessions. The thresholds come from the loaded config (R12.6).
 const healthFs = createNodeHealthFs();
-const nodeTimer = createNodeTimer();
 const healthSources = createHealthSources({ fs: healthFs, root: defaultSessionsRoot(), now: () => Date.now(), logger });
 healthPoller = createHealthWiring({
   store,
@@ -252,8 +265,6 @@ const askKiroComposition = createAskKiroComposition({
   ]),
 });
 const actionRunner = askKiroComposition.runner;
-// Hands `KEY` effects of contributed drawers to their handlers (X1). No contributor is installed yet.
-const contributions = new ContributionHost({ registry: drawers, store, logger });
 const phoneGesture = new PhoneRecGesture({
   capture: () => actionRunner.run("rec.phone"),
   setup: () => actionRunner.run("rec.phone-setup"),
@@ -308,5 +319,9 @@ const profileManager = new ProfileManager({
 streamDeck.system.onApplicationDidLaunch(() => void profileManager.onApplicationLaunch());
 
 setInterval(() => store.tick(), TICK_INTERVAL_MS).unref();
+
+// The CLI watcher starts after the store and the renderer exist and stops when the process exits.
+cliDrawer.start();
+process.once("exit", () => cliDrawer.stop());
 
 void streamDeck.connect();

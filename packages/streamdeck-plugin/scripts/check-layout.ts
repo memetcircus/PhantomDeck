@@ -9,8 +9,9 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inflateRawSync } from "node:zlib";
-import { ACTION_IDS, LAYOUT, PAGE_SIZE, posOfIndex, validateLayout } from "@phantomdeck/core";
-import type { Layout } from "@phantomdeck/core";
+import { ACTION_IDS, PAGE_SIZE, posOfIndex, validateLayout } from "@phantomdeck/core";
+import type { DrawerId, Layout } from "@phantomdeck/core";
+import { pluginLayout } from "../src/cli-wiring";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const PLUGIN_DIR = join(ROOT, "packages", "streamdeck-plugin", "com.phantomdeck.deck.sdPlugin");
@@ -131,6 +132,8 @@ export interface CheckInput {
   /** File name of the profile without extension, as found next to the manifest. */
   profileFileName: string;
   iconsDir: string;
+  /** Drawers whose page another package contributed (their `custom` keys are allowed). */
+  contributedDrawers?: readonly DrawerId[];
 }
 
 /** Returns a list of problems. An empty list means the profile matches. */
@@ -138,7 +141,11 @@ export function checkLayout(input: CheckInput): string[] {
   const problems: string[] = [];
   const { layout, manifest } = input;
 
-  for (const p of validateLayout(layout, { iconsDir: input.iconsDir, flowIds: ACTION_IDS })) {
+  for (const p of validateLayout(layout, {
+    iconsDir: input.iconsDir,
+    flowIds: ACTION_IDS,
+    contributedDrawers: input.contributedDrawers ?? [],
+  })) {
     problems.push(`layout: ${JSON.stringify(p)}`);
   }
 
@@ -194,8 +201,17 @@ export function checkLayout(input: CheckInput): string[] {
 /** Check the committed files. Returns the process exit code. */
 export function main(): number {
   const manifest = JSON.parse(readFileSync(join(PLUGIN_DIR, "manifest.json"), "utf8")) as ManifestInfo;
+  // The layout the plugin runs with: the core LAYOUT plus the contributed Kiro CLI drawer.
+  let built: ReturnType<typeof pluginLayout>;
+  try {
+    built = pluginLayout(ICONS_DIR);
+  } catch (e) {
+    process.stderr.write(`check-layout: ${e instanceof Error ? e.message : String(e)}\n`);
+    return 1;
+  }
   const problems = checkLayout({
-    layout: LAYOUT,
+    layout: built.layout,
+    contributedDrawers: built.contributedDrawers,
     manifest,
     profile: readFileSync(join(PLUGIN_DIR, "PhantomDeck.streamDeckProfile")),
     profileFileName: "PhantomDeck",

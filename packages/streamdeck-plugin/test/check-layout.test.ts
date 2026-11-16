@@ -3,9 +3,10 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { crc32, deflateRawSync } from "node:zlib";
 import { LAYOUT } from "@phantomdeck/core";
-import type { Layout } from "@phantomdeck/core";
+import type { DrawerId, Layout } from "@phantomdeck/core";
 import { describe, expect, it } from "vitest";
 import { checkLayout, readProfile, readZip } from "../scripts/check-layout";
+import { pluginLayout } from "../src/cli-wiring";
 import type { ManifestInfo } from "../scripts/check-layout";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
@@ -14,7 +15,10 @@ const iconsDir = join(root, "assets", "icons");
 const manifest = JSON.parse(readFileSync(join(pluginDir, "manifest.json"), "utf8")) as ManifestInfo;
 const realProfile = readFileSync(join(pluginDir, "PhantomDeck.streamDeckProfile"));
 
-const run = (profile: Buffer, over: Partial<{ layout: Layout; manifest: ManifestInfo }> = {}) =>
+const run = (
+  profile: Buffer,
+  over: Partial<{ layout: Layout; manifest: ManifestInfo; contributedDrawers: readonly DrawerId[] }> = {},
+) =>
   checkLayout({ layout: LAYOUT, manifest, profile, profileFileName: "PhantomDeck", iconsDir, ...over });
 
 /** Minimal zip writer (deflate) so fixtures can be built from edited JSON. */
@@ -79,6 +83,11 @@ function mutate(edit: (parts: { top: Json; profile: Json; page: Json }) => void)
 describe("the committed profile (R2.2, R2.4)", () => {
   it("matches the Layout and the manifest", () => {
     expect(run(realProfile)).toEqual([]);
+  });
+
+  it("matches the plugin layout with the contributed Kiro CLI drawer", () => {
+    const built = pluginLayout(iconsDir);
+    expect(run(realProfile, { layout: built.layout, contributedDrawers: built.contributedDrawers })).toEqual([]);
   });
 
   it("is a one-page archive with 15 slot actions at columns 0-4 and rows 0-2", () => {
