@@ -29,7 +29,7 @@ The phases follow the "Delivery phases" section of `.kiro/specs/phantomdeck-core
 
 - Stop is a live key on the working screen.
 - For IDE work, Stop only releases the deck to idle. It never claims to cancel. On Kiro 1.3.0, no keyboard shortcut cancelled an IDE generation: Ctrl+C and Cmd+Escape both failed when pressed by hand. This was not rechecked on 1.4.86 or 1.4.154. See `kiro-gotchas.md`.
-- Stop applies to IDE work only. The deck has no CLI cancel and no `session/cancel` key; the user cancels in the terminal.
+- Stop applies to IDE work only. Holding a `working` or `waiting` Kiro CLI session card for about 1 s stops the turn with one Ctrl+C. This is the only deck stop for CLI turns. There is still no core Stop key for CLI work and no `session/cancel`.
 - The README must describe this behavior honestly. Add it with the next README update.
 
 ## Approvals
@@ -61,7 +61,7 @@ The phases follow the "Delivery phases" section of `.kiro/specs/phantomdeck-core
 
 - Two specs: `phantomdeck-core` and `phantomdeck-cli`. Each runs requirements, then design, then tasks, with owner approval between phases.
 - `phantomdeck-core` is in progress. On 2026-11-12, `tasks.md` had 123 checked and 29 unchecked items (counted with grep). Task 22.3 is in progress, and the Phase 1 checkpoint (task 23) is open.
-- `phantomdeck-cli` has `requirements.md`, awaiting owner approval. Design and tasks have not started.
+- `phantomdeck-cli` has requirements, design and tasks approved. Implementation is in progress: CLI steps 0 to 3 are done and deck-checked.
 - Focused spec folders also exist under `.kiro/specs/`: `ask-kiro-physical-button`, `phone-rec-video-paste` and `stop-working-animation`.
 
 ## Open questions

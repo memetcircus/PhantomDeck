@@ -49,7 +49,7 @@ Do not reuse:
 - `PageManager`. It has no importers, so it is dead code.
 - `WebConsoleAction` and `PagePrevAction`, which are not registered. `HaltAction` duplicates `WebConsoleAction`.
 - Logging to `/tmp` with console overrides. Prompt text ends up in that file.
-- General keystroke automation as the CLI path. Exception (owner decision 2026-11-14): the deck types only the fixed commands `/voice`, `/compact`, `/tangent`, `/model <validated id>` and Enter, only after verifying that the frontmost app and tab tty match a live `kiro-cli` lease. No free text, no prompt. PhantomDeck watches the user's own terminal sessions (Model A) and runs no ACP session.
+- General keystroke automation as the CLI path. Exception (owner decision 2026-11-14): the deck types only the fixed commands `/voice`, `/compact`, `/tangent`, `/model <validated id>`, Enter and (hold to stop, owner decision 2026-11-16) Ctrl+C, only after verifying that the frontmost app and tab tty match a live `kiro-cli` lease. Ctrl+C: one Ctrl+C, only on a hold of about 1 s or more on a `working` or `waiting` session card, after the Send_Guard (the frontmost app and tab tty match a live `kiro-cli` lease; an ambiguous tty refuses), after a fresh log read that finds an Open_Turn, and never within 3 s for the same tty. No free text, no prompt. PhantomDeck watches the user's own terminal sessions (Model A) and runs no ACP session.
 - A state machine that allows any transition without checks.
 - The beam animator race: opening a drawer does not stop a running beam, so the beam can overwrite the drawer. Stop the animation when a drawer opens.
 - Its HTTP server, which listens on all interfaces without a host.

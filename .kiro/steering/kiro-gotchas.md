@@ -4,7 +4,7 @@ Facts about Kiro IDE and Kiro CLI that PhantomDeck depends on. Check them agains
 
 ## Owner decisions
 
-- **Stop:** Stop stays on the working screen. For IDE work it only releases the deck to idle and never claims to cancel. The deck has no CLI cancel, Approve or Deny key (Model A): CLI approvals and cancels happen in the user's terminal. The README documents this.
+- **Stop:** Stop stays on the working screen. For IDE work it only releases the deck to idle and never claims to cancel. The deck has no Approve or Deny key (Model A): CLI approvals happen in the user's terminal. Hold to stop is allowed (owner decision 2026-11-16): holding a `working` or `waiting` CLI session card for about 1 s sends one Ctrl+C. There is no core Stop key for CLI work. The README documents this.
 - **Hook server security:** bind to `127.0.0.1` only. State-changing routes are POST only. Reject any request that carries an `Origin` header. No token, because hook files are committed to the repo.
 
 ## Installed versions (checked 2026-11-14)
@@ -50,6 +50,7 @@ Source: `docs/spikes/phase2-cli-terminal-commands.md`. These are what Model A ty
 - `/model <id>` + Enter switches the model with no picker. Bare `/model` opens the picker.
 - `/compact` + Enter compacts at once, with no confirmation.
 - `/tangent` + Enter enters `tangent-1` and a second `/tangent` goes back.
+- Ctrl+C (owner check, 2026-11-16): one Ctrl+C at an idle prompt only prints a warning. A second Ctrl+C or Ctrl+D exits the CLI. So the deck sends at most one Ctrl+C per hold, with a 3 s cooldown per tty.
 - `kiro-cli chat --list-models -f json` (about 1.2 s, no credits) returns `models` and `default_model`. Item keys: `model_name`, `description`, `model_id`, `context_window_tokens`, `rate_multiplier`, `rate_unit`.
 
 ## Kiro CLI one-shot and ACP probe notes (kiro-cli 3.0.0, macOS arm64). Probe notes, not used by Model A
