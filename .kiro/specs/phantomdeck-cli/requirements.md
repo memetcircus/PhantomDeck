@@ -519,7 +519,7 @@ Each criterion below is a Core_Change. The owner approved the list on 2026-11-14
 7. WHEN IDE work starts while a child drawer of criterion 6 is open, THE Core SHALL close the child drawer and its parent drawer and show the Working_Screen (core Requirement 5.5).
 8. THE Core extension points of criteria 1 to 7 and 10 SHALL name no CLI concept, and THE core R27.3 scan (`scanCliReferences`) SHALL report no violation for `packages/core/src` after each Core_Change.
 9. WHERE no contributor uses an extension point of criteria 1 to 7 and 10, THE Core SHALL behave as specified in `phantomdeck-core` before the Core_Change.
-10. WHERE a contributor declares a hold threshold for a contributed key, THE Core SHALL report to the contributor a release when the key-up of that key arrives before the threshold, and a hold when the key stays down for the threshold, at most one of the two per key-down, and neither after the view in which the key-down happened has ended. Today the Core routes key-down presses only (Core_Change, added 2026-11-16; used by Requirement 32).
+10. WHERE a contributor declares a hold threshold for a contributed key, THE Core SHALL report to the contributor at most one hold per key-down when the key stays down for the threshold, and one release at the key-up that says whether a hold was reported, and SHALL report neither after the view in which the key-down happened has ended. Today the Core routes key-down presses only (Core_Change, added 2026-11-16; used by Requirement 32).
 
 ### Requirement 32: Hold to stop
 
