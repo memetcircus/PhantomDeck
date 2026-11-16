@@ -19,7 +19,8 @@ Rules for each entry:
 
 ## C1: live CLI turn
 
-- Status: done (part 1). The deck part runs in task 17.4.
+- Status: done. Part 1 on 2026-11-15. The deck part passed on 2026-11-16
+  (task 3.3, see "Deck part" below).
 - Open question: 19
 - Check: run the owner test from `docs/spikes/phase2-cli-ide-signals.md`
   ("Owner test"). Send one prompt with a held approval and press Ctrl+C
@@ -73,6 +74,18 @@ Rules for each entry:
     during a turn was not sampled, because no logger ran during the turn.
     It stays unconfirmed and counts as supporting evidence only
     (Requirement 7).
+- Deck part (task 3.3):
+  - Date: 2026-11-16 (Mon Nov 16 2026, +03)
+  - Kiro IDE version: 1.4.178
+  - kiro-cli version: 3.3.0
+  - Terminal version: iTerm2 3.7.7
+  - Plugin commit: `d5f90ef`, then label fix `f3a1bff`
+  - Result: PASS. With the drawer open, the card showed `WORKING` during a
+    turn, blinked orange-red during a held `sw_vers` approval, went back
+    to working after the answer and to idle at the end of the turn.
+    Ctrl+C during a turn returned the card to idle. Details are in
+    `docs/spikes/cli-acceptance.md`, section "CLI step 3: card states and
+    animation".
 
 ## C2: tangent directory
 

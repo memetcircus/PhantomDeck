@@ -73,3 +73,49 @@ Not covered by this run (listed in task 2.24, no owner result recorded):
 - A failed focus notifies.
 - Starting IDE work while the drawer is open closes it and shows the
   working screen.
+
+## CLI step 3: card states and animation
+
+- Date: 2026-11-16
+- Kiro IDE: 1.4.178
+- kiro-cli: 3.3.0
+- iTerm2: 3.7.7
+- Plugin commit: `d5f90ef`, then label fix `f3a1bff`
+- Device: Stream Deck MK.2, classic 15 keys
+- Setup: the Kiro CLI drawer open during every check. This run is also
+  the deck part of check C1 (`docs/spikes/phase2-cli-checks.md`).
+
+Owner results:
+
+1. PASS. A long CLI turn showed `WORKING` with the sliding purple strip.
+   The card went back to idle after the answer.
+2. PASS. A held `sw_vers` tool approval made the card blink orange-red.
+   After the approval the card showed working, then idle.
+3. PASS. Ctrl+C during a turn returned the card to idle.
+4. PASS. Inside `/tangent`, a held approval made the parent card blink.
+   No separate tangent card appeared.
+5. PASS. A card press focused the tab and the drawer stayed open
+   (re-check of `4e9e174`).
+6. PASS. BACK during an animation left no late frame on home.
+7. PASS. The IDE working screen, the ghost and Stats did not react to CLI
+   work.
+
+Findings:
+
+- (a) The owner wants a label on the waiting card. Decided label:
+  `APPROVE?`. Fixed in `f3a1bff`. Check it on the deck in the next deck
+  check.
+
+Not covered by this run (listed in task 3.3, no owner result recorded):
+
+- Card order `waiting`, then `working`, then `idle`.
+- `WORKING` on the parent card for a turn inside `/tangent`.
+
+Follow-ups (owner decisions, need a spec change made separately):
+
+- Holding a working or waiting card for about 1 s stops the turn with one
+  Ctrl+C. A short press still focuses the tab.
+- The card shows a short "STOPPED" flash when the turn stops.
+- Owner check: in an idle `kiro-cli`, one Ctrl+C only shows the warning
+  "press Ctrl+C or Ctrl+D again to exit", and a second Ctrl+C exits. The
+  deck must therefore send only one Ctrl+C per hold.
