@@ -91,7 +91,13 @@ const nodeTimer = createNodeTimer();
 // Hands `KEY` effects of contributed drawers to their handlers (X1). It exists before the
 // store because the contribution needs it; presses reach it only once the store routes them.
 let storeRef: DeckStore | undefined;
-const contributions = new ContributionHost({ registry: drawers, store: lateStore(() => storeRef), logger });
+const contributions = new ContributionHost({
+  registry: drawers,
+  store: lateStore(() => storeRef),
+  logger,
+  timer: nodeTimer,
+  now: () => Date.now(),
+});
 // Bone frame behind the Stats keys and the CLI session cards, read once.
 const statsFrameUri = createStatsFrameLoader((path) => readFileSync(path), join(generatedKeysDir(pluginDir), STATS_FRAME_FILE));
 // The Kiro CLI drawer replaces the core stub before the store exists (R1.1), so the

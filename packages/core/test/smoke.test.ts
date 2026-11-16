@@ -7,10 +7,13 @@ import type {
   ContributionHostStore,
   DrawerContribution,
   DrawerNav,
+  HoldReleaseInfo,
+  HoldTimer,
   KeyAnimation,
   KeyAnimator,
   KeyAnimatorOptions,
   KeyEffect,
+  KeyFeedback,
   KeySurface,
   PressEffect,
   SubPageId,
@@ -36,10 +39,13 @@ describe("public exports for drawer contributors (phantomdeck-cli X1, X2, X7)", 
       ContributionHostStore,
       DrawerContribution,
       DrawerNav,
+      HoldReleaseInfo,
+      HoldTimer,
       KeyAnimation,
       KeyAnimator,
       KeyAnimatorOptions,
       KeyEffect,
+      KeyFeedback,
       KeySurface,
       PressEffect,
       SubPageId,
@@ -48,5 +54,9 @@ describe("public exports for drawer contributors (phantomdeck-cli X1, X2, X7)", 
     const asPress: PressEffect = effect;
     expect(asPress).toBe(effect);
     expect([] as unknown as Exported).toEqual([]);
+  });
+
+  it("exports the hold gesture limit (X10)", () => {
+    expect(core.MAX_HOLD_MS).toBe(10_000);
   });
 });

@@ -4,7 +4,8 @@ import type { FlowResult, Pos, PressEffect } from "@phantomdeck/core";
 import { PluginDeckPort } from "../src/deck-port";
 import { SlotAction, toPos } from "../src/slot-action";
 import type { SlotEvent } from "../src/slot-action";
-import type { KeyDownEvent, WillAppearEvent, WillDisappearEvent } from "@elgato/streamdeck";
+import type { KeyDownEvent, KeyUpEvent, WillAppearEvent, WillDisappearEvent } from "@elgato/streamdeck";
+import type { PhoneRecGesture } from "../src/phone-rec-gesture";
 
 function setup() {
   const calls: string[] = [];
@@ -183,5 +184,68 @@ describe("SlotAction routes contributed keys to the contribution host", () => {
     expect(runner.run).toHaveBeenCalledWith("go");
     expect(host.press).not.toHaveBeenCalled();
     expect(feedback).toEqual(["alert"]);
+  });
+});
+
+/** **Validates: Requirements 31.10, 32.15** (design X10) */
+describe("SlotAction forwards the hold gesture to the contribution host", () => {
+  const KEY: PressEffect = { type: "KEY", drawer: "kiro-cli", sub: null, keyId: "kiro-cli.custom" };
+
+  function gestureSetup(effect: PressEffect = KEY) {
+    const calls: string[] = [];
+    const feedback: string[] = [];
+    const registry = new KeyRegistry();
+    const deck = new PluginDeckPort(registry);
+    const store = { keyAppeared: () => {}, keyLost: () => {}, press: () => effect };
+    let hostFeedback: ((r: FlowResult) => void) | undefined;
+    const host = {
+      press: vi.fn(async (): Promise<FlowResult> => ({ feedback: "ok" })),
+      keyDown: vi.fn((e: unknown, p: Pos, fb: (r: FlowResult) => void) => {
+        calls.push(`host.keyDown ${p.row},${p.col}`);
+        hostFeedback = fb;
+      }),
+      keyUp: vi.fn((p: Pos) => void calls.push(`host.keyUp ${p.row},${p.col}`)),
+      cancel: vi.fn((p: Pos) => void calls.push(`host.cancel ${p.row},${p.col}`)),
+    };
+    const phoneGesture = {
+      start: () => {},
+      release: (p: Pos) => void calls.push(`phone.release ${p.row},${p.col}`),
+      cancel: (p: Pos) => void calls.push(`phone.cancel ${p.row},${p.col}`),
+    } as unknown as PhoneRecGesture;
+    const slot = new SlotAction({ store, registry, deck, contributions: host, phoneGesture });
+    const event = {
+      action: {
+        id: "k",
+        setImage: async () => {},
+        setTitle: async () => {},
+        showOk: async () => void feedback.push("ok"),
+        showAlert: async () => void feedback.push("alert"),
+      },
+      payload: { coordinates: { row: 0, column: 1 } },
+    } as unknown as WillAppearEvent & KeyDownEvent & KeyUpEvent & WillDisappearEvent;
+    slot.onWillAppear(event);
+    return { slot, event, host, calls, feedback, give: (r: FlowResult) => hostFeedback?.(r) };
+  }
+
+  it("a KEY effect goes to host.keyDown, not host.press, and its feedback reaches the key", async () => {
+    const { slot, event, host, feedback, give } = gestureSetup();
+    slot.onKeyDown(event);
+    expect(host.keyDown).toHaveBeenCalledWith(KEY, { row: 0, col: 1 }, expect.any(Function));
+    expect(host.press).not.toHaveBeenCalled();
+    give({ feedback: "alert" });
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    expect(feedback).toEqual(["alert"]);
+  });
+
+  it("key-up goes to the host and then to the phone gesture", () => {
+    const { slot, event, calls } = gestureSetup();
+    slot.onKeyUp(event);
+    expect(calls).toEqual(["host.keyUp 0,1", "phone.release 0,1"]);
+  });
+
+  it("a disappearing key cancels its gesture in the host", () => {
+    const { slot, event, calls } = gestureSetup();
+    slot.onWillDisappear(event);
+    expect(calls).toEqual(["host.cancel 0,1", "phone.cancel 0,1"]);
   });
 });

@@ -31,6 +31,23 @@ export interface DrawerContribution {
   onHide?(): void;
   /** Current static image of a custom key, read whenever the core draws the key. */
   imageFor?(keyId: string): string | undefined;
+  /**
+   * Hold threshold in ms for a custom key, read at key-down (X10, R31.10).
+   * Undefined, or anything that is not a positive integer up to 10 000, keeps key-down `onPress`.
+   */
+  holdMsFor?(keyId: string): number | undefined;
+  /** The key stayed down for the threshold. Called at most once per key-down. */
+  onHold?(keyId: string, nav: DrawerNav): Promise<FlowResult> | FlowResult;
+  /** Key-up of a deferred key. `held` is true when `onHold` already ran for this key-down. */
+  onRelease?(keyId: string, nav: DrawerNav, info: HoldReleaseInfo): Promise<FlowResult> | FlowResult;
+}
+
+/** What `onRelease` learns about the key-down it ends (X10). */
+export interface HoldReleaseInfo {
+  /** Time from key-down to key-up. */
+  readonly heldMs: number;
+  /** True when `onHold` ran for this key-down. */
+  readonly held: boolean;
 }
 
 export class DrawerContributionError extends Error {

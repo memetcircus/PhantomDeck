@@ -31,8 +31,17 @@ export interface SlotActionOptions {
   deck: PluginDeckPort;
   /** Runs the effect returned by the store and presents its feedback on the pressed key. */
   runner?: { run(actionId: string): Promise<FlowResult> };
-  /** Receives a `KEY` effect of a contributed key (`ContributionHost`, design X1). */
-  contributions?: { press(effect: KeyEffect): Promise<FlowResult> };
+  /**
+   * Receives a `KEY` effect of a contributed key (`ContributionHost`, design X1).
+   * With `keyDown`, `keyUp` and `cancel` (X10) the host may defer a press to a hold
+   * gesture; a host with only `press` gets the press at key-down.
+   */
+  contributions?: {
+    press(effect: KeyEffect): Promise<FlowResult>;
+    keyDown?(effect: KeyEffect, pos: Pos, feedback: (result: FlowResult) => void): void;
+    keyUp?(pos: Pos): void;
+    cancel?(pos: Pos): void;
+  };
   /** Defers the Phone Rec action until release so a long hold can open QR setup. */
   phoneGesture?: PhoneRecGesture;
   /** Called after a key is registered and the store knows it, so the plugin can draw it. */
@@ -100,6 +109,7 @@ export class SlotAction extends SingletonAction {
     const pos = this.known.get(id) ?? toPos(ev.payload.coordinates);
     if (pos === undefined) return;
     this.known.delete(id);
+    this.opts.contributions?.cancel?.(pos);
     this.opts.phoneGesture?.cancel(pos);
     this.opts.registry.unregister(id);
     this.opts.deck.detach(id, pos);
@@ -123,16 +133,25 @@ export class SlotAction extends SingletonAction {
     this.runEffect(effect.action, pos);
   }
 
+  /** Every key-up goes to the contribution host (X10) and then to the phone gesture. */
   override onKeyUp(sdkEvent: KeyUpEvent): void {
-    if (this.opts.phoneGesture === undefined) return;
     const ev = slotEvent(sdkEvent);
     const pos = toPos(ev.payload.coordinates);
-    if (pos !== undefined) this.opts.phoneGesture.release(pos);
+    if (pos === undefined) return;
+    this.opts.contributions?.keyUp?.(pos);
+    this.opts.phoneGesture?.release(pos);
   }
 
   private pressContributed(effect: KeyEffect, pos: Pos): void {
-    if (this.opts.contributions === undefined) return;
-    void this.opts.contributions
+    const host = this.opts.contributions;
+    if (host === undefined) return;
+    if (host.keyDown !== undefined) {
+      host.keyDown(effect, pos, (result) => {
+        void applyFlowFeedback(this.opts.deck, pos, result).catch(() => undefined);
+      });
+      return;
+    }
+    void host
       .press(effect)
       .then((result) => applyFlowFeedback(this.opts.deck, pos, result))
       // ContributionHost.press never rejects; this guard protects the SDK callback from a custom host.

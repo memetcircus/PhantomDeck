@@ -9,9 +9,17 @@ export * from "./layout/types";
 export { LAYOUT } from "./layout/deck-layout";
 export { validateLayout, assertValidLayout } from "./layout/validate";
 export { DrawerRegistry, DrawerContributionError } from "./layout/drawer-registry";
-export type { AutoClosePredicate, AutoCloseSnapshot, DrawerContribution } from "./layout/drawer-registry";
-export { ContributionHost } from "./contrib/host";
-export type { ContributionHostOptions, ContributionHostStore, DrawerNav, KeyEffect, KeySurface } from "./contrib/host";
+export type { AutoClosePredicate, AutoCloseSnapshot, DrawerContribution, HoldReleaseInfo } from "./layout/drawer-registry";
+export { ContributionHost, MAX_HOLD_MS } from "./contrib/host";
+export type {
+  ContributionHostOptions,
+  ContributionHostStore,
+  DrawerNav,
+  HoldTimer,
+  KeyEffect,
+  KeyFeedback,
+  KeySurface,
+} from "./contrib/host";
 export { createKeyAnimator } from "./contrib/key-animator";
 export type { KeyAnimation, KeyAnimator, KeyAnimatorOptions } from "./contrib/key-animator";
 export type { LayoutProblem, ValidateOptions } from "./layout/validate";
