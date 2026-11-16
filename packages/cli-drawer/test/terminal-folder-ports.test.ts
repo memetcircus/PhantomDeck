@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { ExecError, type ExecOptions, type ExecPort, type ExecResult } from "../src/io/exec";
 import { createFolderPort } from "../src/mac/folder-port";
 import { OsaPortError } from "../src/mac/osascript";
-import { CHOOSE_FOLDER, OPEN_WINDOW } from "../src/mac/scripts";
-import { createTerminalPort, parseRunningApps } from "../src/mac/terminal-port";
+import { CHOOSE_FOLDER, FOCUS_TTY, LIST_TTYS, OPEN_WINDOW, type TerminalApp } from "../src/mac/scripts";
+import { AUTOMATION_PAUSE_MS, createListTabs, createTerminalPort, parseRunningApps } from "../src/mac/terminal-port";
 
 type Call = { file: string; args: readonly string[]; options: ExecOptions };
 
@@ -151,5 +151,141 @@ describe("FolderPort.chooseFolder", () => {
       permission: "automation",
       app: "System Events",
     });
+  });
+});
+
+const PS_BOTH = [
+  "  812   1 ??  /Applications/iTerm.app/Contents/MacOS/iTerm2",
+  "  813   1 ??  /System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal",
+  "",
+].join("\n");
+const PS_CALL = { file: "/bin/ps", args: ["-axo", "pid=,ppid=,tty=,comm="], options: { timeoutMs: 3000, maxBuffer: 4 * 1024 * 1024 } };
+const osaCall = (script: string, ...args: string[]) => ({
+  file: "/usr/bin/osascript",
+  args: ["-l", "JavaScript", "-e", script, ...args],
+  options: { timeoutMs: 5000, maxBuffer: 64 * 1024 },
+});
+const AUTOMATION_DENIED = (app: string) =>
+  new ExecError("exit", 1, `execution error: Error: Not authorized to send Apple events to ${app}. (-1743)`);
+
+/** A fake exec that answers `ps` with `psOut` and osascript with `osa`. */
+function terminalExec(psOut: string, osa: (call: Call) => ExecResult | Error) {
+  return fakeExec((call) => (call.file === "/bin/ps" ? ok(psOut) : osa(call)));
+}
+
+describe("TerminalPort.listTtys", () => {
+  it.each(["iterm2", "terminal"] as const)("%s: ps first, then LIST_TTYS with no argv; ttys normalized", async (app) => {
+    const { exec, calls } = terminalExec(PS_BOTH, () =>
+      ok('{"ttys":["/dev/ttys003","ttys004","/dev/ttys003","??","",7,"/dev/console"]}\n'),
+    );
+    expect(await createTerminalPort({ exec }).listTtys(app)).toEqual(["ttys003", "ttys004"]);
+    expect(calls).toEqual([PS_CALL, osaCall(LIST_TTYS[app])]);
+  });
+
+  it("an app that is not running gets no AppleScript call (R26.3)", async () => {
+    const { exec, calls } = terminalExec(PS_OUT, () => ok('{"ttys":["ttys001"]}'));
+    expect(await createTerminalPort({ exec }).listTtys("terminal")).toEqual([]);
+    expect(calls).toEqual([PS_CALL]);
+  });
+
+  it("bad-argv, a missing ttys array and non-JSON output reject with a fixed failure", async () => {
+    for (const stdout of ['{"ok":false,"error":"bad-argv"}', '{"ttys":"ttys001"}', "nope"]) {
+      const { exec } = terminalExec(PS_BOTH, () => ok(stdout));
+      expect((await rejection(createTerminalPort({ exec }).listTtys("iterm2"))).failure).toEqual({ kind: "failed" });
+    }
+  });
+
+  it("an Automation error pauses tab listing for that app for 60 s, not for the other app", async () => {
+    let t = 1000;
+    const deny = new Set<TerminalApp>(["terminal"]);
+    const { exec, calls } = terminalExec(PS_BOTH, (call) => {
+      const app = call.args[3] === LIST_TTYS.terminal ? "terminal" : "iterm2";
+      return deny.has(app) ? AUTOMATION_DENIED("Terminal") : ok('{"ttys":["ttys009"]}');
+    });
+    const port = createTerminalPort({ exec, now: () => t });
+    const denied = { kind: "permission", permission: "automation", app: "Terminal.app" };
+    expect((await rejection(port.listTtys("terminal"))).failure).toEqual(denied);
+    const osaCalls = () => calls.filter((c) => c.file === "/usr/bin/osascript").length;
+    expect(osaCalls()).toBe(1);
+
+    t += AUTOMATION_PAUSE_MS - 1;
+    const before = calls.length;
+    expect((await rejection(port.listTtys("terminal"))).failure).toEqual(denied);
+    expect(calls.length).toBe(before); // no ps and no osascript during the pause
+    expect(await port.listTtys("iterm2")).toEqual(["ttys009"]);
+
+    t += 1;
+    deny.clear();
+    expect(await port.listTtys("terminal")).toEqual(["ttys009"]);
+    expect(osaCalls()).toBe(3);
+  });
+
+  it("a non-permission failure starts no pause", async () => {
+    let fail = true;
+    const { exec } = terminalExec(PS_BOTH, () => (fail ? new ExecError("timeout", null, "") : ok('{"ttys":[]}')));
+    const port = createTerminalPort({ exec, now: () => 0 });
+    expect((await rejection(port.listTtys("iterm2"))).failure).toEqual({ kind: "timeout" });
+    fail = false;
+    expect(await port.listTtys("iterm2")).toEqual([]);
+  });
+});
+
+describe("TerminalPort.focusTty", () => {
+  it.each(["iterm2", "terminal"] as const)("%s: ps first, then FOCUS_TTY with the normalized tty as the only argv", async (app) => {
+    const { exec, calls } = terminalExec(PS_BOTH, () => ok('{"result":"focused"}\n'));
+    expect(await createTerminalPort({ exec }).focusTty(app, "/dev/ttys012")).toBe("focused");
+    expect(calls).toEqual([PS_CALL, osaCall(FOCUS_TTY[app], "ttys012")]);
+    expect(FOCUS_TTY[app]).not.toContain("ttys012");
+  });
+
+  it("not-found from the script, and for an app that is not running with no AppleScript call", async () => {
+    const found = terminalExec(PS_BOTH, () => ok('{"result":"not-found"}'));
+    expect(await createTerminalPort({ exec: found.exec }).focusTty("terminal", "ttys001")).toBe("not-found");
+    const idle = terminalExec(PS_OUT, () => ok('{"result":"focused"}'));
+    expect(await createTerminalPort({ exec: idle.exec }).focusTty("terminal", "ttys001")).toBe("not-found");
+    expect(idle.calls).toEqual([PS_CALL]);
+  });
+
+  it("refuses a tty that does not normalize without any call", async () => {
+    const { exec, calls } = terminalExec(PS_BOTH, () => ok('{"result":"focused"}'));
+    for (const tty of ["", "??", "ttys1; rm -rf ~", "/dev/console"]) {
+      expect((await rejection(createTerminalPort({ exec }).focusTty("iterm2", tty))).failure).toEqual({ kind: "failed" });
+    }
+    expect(calls).toEqual([]);
+  });
+
+  it("unknown output rejects; an Automation error maps to the app and pauses its tab listing", async () => {
+    const odd = terminalExec(PS_BOTH, () => ok('{"result":"maybe"}'));
+    expect((await rejection(createTerminalPort({ exec: odd.exec }).focusTty("iterm2", "ttys001"))).failure).toEqual({ kind: "failed" });
+    const denied = terminalExec(PS_BOTH, () => AUTOMATION_DENIED("iTerm2"));
+    const port = createTerminalPort({ exec: denied.exec, now: () => 0 });
+    const failure = { kind: "permission", permission: "automation", app: "iTerm2" };
+    expect((await rejection(port.focusTty("iterm2", "ttys001"))).failure).toEqual(failure);
+    const before = denied.calls.length;
+    expect((await rejection(port.listTtys("iterm2"))).failure).toEqual(failure);
+    expect(denied.calls.length).toBe(before);
+  });
+});
+
+describe("createListTabs", () => {
+  it("maps each tty to its app over both apps; a failing app adds nothing", async () => {
+    const answers: Record<TerminalApp, string[] | Error> = { iterm2: ["ttys001", "ttys002"], terminal: ["ttys002", "ttys003"] };
+    const listTabs = createListTabs({
+      listTtys: async (app) => {
+        const a = answers[app];
+        if (a instanceof Error) throw a;
+        return a;
+      },
+    });
+    expect([...(await listTabs())]).toEqual([
+      ["ttys001", "iterm2"],
+      ["ttys002", "iterm2"],
+      ["ttys003", "terminal"],
+    ]);
+    answers.iterm2 = new OsaPortError({ kind: "timeout" });
+    expect([...(await listTabs())]).toEqual([
+      ["ttys002", "terminal"],
+      ["ttys003", "terminal"],
+    ]);
   });
 });

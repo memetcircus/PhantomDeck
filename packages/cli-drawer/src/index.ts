@@ -60,7 +60,7 @@ export interface CliWatchPorts {
   isAlive?: PidLiveness;
   /** Runs `/bin/ps` for the `ProcessResolver`. */
   exec: ExecPort;
-  /** Terminal tab list (task 2.16). Absent until then. */
+  /** Terminal tab list, built with `createListTabs(terminal)`. Without it the watcher keeps no tab list. */
   listTabs?: ListTabs;
 }
 
@@ -106,5 +106,5 @@ export { createSettingsStore } from "./io/settings";
 export type { SettingsStore } from "./io/settings";
 export { createFolderPort } from "./mac/folder-port";
 export type { FolderPort } from "./mac/folder-port";
-export { createTerminalPort } from "./mac/terminal-port";
+export { AUTOMATION_PAUSE_MS, createListTabs, createTerminalPort } from "./mac/terminal-port";
 export type { TerminalPort } from "./mac/terminal-port";

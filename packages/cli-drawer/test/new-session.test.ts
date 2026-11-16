@@ -54,6 +54,13 @@ function fakes(o: {
   const terminal: TerminalPort = {
     running: async () => new Set<TerminalApp>(),
     installed: async (app) => installed[app] === true,
+    // The New Session flow never lists or focuses tabs.
+    listTtys: async () => {
+      throw new Error("listTtys is not used by the New Session flow");
+    },
+    focusTty: async () => {
+      throw new Error("focusTty is not used by the New Session flow");
+    },
     openWindow,
   };
   return {

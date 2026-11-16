@@ -11,6 +11,7 @@ import {
   CLI_DRAWER,
   createCliLog,
   createExec,
+  createListTabs,
   createFolderPort,
   createNodeCliFs,
   createSettingsStore,
@@ -65,11 +66,12 @@ export function installPluginCliDrawer(deps: CliDrawerDeps): CliDrawerHandle {
  */
 export function createCliPorts(logger: Logger): CliDrawerPorts {
   const exec = createExec();
+  const terminal = createTerminalPort({ exec });
   return {
-    terminal: createTerminalPort({ exec }),
+    terminal,
     folder: createFolderPort({ exec }),
     settings: createSettingsStore({ log: createCliLog(logger) }),
-    watch: { fs: createNodeCliFs(), isAlive: processIsAlive, exec },
+    watch: { fs: createNodeCliFs(), isAlive: processIsAlive, exec, listTabs: createListTabs(terminal) },
   };
 }
 
