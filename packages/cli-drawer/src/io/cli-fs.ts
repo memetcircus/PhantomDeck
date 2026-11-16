@@ -34,9 +34,35 @@ export interface CliFs {
   readCapped(path: string, maxBytes: number): Promise<string | null>;
 }
 
+/**
+ * File-system port of the `LogTracker`: `lstat` plus a ranged read, so only
+ * appended bytes are read (R6.6). Kept apart from `CliFs` so the readers that
+ * never read a byte range do not need it.
+ */
+export interface CliLogFs {
+  lstat(path: string): Promise<CliStat>;
+  /**
+   * Up to `length` bytes of a regular file from byte `position`. Fewer bytes
+   * near the end of the file. Never follows a symlink. Rejects when the file
+   * is missing, unreadable or not a regular file.
+   */
+  readRange(path: string, position: number, length: number): Promise<Uint8Array>;
+}
 /** The default adapter over `node:fs/promises`. */
-export function createNodeCliFs(): CliFs {
+export function createNodeCliFs(): CliFs & CliLogFs {
   return {
+    async readRange(path, position, length) {
+      const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+      try {
+        const st = await handle.stat();
+        if (!st.isFile()) throw new Error("not a regular file");
+        const buf = Buffer.alloc(length);
+        const { bytesRead } = await handle.read(buf, 0, length, position);
+        return buf.subarray(0, bytesRead);
+      } finally {
+        await handle.close();
+      }
+    },
     async readDir(path) {
       const entries = await readdir(path, { withFileTypes: true });
       return entries.map((e) => ({ name: e.name, isFile: e.isFile(), isDirectory: e.isDirectory() }));
