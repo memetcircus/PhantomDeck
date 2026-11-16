@@ -69,6 +69,8 @@ export { SESSION_JSON_MAX_BYTES, createSessionJsonReader, parseSessionJson } fro
 export type { SessionJsonFacts, SessionJsonReader, SessionJsonReaderDeps } from "./io/session-json";
 export { createIgnoredTangentReporter, isTangentDir, linkGroups, toLeaseFacts } from "./model/groups";
 export type { LeaseFacts, LinkedGroups } from "./model/groups";
+export { fillSlots, orderCards } from "./model/order";
+export type { CardInput, CardState } from "./model/order";
 export { parseLease } from "./model/lease";
 export type { LiveLease } from "./model/lease";
 export { createSettingsStore } from "./io/settings";
