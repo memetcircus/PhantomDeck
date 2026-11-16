@@ -8,23 +8,24 @@
 
 This plan implements the approved `requirements.md` (commit 5f1441e, tangent session update d51b267) and `design.md` (commit c5f4eaa, tangent session update c67ca47) of `phantomdeck-cli`. Requirement numbers in `_Requirements:_` lines are this spec's numbers. Core requirement numbers are written `core R<n>`. Design ids X1 to X9 (core extension points) and C1 to C10 (check tasks) refer to `design.md`.
 
-Order: the plan is cut into CLI steps that build the Kiro CLI drawer button by button. Each step is a vertical slice. It brings in the core extension points, owner checks, model code, I/O, rendering and wiring that one visible deck feature needs, and it ends with a manual deck check on the physical Stream Deck MK.2. Step 0 holds the checks that are already done. Step 1 shows the drawer with BACK and a working New Session key. Steps 2 to 9 add live session cards, card states and animation, Voice, Compact, Tangent, the Model drawer, the approval pulse, and past sessions. Step 10 holds the documentation, the full verification, the security review and the owner end-to-end test.
+Order: the plan builds the Kiro CLI drawer button by button. Each CLI step is a vertical slice for one visible deck feature: a few code tasks, then one **(manual) Deck check** on the physical Stream Deck MK.2. Step 0 holds the checks that are already done. Step 1 shows the drawer with BACK and a working New Session key. Step 2 adds live session cards. Steps 3 to 9 add card states and animation, Voice, Compact, Tangent, the Model drawer, the approval pulse, and past sessions. Step 10 holds the documentation, the full verification, the security review and the owner end-to-end test.
 
-The task numbers follow the steps: task `N.k` belongs to CLI step N. Tasks that used to span several steps are split into parts. Each part keeps its original text, tests and requirements, and names the task that holds the other part.
+Steps 0 to 2 are done and keep their original task text and numbers. Steps 3 to 10 were condensed on 2026-11-16 (owner decision): each code task now holds the code, the example tests and the property tests for one part of a button, and the owner checks C3, C4, C7, C8, C9, C10 and the deck part of C1 run inside the deck checks that need them.
 
 ## Notes
 
-- Step rule: never start a step before the previous step's deck check passes. Inside a step, tasks run strictly in order.
-- Reorder (owner request, 2026-11-16): card states and animation (step 3) now run right after the live cards and before Voice; the Tangent key child activity (task 6.6), Property 28 (task 6.7) and the Tangent activity frames (task 6.5) sit in the Tangent step because they need the Tangent key of task 6.3.
-- A task is a leaf item with a checkbox. Parent items group leaf tasks and are not run on their own. Tasks run strictly one at a time, so each task is one commit.
-- "Tests" lists what must pass before the commit. Unless a task says otherwise, run the task's focused test files, `npm run test:fast` and `npm run typecheck`. The full `npm test` runs only in the deck checks of steps 1, 7 and 8 (the steps that change the core Router or Renderer) and in task 10.4.
+- Step rule: never start a step before the previous step's deck check passes. Inside a step, tasks run strictly in order, one at a time.
+- Condensed plan (owner decision, 2026-11-16): steps 3 to 10 have 22 leaf tasks instead of 73. Each code task is still exactly one commit: its tests pass before the commit, then push to origin main. A code task may be large; if it cannot pass in one commit, stop and ask the owner before splitting it.
+- A task is a leaf item with a checkbox. Parent items group leaf tasks and are not run on their own.
+- "Tests" lists what must pass before the commit. Unless a task says otherwise, run the task's focused test files, `npm run test:fast` and `npm run typecheck`. The full `npm test` runs only in the deck checks of steps 1, 7 and 8 (the steps that change the core Router or Renderer) and in task 10.2.
 - Each step ends with a **(manual) Deck check**. The runner runs the listed tests and the plugin build, the owner reloads the plugin in the Stream Deck app and tests the listed items on the MK.2, and the runner records the result in `docs/spikes/cli-acceptance.md` under the step's heading, with the date (from `date`) and the Kiro IDE, kiro-cli, terminal and Stream Deck app versions. A failed item becomes a `fix:` commit, and the check repeats before the task is marked done.
+- Owner checks folded into a deck check (C1 deck part, C3, C4, C7, C9, C10) are recorded in `docs/spikes/phase2-cli-checks.md` under their C id as well as in the deck check result. C8 is recorded in task 10.1. If a check result contradicts the code just built (for example C3 picks the other resume id form), the fix is a `fix:` commit inside that deck check. If it changes a requirement or a design decision, stop and ask the owner. Do not edit `requirements.md` or `design.md` without the owner's request.
 - No test sends a real keystroke, runs real AppleScript or starts a real `kiro-cli` (Requirement 29.1). Every port (`CliFs`, `ExecPort`, `TerminalPort`, `KeystrokePort`, `FolderPort`, notify, timer, clock) is injected. The only real child process in the suite is `/bin/sh` (and `/bin/zsh -f` when present) for Property 18.
-- Tasks marked **(property test)** implement one correctness property of `design.md` as one fast-check test with at least 100 runs, tagged `// Feature: phantomdeck-cli, Property <n>: <property title>`. All 28 properties have a task. They are not optional: Requirement 29.2 requires them. A property placed in an early step must keep passing in every later step; where a later task extends a property's generators, that task says so.
-- Tasks marked **(manual)** need the owner at the Mac, in a terminal or at the Deck. The runner stops at them, asks the owner for the result, records it with the date (from `date`), the Kiro IDE, kiro-cli and terminal versions in the named document, and commits only after the owner confirms. Check results C1 to C9 go in `docs/spikes/phase2-cli-checks.md`. Deck check results, the end-to-end result and C10 go in `docs/spikes/cli-acceptance.md`.
-- Each check task (C3 to C10) sits in the step that first needs its result, right before the task that depends on it.
-- If a check task changes a requirement or a design decision, stop and ask the owner before continuing. Do not edit `requirements.md` or `design.md` without the owner's request.
+- Property tests are folded into the code task that implements the code they check. A task that "includes Property N" must add that property as one fast-check test with at least 100 runs, tagged `// Feature: phantomdeck-cli, Property <n>: <property title>`, in the same commit. They are not optional: Requirement 29.2 requires all 28 properties. Properties 1, 2, 3, 7, 17, 18, 19, 20, 23, 24, 25 and 27 are done in steps 1 and 2. A property must keep passing in every later step; where a later task extends a property's generators (19, 20, 23, 24 and 10), that task says so.
+- Tasks marked **(manual)** need the owner at the Mac, in a terminal or at the Deck. The runner stops at them, asks the owner for the result, records it with the date (from `date`) and the versions in the named document, and commits only after the owner confirms.
 - Every Core_Change (X1 to X9 and the core R24.4 note) adds one line to `docs/spec-deviations.md` in the task that implements it (date from `date`, what changed, why). Each one must keep current core behavior when no contributor uses it (Requirement 31.9), and `scanCliReferences` must stay clean for `packages/core/src` after each one (Requirement 31.8). Property 23 (task 1.5) must keep passing after every later core change.
+- Renumbering: the done tasks of steps 0 to 2 name later tasks by their old numbers. Old to new: 3.1 to 3.5 are now 3.1; 3.6 and 3.7 are 3.2; 3.8 is 3.3; 4.1 to 4.9 and 4.14 are 4.1; 4.10 to 4.13 are 4.2; 4.8 (C9) and 4.15 are 4.3; 5.1 and 5.2 keep their numbers; 6.1 to 6.7 are 6.1; 6.8 is 6.2; 7.1 to 7.3 are 7.1; 7.4 and 7.6 to 7.13 are 7.2; 7.5 (C7) and 7.14 are 7.3; 8.1 to 8.4 are 8.1; 8.5 and 8.6 are 8.2; 8.7 is 8.3; 9.2 to 9.7 and 9.9 to 9.12 are 9.1; 9.1 (C4), 9.8 (C3) and 9.13 are 9.2; 10.1, 10.2 and 10.3 (C8) are 10.1; 10.4 and 10.5 are 10.2; 10.6 is 10.3.
+- Session card presses keep the drawer open (fix 4e9e174, `docs/spec-deviations.md` 2026-11-16). Where a done task says "always `nav.close()`", the deviation applies.
 - Add a line to `docs/kiro-usage-journal.md` only when a hook, a property test, a steering file or a Kiro CLI run produced a concrete effect. When a property test finds a bug, the owner records it there with the date (Requirement 29.5). Never journal anything that did not happen.
 - Before writing code against a library API (vitest, fast-check, Stream Deck SDK), look up the current docs with Context7 (power-usage steering).
 - Never stage `rules.txt`, `screenshots/`, `.agents/`, `dist/`, the core `tasks.md` or any `tasks.meta.json` unless the task is about them.
@@ -299,120 +300,51 @@ The task numbers follow the steps: task `N.k` belongs to CLI step N. Tasks that 
     - _Requirements: 3.1, 7.11, 8.2, 8.3, 9.2, 10.1, 10.2, 10.3, 12.1, 12.3, 12.4, 12.5, 25.2_
 
 - [ ] 3. CLI step 3: Card states and animation
-  - [ ] 3.1 Log records and `LogTracker`
-    - Depends on C1 and C2 (tasks 0.2 and 0.3, both done). `model/log-records.ts` `parseLine` and `applyRecord` (pending `tool_approval` adds, `interaction_resolved` deletes, turn records set `lastTurn`, `user_input` and other records ignored, no other field kept). `io/log-tracker.ts`: per absolute path `{ mtimeMs, size, offset, remainder, state }`, appended bytes only in 256 KiB chunks with a yield, 1 MiB line cap with resync, reset on shrink or same size with a new mtime, missing file gives the empty state, entries removed when a session stops being live.
-    - The tracker also tracks the `messages.jsonl` of each Tangent_Child, each with its own entry keyed by its absolute path, so a parent and its children never share an offset or a state (R7.9, R7.16). It reads no file of an ignored Tangent_Dir (R7.17). An entry is removed when a Tangent_Child leaves its group (lease ended or pid no longer matching).
-    - Tests: examples for each record type; partial last line; truncate and rewrite; the regression test that reads file A, then B, then A and gets each file's own count; a parent file and a child file tracked side by side keep separate states; a child leaving its group deletes its entry.
-    - _Requirements: 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 6.7, 6.8, 7.5, 7.8, 7.9, 7.16, 7.17, 29.3_
-  - [ ] 3.2 (property test) Incremental log tracking equals the whole-file reference
-    - **Property 5: Incremental log tracking equals the whole-file reference**
-    - **Validates: Requirements 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 6.7, 7.8, 7.10, 7.16, 29.3**
-    - Tests: the property passes with at least 100 runs, with byte splits inside lines and inside multi-byte characters and interleaved files.
-  - [ ] 3.3 Card state
-    - `model/card-state.ts` `cardState({ live, lastTurn, openApprovals })`. `session.json` `status` is not an input. No timeout.
-    - `groupCardState(members)` (`members[0]` is the parent): each member's own log state goes through `cardState` with `live: true`; the group is `waiting` if any member is `waiting`, else `working` if any member is `working`, else `idle`. An open approval in one file never combines with an open turn in another. With no children it equals `cardState` of the parent. The Waiting_Session set uses the group state (R23.10).
-    - Tests: the four states from the rule examples; a live session with no turn records is `idle`; a child approval with a child Open_Turn makes the group `waiting`; a child Open_Turn alone makes it `working`; a parent approval with only a child Open_Turn is not `waiting`; no children equals `cardState`.
-    - _Requirements: 7.1, 7.2, 7.3, 7.4, 7.5, 7.7, 7.10, 7.13, 7.14, 7.15, 7.18, 23.10_
-  - [ ] 3.4 (property test) Card state rule
-    - **Property 6: Card state rule**
-    - **Validates: Requirements 7.1, 7.2, 7.3, 7.4, 7.5, 7.7, 7.12**
-    - Tests: the property passes with at least 100 runs.
-  - [ ] 3.5 (property test) Session_Group card state
-    - **Property 26: Session_Group card state**
-    - **Validates: Requirements 7.13, 7.14, 7.15, 7.18, 23.10**
-    - Tests: the property passes with at least 100 runs over groups of a parent and zero or more Tangent_Childs with random record sequences per member.
-  - [ ] 3.6 `CliWatcher`: log state
-    - `drawer/watcher.ts`: add `LogTracker` for every Session_Group member to the poll, also while the drawer is closed. `LiveSession.state` and the `waiting` flag come from `groupCardState`. Each `LiveSession` in the `CliSnapshot` carries its `children` log states. Publish a `waiting` flag change event. Dispatch no work event to the store.
-    - Split from former task 8.10: discovery is task 2.14; the past scan moves to task 9.4.
-    - Tests: fake timer and ports, with a fake disk shaped like check C2: closed-drawer reads are only leases, `ps`, CLI_Lease `session.json` and the `messages.jsonl` of group members; the parent card shows the child's `working` and `waiting`; an ignored Tangent_Dir gets no `messages.jsonl` read; no store work events.
-    - _Requirements: 6.9, 7.9, 7.13, 7.14, 7.16, 7.17, 23.10, 24.1, 26.1_
-  - [ ] 3.7 Card renderer: `waiting` blink and `working` strip
-    - `drawer/card-renderer.ts`: two-frame orange-red blink every 5 ticks for `waiting`, static `WORKING` and the sliding strip for `working`.
-    - Split from former task 12.1 (see task 2.19 for the other parts). The Tangent key activity frames that reuse these frames are task 6.5.
-    - Tests: blink alternates every 5 ticks; strip moves 4 px per tick and wraps; no message text in any image.
-    - _Requirements: 10.4, 10.5_
-  - [ ] 3.8 (manual) Deck check: card states and animation
+  - [ ] 3.1 Log records, `LogTracker`, card state and `groupCardState`
+    - Depends on C1 and C2 (tasks 0.2 and 0.3, both done). `model/log-records.ts` `parseLine` and `applyRecord`: a pending `tool_approval` adds, `interaction_resolved` deletes, turn records set `lastTurn`, `user_input` and other records are ignored, no other field is kept.
+    - `io/log-tracker.ts`: per absolute path `{ mtimeMs, size, offset, remainder, state }`; appended bytes only, in 256 KiB chunks with a yield; 1 MiB line cap with resync; reset on shrink or on same size with a new mtime; a missing file gives the empty state. Each Tangent_Child `messages.jsonl` has its own entry, so a parent and its children never share an offset or a state (R7.9, R7.16). No file of an ignored Tangent_Dir is read (R7.17). An entry is removed when its session stops being live or a Tangent_Child leaves its group.
+    - `model/card-state.ts` `cardState({ live, lastTurn, openApprovals })` with no timeout; `session.json` `status` is not an input. `groupCardState(members)` (`members[0]` is the parent): each member's own state goes through `cardState` with `live: true`; the group is `waiting` if any member is `waiting`, else `working` if any is `working`, else `idle`. An open approval in one file never combines with an open turn in another. With no children it equals `cardState` of the parent. The Waiting_Session set uses the group state (R23.10).
+    - Includes Property 5 (fast-check, ≥100 runs, tag `// Feature: phantomdeck-cli, Property 5: Incremental log tracking equals the whole-file reference`; byte splits inside lines and inside multi-byte characters, interleaved files; validates 6.1 to 6.7, 7.8, 7.10, 7.16, 29.3), Property 6 (tag `Property 6: Card state rule`; validates 7.1 to 7.5, 7.7, 7.12) and Property 26 (tag `Property 26: Session_Group card state`; a parent and zero or more Tangent_Childs with random record sequences per member; validates 7.13, 7.14, 7.15, 7.18, 23.10).
+    - Tests: examples for each record type; partial last line; truncate and rewrite; the regression test that reads file A, then B, then A and gets each file's own count; parent and child files keep separate states; a child leaving its group deletes its entry; the four card states; a live session with no turn records is `idle`; a child approval with a child Open_Turn makes the group `waiting`; a child Open_Turn alone makes it `working`; a parent approval with only a child Open_Turn is not `waiting`; the three properties pass.
+    - _Requirements: 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 6.7, 6.8, 7.1, 7.2, 7.3, 7.4, 7.5, 7.7, 7.8, 7.9, 7.10, 7.12, 7.13, 7.14, 7.15, 7.16, 7.17, 7.18, 23.10, 29.3_
+  - [ ] 3.2 Watcher log state, `waiting` blink and `WORKING` strip frames
+    - `drawer/watcher.ts`: add `LogTracker` for every Session_Group member to the poll, also while the drawer is closed. `LiveSession.state` and the `waiting` flag come from `groupCardState`; each `LiveSession` in the `CliSnapshot` carries its `children` log states; publish a `waiting` flag change event; dispatch no work event to the store.
+    - `drawer/card-renderer.ts`: two-frame orange-red blink every 5 ticks for `waiting`; static `WORKING` label and a purple strip sliding 4 px per tick for `working`.
+    - Tests: fake timer and ports with a fake disk shaped like check C2: closed-drawer reads are only leases, `ps`, CLI_Lease `session.json` and the `messages.jsonl` of group members; the parent card shows the child's `working` and `waiting`; an ignored Tangent_Dir gets no `messages.jsonl` read; no store work events; the blink alternates every 5 ticks; the strip wraps; no message text in any image; every existing property test stays green.
+    - _Requirements: 6.9, 7.9, 7.13, 7.14, 7.16, 7.17, 10.4, 10.5, 23.10, 24.1, 26.1_
+  - [ ] 3.3 (manual) Deck check: card states and animation
     - Before the check: `npm run test:fast`, `npm run typecheck`, `check-layout` and the plugin build pass. The owner reloads the plugin.
-    - Owner checks on the MK.2, with the drawer open: while a CLI turn runs, the card shows a static `WORKING` label and a purple strip sliding along the bottom; while a tool approval waits, the card blinks orange-red; answering it returns the card to `working`; the end of the turn returns it to `idle`; Ctrl+C during a turn returns it to `idle`; cards order `waiting`, then `working`, then `idle`; inside a `/tangent`, a turn shows `WORKING` on the parent card and a held tool approval in the tangent makes the parent card blink, with no separate card for the tangent; re-check that a card press focuses the right tab and keeps the drawer open (fix 4e9e174); closing the drawer during an animation leaves no late frame on the restored screen; the IDE Working_Screen, mood and Stats do not change with CLI work.
-    - Tests: owner confirms every item; result recorded in `docs/spikes/cli-acceptance.md` under "CLI step 3" (date from `date`, versions).
+    - Owner checks on the MK.2, with the drawer open (this is the deck part of C1): while a CLI turn runs, the card shows a static `WORKING` label and the sliding strip; while a tool approval waits, the card blinks orange-red; answering it returns the card to `working`; the end of the turn returns it to `idle`; Ctrl+C during a turn returns it to `idle`; cards order `waiting`, then `working`, then `idle`; inside a `/tangent`, a turn shows `WORKING` on the parent card and a held approval in the tangent makes the parent card blink, with no separate card; re-check that a card press focuses the right tab and keeps the drawer open (fix 4e9e174); closing the drawer during an animation leaves no late frame; the IDE Working_Screen, mood and Stats do not change with CLI work.
+    - Tests: owner confirms every item; result recorded in `docs/spikes/cli-acceptance.md` under "CLI step 3" (date from `date`, versions) and the C1 deck part in `docs/spikes/phase2-cli-checks.md`.
     - _Requirements: 7.1, 7.2, 7.3, 7.13, 7.14, 9.1, 10.4, 10.5, 10.8, 12.1, 24.2_
 
 - [ ] 4. CLI step 4: Voice key
-  - [ ] 4.1 Static JXA scripts for the front tab and fixed sends
-    - `mac/scripts.ts`: the constants `FRONT_TAB` and `SEND_FIXED` for iTerm2 and Terminal.app, each reading only `argv` and printing JSON.
-    - Split from former task 9.1: the other constants and the error mapping are tasks 1.20 and 2.15.
-    - Tests: source scans: no `${` in `mac/scripts.ts`; `keystroke(` and `keyCode(` appear only in `SEND_FIXED`; no other file builds script text.
-    - _Requirements: 27.2, 27.3, 17.1_
-  - [ ] 4.2 `TerminalPort.frontTab`
-    - `mac/terminal-port.ts`: `frontTab`, with the runner of task 1.21. No call to a Terminal_App that is not running.
-    - Split from former task 9.2: the other methods are tasks 1.21 and 2.16.
-    - Tests: fake `ExecPort`: exact argv; values only in argv; no call to a non-running app; JSON output parsing.
-    - _Requirements: 16.1, 26.3, 27.2_
-  - [ ] 4.3 Send target and guard decision
-    - `model/guard.ts` `chooseSendTarget(front, live)` and `guardDecision(...)` with the failures `not-terminal`, `wrong-app`, `wrong-tab`, `lease-gone`, `ambiguous` and `no-tty`.
-    - Tests: examples for each failure; front session chosen; newest live session with a tty chosen when the front tab is elsewhere; `none` with no live session.
-    - _Requirements: 16.1, 16.2, 16.3, 16.5, 16.6, 16.7_
-  - [ ] 4.4 (property test) Send target and Send_Guard decision
-    - **Property 9: Send target and Send_Guard decision**
-    - **Validates: Requirements 16.1, 16.2, 16.3, 16.5, 16.6, 16.7**
-    - Tests: the property passes with at least 100 runs.
-  - [ ] 4.5 Fixed commands
-    - `model/commands.ts`: `FixedCommand` and `buildKeystrokes`.
-    - Split from former task 10.3: `buildNewSessionCommand` is task 1.23; `toModelId` moves to task 7.6; `buildResumeCommand` and `toResumeId` move to task 9.10.
-    - Tests: each command's text and single Enter; `enter` has empty text.
-    - _Requirements: 17.1, 17.3_
-  - [ ] 4.6 `KeystrokePort`
-    - `mac/keystroke-port.ts` `sendFixed(cmd, expect)`: the only typing method. Runs `SEND_FIXED` with the expected bundle id and tty, which re-checks frontmost app and front tab tty and types nothing on a mismatch. Returns `sent` or a `GuardFailure`; permission errors map through task 1.20.
-    - Tests: fake `ExecPort`: argv carries only the command text from `buildKeystrokes`; `guard-failed:<reason>` maps to the failure; permission error mapping.
-    - _Requirements: 16.4, 17.1, 17.2, 17.3, 17.5_
-  - [ ] 4.7 Development check script: fixed sends
-    - `scripts/cli-check.ts`: add the `KeystrokePort` method for the owner check C9. It types only a `FixedCommand` and runs `SEND_FIXED` with its built-in guard.
-    - Split from former task 9.3: the terminal and folder methods are task 2.17.
-    - Tests: the argument parser test covers the new method; the script refuses any text that is not a Fixed_Command; the plugin bundle does not include it.
-    - _Requirements: 17.1, 17.2_
-  - [ ] 4.8 (manual) C9: keyboard layout
-    - Owner runs `scripts/cli-check.ts` to send `/model <a listed id such as claude-sonnet-5.5>`, `/voice` and Enter into a verified `kiro-cli` tab with the active input source, including one non-US layout. Record whether every character arrives as typed.
-    - Needed before task 4.9 (send pipeline for the command keys). If characters change, stop and ask the owner.
-    - Tests: owner confirms; result recorded (C9).
-    - _Requirements: 17.1, 18.1, 19.8_
-  - [ ] 4.9 Send pipeline
-    - `drawer/cli-drawer.ts`: the command press sequence (`frontTab`, `chooseSendTarget`, optional `focusTty` plus 150 ms settle, fresh lease scan and liveness, fresh `frontTab`, `guardDecision`, `sendFixed`), the notifications for every failure and `showAlert` on permission errors. The Send_Target and the live list passed to `chooseSendTarget` and `guardDecision` hold only Live_CLI_Sessions; a Tangent_Child is never a Send_Target, its parent stands in for it (R7.20).
-    - Split from former task 11.3: the Compact key moves to task 5.1. Voice (task 4.13) is the first key that uses the pipeline.
-    - Tests: mocked port log shows the exact order; each failure sends nothing and notifies; permission errors notify with the named permission and app; with a parent and a Tangent_Child live, the send goes to the parent's tty.
-    - _Requirements: 7.20, 16.2, 16.3, 16.4, 16.5, 17.5_
-  - [ ] 4.10 Voice state machine
-    - `model/voice.ts` `voiceStep(state, event, now)` with the 120 000 ms reset.
-    - Tests: examples for start, stop, guard failure in both states, timeout and session end.
-    - _Requirements: 18.1, 18.2, 18.3, 18.4, 18.5, 18.6, 18.7_
-  - [ ] 4.11 (property test) Voice toggle state machine
-    - **Property 13: Voice toggle state machine**
-    - **Validates: Requirements 18.1, 18.2, 18.3, 18.4, 18.5, 18.6, 18.7**
-    - Tests: the property passes with at least 100 runs.
-  - [ ] 4.12 Card renderer: Voice `REC` image
-    - `drawer/card-renderer.ts`: the Voice `REC` image.
-    - Split from former task 12.1 (see task 2.19 for the other parts).
-    - Tests: valid 144x144 SVG; label text is escaped.
-    - _Requirements: 8.5_
-  - [ ] 4.13 Voice key
-    - Wire `voiceStep` into the drawer: the second press targets the recording session, watcher polls deliver ticks and `ended`, the key shows `voice` art or the `REC` placeholder. Separate from the core home Voice key; no macOS Dictation.
-    - Tests: fake ports: `/voice` then one Enter; failing guard keeps the state; timeout and session end reset the image; drawer stays open.
-    - _Requirements: 18.1, 18.3, 18.5, 18.6, 18.8, 25.3_
-  - [ ] 4.14 (property test) Only Fixed_Commands are typed
-    - **Property 10: Only Fixed_Commands are typed**
-    - **Validates: Requirements 12.5, 16.4, 17.1, 17.2, 17.3, 18.7, 29.4**
-    - The press sequences cover every key that exists at the time; steps 5 to 9 add their keys to the generators.
-    - Tests: the property passes with at least 100 runs over random press sequences with mocked ports.
-  - [ ] 4.15 (manual) Deck check: Voice key
+  - [ ] 4.1 Front tab, send guard, fixed commands, `KeystrokePort` and the send pipeline
+    - `mac/scripts.ts`: the constants `FRONT_TAB` and `SEND_FIXED` for iTerm2 and Terminal.app, each reading only `argv` and printing JSON. `mac/terminal-port.ts` `frontTab` with the runner of task 1.21; no call to a Terminal_App that is not running.
+    - `model/guard.ts` `chooseSendTarget(front, live)` and `guardDecision(...)` with the failures `not-terminal`, `wrong-app`, `wrong-tab`, `lease-gone`, `ambiguous` and `no-tty`. `model/commands.ts` `FixedCommand` and `buildKeystrokes` (each command's text and a single Enter; `enter` has empty text).
+    - `mac/keystroke-port.ts` `sendFixed(cmd, expect)`: the only typing method. It runs `SEND_FIXED` with the expected bundle id and tty, which re-checks the frontmost app and the front tab tty and types nothing on a mismatch; returns `sent` or a `GuardFailure` (`guard-failed:<reason>`); permission errors map through task 1.20.
+    - `drawer/cli-drawer.ts` send pipeline: `frontTab`, `chooseSendTarget`, optional `focusTty` plus 150 ms settle, fresh lease scan and liveness, fresh `frontTab`, `guardDecision`, `sendFixed`; a notification for every failure and `showAlert` on permission errors. The Send_Target and the live list hold only Live_CLI_Sessions; a Tangent_Child is never a Send_Target, its parent stands in for it (R7.20).
+    - `scripts/cli-check.ts`: add the `KeystrokePort` method for check C9; it refuses any text that is not a Fixed_Command and runs `SEND_FIXED` with its guard; not bundled.
+    - Includes Property 9 (fast-check, ≥100 runs, tag `// Feature: phantomdeck-cli, Property 9: Send target and Send_Guard decision`; validates 16.1, 16.2, 16.3, 16.5, 16.6, 16.7) and Property 10 (tag `Property 10: Only Fixed_Commands are typed`; random press sequences with mocked ports over the send pipeline and every key that exists; validates 12.5, 16.4, 17.1, 17.2, 17.3, 18.7, 29.4). Tasks 4.2, 5.1, 6.1, 7.2 and 9.1 add their keys to the Property 10 generators.
+    - Tests: source scans: no `${` in `mac/scripts.ts`; `keystroke(` and `keyCode(` appear only in `SEND_FIXED`; no other file builds script text. Fake `ExecPort`: exact argv for `frontTab` and `sendFixed`, values only in argv, argv carries only `buildKeystrokes` text. Guard examples for each failure, the front session chosen, the newest live session with a tty chosen when the front tab is elsewhere, `none` with no live session. Mocked port log shows the exact pipeline order; each failure sends nothing and notifies; permission errors name the permission and app; with a parent and a Tangent_Child live, the send goes to the parent's tty. The `cli-check` parser test covers the new method; the bundle does not include it.
+    - _Requirements: 7.20, 12.5, 16.1, 16.2, 16.3, 16.4, 16.5, 16.6, 16.7, 17.1, 17.2, 17.3, 17.5, 18.7, 26.3, 27.2, 27.3, 29.4_
+  - [ ] 4.2 Voice state machine, `REC` image and Voice key
+    - `model/voice.ts` `voiceStep(state, event, now)` with the 120 000 ms reset. `drawer/card-renderer.ts`: the Voice `REC` image.
+    - Wire `voiceStep` into the drawer: the first press sends `/voice` and Enter, the second press sends one Enter to the recording session; watcher polls deliver ticks and `ended`; the key shows `voice` art or the `REC` image; the drawer stays open. Separate from the core home Voice key; no macOS Dictation. Add Voice to the Property 10 generators.
+    - Includes Property 13 (fast-check, ≥100 runs, tag `// Feature: phantomdeck-cli, Property 13: Voice toggle state machine`; validates 18.1 to 18.7).
+    - Tests: examples for start, stop, guard failure in both states, timeout and session end; `REC` is a valid 144x144 SVG with escaped text; fake ports: `/voice` then one Enter; a failing guard keeps the state; timeout and session end reset the image; the drawer stays open; Properties 10 and 13 pass.
+    - _Requirements: 8.5, 18.1, 18.2, 18.3, 18.4, 18.5, 18.6, 18.7, 18.8, 25.3_
+  - [ ] 4.3 (manual) Deck check: Voice key, with C9 keyboard layout
     - Before the check: `npm run test:fast`, `npm run typecheck`, `check-layout` and the plugin build pass. The owner reloads the plugin.
+    - C9 first: the owner runs `scripts/cli-check.ts` to send `/model <a listed id such as claude-sonnet-5.5>`, `/voice` and Enter into a verified `kiro-cli` tab with the active input source, including one non-US layout, and records whether every character arrives as typed. If characters change, stop and ask the owner before the deck items.
     - Owner checks on the MK.2: with a `kiro-cli` tab in front, the first Voice press types `/voice` and Enter and the key shows `REC`; the second press sends one Enter, the text stays unsent and the key returns to `voice`; the drawer stays open; with another iTerm2 tab in front, the deck focuses the newest live session's tab before it types; with another app in front and no way to focus a CLI tab, nothing is typed and a notification names the reason; with no live session, a notification says no Kiro CLI session was found; `REC` resets after two minutes without a second press; ending the session resets the key.
-    - Tests: owner confirms every item; result recorded in `docs/spikes/cli-acceptance.md` under "CLI step 4" (date from `date`, versions).
-    - _Requirements: 16.1, 16.2, 16.3, 16.5, 16.7, 17.1, 18.1, 18.3, 18.5, 18.6, 25.3_
+    - Tests: owner confirms every item; C9 recorded in `docs/spikes/phase2-cli-checks.md`; result recorded in `docs/spikes/cli-acceptance.md` under "CLI step 4" (date from `date`, versions).
+    - _Requirements: 16.1, 16.2, 16.3, 16.5, 16.7, 17.1, 18.1, 18.3, 18.5, 18.6, 19.8, 25.3_
 
 - [ ] 5. CLI step 5: Compact key
   - [ ] 5.1 Compact key
-    - `drawer/cli-drawer.ts`: the Compact key (`/compact`, no confirmation, drawer stays open) through the send pipeline of task 4.9. Add Compact to the press generators of Property 10 (task 4.14).
-    - Split from former task 11.3: the send pipeline is task 4.9.
-    - Tests: fake ports: Compact sends `/compact` and one Enter; a failing guard sends nothing and notifies; Compact keeps the drawer open; Property 10 still passes.
+    - `drawer/cli-drawer.ts`: the Compact key (`/compact`, no confirmation, drawer stays open) through the send pipeline of task 4.1. Add Compact to the Property 10 generators.
+    - Tests: fake ports: Compact sends `/compact` and one Enter; a failing guard sends nothing and notifies; the drawer stays open; Property 10 still passes.
     - _Requirements: 21.1, 21.2, 25.3_
   - [ ] 5.2 (manual) Deck check: Compact key
     - Before the check: `npm run test:fast`, `npm run typecheck`, `check-layout` and the plugin build pass. The owner reloads the plugin.
@@ -421,234 +353,101 @@ The task numbers follow the steps: task `N.k` belongs to CLI step N. Tasks that 
     - _Requirements: 7.10, 16.5, 21.1, 21.2, 25.3_
 
 - [ ] 6. CLI step 6: Tangent key
-  - [ ] 6.1 Tangent state machine
-    - Before starting this task, ask the owner Open Question 22 (keep the press-only flag, or let a new `turn_start` in a Tangent_Child set the flag and a new `turn_start` in the parent clear it). Current decision: press-only flag (R22.5, owner decision 2026-11-15). If the owner changes it, stop: the change needs a requirements and design update first.
-    - `model/tangent.ts` `tangentStep(flags, event)`. The flag changes only on deck presses; Tangent_Child record changes change no flag (R22.5).
-    - Tests: examples for flip, failing press, session end, and a Tangent_Child record change that leaves the flag unchanged.
-    - _Requirements: 22.1, 22.3, 22.4, 22.5_
-  - [ ] 6.2 (property test) Tangent flag state machine
-    - **Property 14: Tangent flag state machine**
-    - **Validates: Requirements 22.1, 22.2, 22.3, 22.4, 22.5**
-    - Event sequences include Tangent_Child record changes as well as presses and session endings.
-    - Tests: the property passes with at least 100 runs.
-  - [ ] 6.3 Tangent key
-    - Wire `tangentStep`: `/tangent` through the send pipeline; the Send_Target and display target are always a Live_CLI_Session, never a Tangent_Child (R7.20); the key state is for the display target (last Send_Target if live, else the newest live session with a tty); drawer stays open. Add Tangent to the press generators of Property 10 (task 4.14).
-    - Play the key through `KeySurface.play('cli.tangent', ...)` while the Kiro_CLI_Drawer page is shown and replace the animation on each snapshot that changes the view; the ↯ mark is an SVG path, not a text glyph. On drawer close the Renderer's `keyAnimator.stopAll()` runs before the parent Screen is restored and no Tangent key image is set afterwards (R22.11). Until task 6.4 adds the final frames, the frame function draws the placeholder label with the view state.
-    - Split from former task 11.9: `tangentKeyView` and the Tangent_Child activity move to task 6.6.
-    - Tests: fake ports: flag flips on pass only; the press sends to the parent tab, never to a Tangent_Child; image follows the display target; a session end clears the flag; animation starts on show and stops on close, `KEYS_LOST` and `WORK_START` with no write after; Property 10 still passes.
-    - _Requirements: 7.20, 22.1, 22.2, 22.3, 22.4, 22.5, 22.11, 25.3_
-  - [ ] 6.4 Card renderer: Tangent frames
-    - `drawer/card-renderer.ts`: Tangent key frames: `Tangent` in the off state and `↯ TANGENT` in the on state, the ↯ mark drawn as an SVG path. Replace the placeholder frame function of task 6.3 with these frames.
-    - Split from former task 12.1 (see task 2.19 for the other parts).
-    - Tests: valid 144x144 SVG; the Tangent on frame contains the ↯ path and no U+21AF glyph; label text is escaped.
-    - _Requirements: 8.5, 22.2_
-  - [ ] 6.5 Card renderer: Tangent activity frames
-    - `drawer/card-renderer.ts`: Tangent key activity frames: the `blink` activity reuses the two card blink frames of task 3.7 at 5 ticks per frame and the `strip` activity reuses the card working strip, with the label on top; `none` is static.
-    - Split from former task 12.1 (see task 2.19 for the other parts); the card blink and strip are task 3.7.
-    - Tests: Tangent `on` with blink and with strip both draw the label; no message text in any image.
-    - _Requirements: 22.7, 22.8, 22.10_
-  - [ ] 6.6 Tangent key: Tangent_Child activity
-    - `model/tangent.ts` `tangentKeyView({ flag, children })` returns `{ on, activity }`: `on` is the flag; `activity` is `blink` when any Tangent_Child of the display target has an Open_Turn and an Open_Approval, else `strip` when any has an Open_Turn, else `none`. Only child files count, and `on` and `activity` are independent (R22.7 to R22.10). Feed it the `children` log states of the display target from the snapshot and replace the Tangent key animation when the view changes.
-    - Split from former task 11.9: the flag, the send and the key animation are task 6.3.
-    - Tests: `tangentKeyView` examples for blink, strip, none and `on` with each; the key animation follows a child activity change; animation stops on close, `KEYS_LOST` and `WORK_START` with no write after.
-    - _Requirements: 22.7, 22.8, 22.9, 22.10, 22.11_
-  - [ ] 6.7 (property test) Tangent key display
-    - **Property 28: Tangent key display**
-    - **Validates: Requirements 22.2, 22.7, 22.8, 22.9, 22.10**
-    - Tests: the property passes with at least 100 runs over random flags and random child log state lists for `tangentKeyView`.
-  - [ ] 6.8 (manual) Deck check: Tangent key
+  - [ ] 6.1 Tangent state machine, Tangent key, frames and Tangent_Child activity
+    - Before starting, ask the owner Open Question 22 (keep the press-only flag, or let a `turn_start` in a Tangent_Child set the flag and one in the parent clear it). Current decision: press-only flag (R22.5, owner decision 2026-11-15). If the owner changes it, stop: the change needs a requirements and design update first.
+    - `model/tangent.ts` `tangentStep(flags, event)`: the flag changes only on deck presses; Tangent_Child record changes change no flag. `tangentKeyView({ flag, children })` returns `{ on, activity }`: `on` is the flag; `activity` is `blink` when any Tangent_Child of the display target has an Open_Turn and an Open_Approval, else `strip` when any has an Open_Turn, else `none`; only child files count.
+    - Tangent key: `/tangent` through the send pipeline; the Send_Target and display target are always a Live_CLI_Session (last Send_Target if live, else the newest live session with a tty), never a Tangent_Child (R7.20); the flag flips only when the send passes; the drawer stays open. Play the key through `KeySurface.play('cli.tangent', ...)` while the drawer page is shown and replace the animation when the view changes; on drawer close `keyAnimator.stopAll()` runs before the parent Screen is restored and no Tangent image is set afterwards (R22.11). Add Tangent to the Property 10 generators.
+    - `drawer/card-renderer.ts`: `Tangent` (off) and `↯ TANGENT` (on) frames, the ↯ mark drawn as an SVG path; the `blink` activity reuses the card blink frames of task 3.2 at 5 ticks per frame and `strip` reuses the working strip, with the label on top; `none` is static.
+    - Includes Property 14 (fast-check, ≥100 runs, tag `// Feature: phantomdeck-cli, Property 14: Tangent flag state machine`; events include Tangent_Child record changes, presses and session endings; validates 22.1 to 22.5) and Property 28 (tag `Property 28: Tangent key display`; random flags and child log state lists for `tangentKeyView`; validates 22.2, 22.7, 22.8, 22.9, 22.10).
+    - Tests: examples for flip, failing press, session end and a child record change that leaves the flag unchanged; `tangentKeyView` examples for blink, strip, none and `on` with each; fake ports: the press sends to the parent tab; the image follows the display target; a session end clears the flag; the animation follows a child activity change and stops on close, `KEYS_LOST` and `WORK_START` with no write after; frames are valid 144x144 SVG, the on frame has the ↯ path and no U+21AF glyph, labels are escaped, no message text; Properties 10, 14 and 28 pass.
+    - _Requirements: 7.20, 8.5, 22.1, 22.2, 22.3, 22.4, 22.5, 22.7, 22.8, 22.9, 22.10, 22.11, 25.3_
+  - [ ] 6.2 (manual) Deck check: Tangent key
     - Before the check: `npm run test:fast`, `npm run typecheck`, `check-layout` and the plugin build pass. The owner reloads the plugin.
-    - Owner checks on the MK.2: Tangent with a `kiro-cli` tab in front enters `tangent-1` and the key shows `↯ TANGENT`; a second press leaves the tangent and the key shows `Tangent`; the tangent adds no card; the key follows the display target when another session becomes the Send_Target; a refused send leaves the key unchanged; ending the session clears the key; the drawer stays open; inside a `/tangent`, a turn shows as a strip on the Tangent key and a held tool approval makes it blink; closing the drawer leaves no late Tangent image on the restored screen.
+    - Owner checks on the MK.2: Tangent with a `kiro-cli` tab in front enters `tangent-1` and the key shows `↯ TANGENT`; a second press leaves the tangent and the key shows `Tangent`; the tangent adds no card; the key follows the display target when another session becomes the Send_Target; a refused send leaves the key unchanged; ending the session clears the key; the drawer stays open; inside a `/tangent`, a turn shows as a strip on the Tangent key and a held tool approval makes it blink; closing the drawer leaves no late Tangent image.
     - Tests: owner confirms every item; result recorded in `docs/spikes/cli-acceptance.md` under "CLI step 6" (date from `date`, versions).
     - _Requirements: 7.11, 22.1, 22.2, 22.3, 22.4, 22.7, 22.8, 22.11, 25.3_
 
 - [ ] 7. CLI step 7: Model key and Model drawer
-  - [ ] 7.1 Sub-pages (X6)
-    - `Layout.subPages` (empty in `LAYOUT`), `RouterState.sub`, events `SUB_OPEN` and `SUB_CLOSE`, sub-page id pattern `^[a-z][a-z0-9-]{0,31}$`. BACK in a sub-page clears only `sub`. Every rule that clears or changes `drawer` also clears `sub`, including `WORK_START`. `resolveView` draws `layout.subPages[drawer][sub]` when `sub` is set. `DrawerRegistry` validates sub-pages (15 entries, BACK at index 0, ids unique across the whole layout).
+  - [ ] 7.1 Core sub-pages and host sub-page navigation (X6)
+    - Core: `Layout.subPages` (empty in `LAYOUT`), `RouterState.sub`, events `SUB_OPEN` and `SUB_CLOSE`, sub-page id pattern `^[a-z][a-z0-9-]{0,31}$`. BACK in a sub-page clears only `sub`. Every rule that clears or changes `drawer` also clears `sub`, including `WORK_START`. `resolveView` draws `layout.subPages[drawer][sub]` when `sub` is set. `DrawerRegistry` validates sub-pages (15 entries, BACK at index 0, ids unique across the layout).
+    - Host: `contributeDrawer(c)` accepts `subPages`; `DrawerNav` gains `openSub` and `closeSub`, bound to the same open token as `close`. Add the sub-page open case to the Renderer call-order test of task 1.9.
     - Add one line to `docs/spec-deviations.md` (core R5.11: depth two inside a contributed drawer).
-    - Tests: example tests for open, BACK, close, work start in a sub-page and an unknown sub-page id; registry rejects a bad sub-page; existing router and view tests pass unchanged; Property 23 (task 1.5) still passes.
-    - _Requirements: 31.6, 31.7, 19.1, 19.10, 25.2_
-  - [ ] 7.2 (property test) Router safety with sub-pages and close requests
-    - **Property 21: Router safety with sub-pages and close requests**
-    - **Validates: Requirements 19.10, 25.1, 25.2, 31.2, 31.4, 31.6, 31.7**
-    - Tests: the property passes with at least 100 runs over random event sequences on a layout with one contributed drawer and one sub-page.
-  - [ ] 7.3 Sub-page navigation in the contribution host (X6)
-    - `DrawerRegistry.contributeDrawer(c)` accepts `subPages`. `DrawerNav` gains `openSub` and `closeSub`, bound to the same open token as `close`. Add the sub-page open case to the Renderer call-order test of task 1.9.
-    - Split from former task 4.2: `contributeDrawer`, `press` and `nav.close` are task 1.7. The X6 deviation line is the one added in task 7.1.
-    - Tests: `nav.openSub` and `closeSub` dispatch `SUB_OPEN` and `SUB_CLOSE`; a stale `openSub` is ignored; the Renderer call order on sub-page open; Property 23 (task 1.5) still passes.
-    - _Requirements: 31.6, 31.1_
-  - [ ] 7.4 Model sub-page layout
-    - `drawer/layout.ts`: the `model` sub-page with the ids and placeholder labels of the design (BACK, Up, Down and the model card slots), all keys `availableFrom: 2`; `installCliDrawer` passes it as `subPages`.
-    - Split from former task 11.1: the Kiro_CLI_Drawer page is task 1.25.
-    - Tests: every position matches the Requirement 19.1 table; the contribution with its sub-page passes core validation; BACK at index 0.
-    - _Requirements: 19.1, 8.5, 1.5_
-  - [ ] 7.5 (manual) C7: hidden models
-    - Owner hides one model through `/model edit` and runs `kiro-cli chat --list-models -f json`. Record whether the hidden model is listed.
-    - Needed before task 7.8 (catalogue). If hidden models are listed, ask the owner whether the Model_Drawer needs a filter.
-    - Tests: owner confirms; result recorded (C7).
-    - _Requirements: 20.1, 20.2_
-  - [ ] 7.6 Model_Id commands
-    - `model/commands.ts`: `toModelId` (pattern and catalogue membership).
-    - Split from former task 10.3 (see task 1.23 for the other parts).
-    - Tests: refused ids (pattern) and ids missing from the catalogue; a valid id gives the `/model <id>` Fixed_Command.
-    - _Requirements: 17.4, 17.1_
-  - [ ] 7.7 (property test) Model_Id acceptance
-    - **Property 12: Model_Id acceptance**
-    - **Validates: Requirements 17.4**
-    - Tests: the property passes with at least 100 runs.
-  - [ ] 7.8 Model paging and catalogue parsing
-    - Depends on C7 (task 7.5). `model/paging.ts` (`modelPages`, `pageOfModel`, `pageSlots`) and `model/catalogue.ts` (`parseCatalogue`, `formatCatalogue`).
-    - Tests: empty catalogue gives one page; 12 and 13 items; invalid items skipped in order; a current id not in the list opens page 0.
-    - _Requirements: 19.2, 19.3, 19.6, 19.7, 19.11, 20.2, 20.3_
-  - [ ] 7.9 (property test) Model drawer paging
-    - **Property 15: Model drawer paging**
-    - **Validates: Requirements 19.2, 19.3, 19.4, 19.6, 19.7, 19.11**
-    - Tests: the property passes with at least 100 runs.
-  - [ ] 7.10 (property test) Model catalogue round trip
-    - **Property 16: Model catalogue round trip**
-    - **Validates: Requirements 20.2, 20.3, 20.7**
-    - Tests: the property passes with at least 100 runs.
-  - [ ] 7.11 Model catalogue loader
-    - Run the resolved `kiro-cli` with exactly `chat --list-models -f json` (`cwd` home, 8000 ms, 1 MiB, stdin ignored); cache 10 minutes; at most one run per Model_Drawer open; failures not cached and notified once.
-    - Tests: fake `ExecPort`: exact argv; cache hit within 10 minutes; one run per open; timeout, non-zero exit and bad JSON each notify and leave no cards.
-    - _Requirements: 20.1, 20.4, 20.5, 27.2, 27.9_
-  - [ ] 7.12 Card renderer: model cards
+    - Includes Property 21 (fast-check, ≥100 runs, tag `// Feature: phantomdeck-cli, Property 21: Router safety with sub-pages and close requests`; random event sequences on a layout with one contributed drawer and one sub-page; validates 19.10, 25.1, 25.2, 31.2, 31.4, 31.6, 31.7). Property 23 (task 1.5) must keep passing.
+    - Tests: open, BACK, close, work start in a sub-page and an unknown sub-page id; the registry rejects a bad sub-page; `nav.openSub` and `closeSub` dispatch `SUB_OPEN` and `SUB_CLOSE`; a stale `openSub` is ignored; the Renderer call order on sub-page open; existing router, view and renderer tests pass unchanged; Properties 21 and 23 pass; `scanCliReferences` stays clean.
+    - _Requirements: 19.1, 19.10, 25.1, 25.2, 31.1, 31.2, 31.4, 31.6, 31.7, 31.9_
+  - [ ] 7.2 Model drawer: commands, catalogue, paging, model cards and the Model key
+    - `drawer/layout.ts`: the `model` sub-page (BACK, Up, Down and the model card slots, ids and placeholder labels of the design, all keys `availableFrom: 2`); `installCliDrawer` passes it as `subPages`.
+    - `model/commands.ts` `toModelId` (pattern and catalogue membership; a valid id gives the `/model <id>` Fixed_Command). `model/paging.ts` (`modelPages`, `pageOfModel`, `pageSlots`) and `model/catalogue.ts` (`parseCatalogue`, `formatCatalogue`; invalid items skipped in order).
+    - Catalogue loader: run the resolved `kiro-cli` with exactly `chat --list-models -f json` (`cwd` home, 8000 ms, 1 MiB, stdin ignored); cache 10 minutes; at most one run per Model_Drawer open; failures not cached and notified once. If C7 (task 7.3) shows that hidden models are listed, ask the owner whether a filter is needed.
     - `drawer/card-renderer.ts`: model cards with short name, rate and the current-model outline; a wide short name scrolls.
-    - Split from former task 12.1 (see task 2.19 for the other parts).
-    - Tests: valid 144x144 SVG; short name and rate drawn; the outline only on the current model card; marquee only for wide names; label text is escaped.
-    - _Requirements: 19.5, 19.6_
-  - [ ] 7.13 Model key and Model_Drawer
-    - Model press opens the `model` sub-page; `onShow` reads the target's `modelId` fresh and starts the load; loading cards are dark tiles that ignore presses; Up and Down page and render dimmed at the ends; model card press sends `/model <id>` and returns to the Kiro_CLI_Drawer on success, stays on guard failure; BACK returns through the Router. Add the Model key and model cards to the press generators of Property 10 (task 4.14).
-    - Tests: fake ports and host: opening page and highlight; loading tiles inert; paging and dimming; success returns with `closeSub`; guard failure stays; Property 10 still passes.
-    - _Requirements: 19.1, 19.3, 19.4, 19.5, 19.6, 19.7, 19.8, 19.9, 19.10, 20.6_
-  - [ ] 7.14 (manual) Deck check: Model key and Model drawer
+    - Model key and Model_Drawer: the Model press opens the `model` sub-page; `onShow` reads the target's `modelId` fresh and starts the load; loading cards are dark tiles that ignore presses; Up and Down page and render dimmed at the ends; a model card press sends `/model <id>` and returns to the Kiro_CLI_Drawer with `closeSub` on success, stays on guard failure; BACK returns through the Router. Add the Model key and model cards to the Property 10 generators.
+    - Includes Property 12 (fast-check, ≥100 runs, tag `// Feature: phantomdeck-cli, Property 12: Model_Id acceptance`; validates 17.4), Property 15 (tag `Property 15: Model drawer paging`; validates 19.2, 19.3, 19.4, 19.6, 19.7, 19.11) and Property 16 (tag `Property 16: Model catalogue round trip`; validates 20.2, 20.3, 20.7).
+    - Tests: every sub-page position matches the Requirement 19.1 table and passes core validation with BACK at index 0; refused ids (pattern, not in catalogue); empty catalogue gives one page; 12 and 13 items; a current id not in the list opens page 0; fake `ExecPort`: exact argv, cache hit within 10 minutes, one run per open, timeout, non-zero exit and bad JSON each notify and leave no cards; model cards are valid 144x144 SVG with short name, rate, outline only on the current model, marquee only for wide names, escaped labels; fake ports and host: opening page and highlight, inert loading tiles, paging and dimming, success returns with `closeSub`, guard failure stays; Properties 10, 12, 15 and 16 pass.
+    - _Requirements: 1.5, 8.5, 17.1, 17.4, 19.1, 19.2, 19.3, 19.4, 19.5, 19.6, 19.7, 19.8, 19.9, 19.10, 19.11, 20.1, 20.2, 20.3, 20.4, 20.5, 20.6, 20.7, 27.2, 27.9_
+  - [ ] 7.3 (manual) Deck check: Model key and Model drawer, with C7 hidden models
     - Before the check: full `npm test`, `npm run typecheck`, `check-layout` and the plugin build pass. The owner reloads the plugin.
+    - C7: the owner hides one model through `/model edit`, runs `kiro-cli chat --list-models -f json` and opens the Model_Drawer; record whether the hidden model is listed and shown. If it is, ask the owner whether the Model_Drawer needs a filter.
     - Owner checks on the MK.2: Model opens the Model_Drawer with BACK at `(0,0)`, Up at `(1,0)` and Down at `(2,0)`; dark loading tiles ignore presses until the list arrives; cards show short names and rates; the current model is outlined and its page opens first; Up is dimmed on the first page and Down on the last; a model card press switches the model with no picker and returns to the Kiro_CLI_Drawer; a refused send stays in the Model_Drawer; BACK returns to the Kiro_CLI_Drawer; starting IDE work while the Model_Drawer is open closes it and shows the Working_Screen.
-    - Tests: owner confirms every item; result recorded in `docs/spikes/cli-acceptance.md` under "CLI step 7" (date from `date`, versions).
-    - _Requirements: 19.1, 19.3, 19.4, 19.5, 19.6, 19.8, 19.9, 19.10, 25.2_
+    - Tests: owner confirms every item; C7 recorded in `docs/spikes/phase2-cli-checks.md`; result recorded in `docs/spikes/cli-acceptance.md` under "CLI step 7" (date from `date`, versions).
+    - _Requirements: 19.1, 19.3, 19.4, 19.5, 19.6, 19.8, 19.9, 19.10, 20.1, 20.2, 25.2_
 
 - [ ] 8. CLI step 8: Approval pulse on the home and working-screen key at (2,3)
-  - [ ] 8.1 Drawer alerts on the Working_Screen (X5)
-    - `RouterState.alerts` (sorted, unique), event `ALERT { drawer, on }`. On the Working_Screen with no drawer, `resolveView` keeps an available opener whose `opens` is in `alerts` as a key cell, and `route` accepts a press on it. `WORK_END` keeps `alerts`. An open drawer stays open when its alert ends.
-    - Add one line to `docs/spec-deviations.md` (core R1.6 and `product.md` "Screens": a conditional third live key).
-    - Tests: alert on shows the opener at its home position on the Working_Screen; alert off returns it to a scene cell; a press opens the drawer and BACK returns to the Working_Screen; idle views are unchanged; Property 23 (task 1.5) still passes.
-    - _Requirements: 31.5, 23.5, 23.6, 23.7, 23.8_
-  - [ ] 8.2 (property test) Working-screen alert key
-    - **Property 22: Working-screen alert key**
-    - **Validates: Requirements 23.3, 23.5, 23.6, 23.7, 31.5**
-    - Tests: the property passes with at least 100 runs.
-  - [ ] 8.3 `OpenerSurface` (X3)
-    - `onOpenerShow(surface)` and `onOpenerHide()` around every view in which the opener of a contributed drawer is a visible key cell (home page, and the Working_Screen while its alert is set). `OpenerSurface.stop()` redraws the opener's normal image. A press on the opener still opens the drawer.
-    - Add one line to `docs/spec-deviations.md`.
-    - Tests: opener hooks fire on home and on the alerting Working_Screen and not in other views; animation stops before the next view draws; the opener press opens the drawer while an animation runs; Property 23 (task 1.5) still passes.
-    - _Requirements: 31.3, 23.1, 23.3_
-  - [ ] 8.4 `ContributionHost.setAlert` (X5)
-    - `setAlert(drawer, on)` dispatches `ALERT` to the store at most once per change. Export it from `packages/core/src/index.ts`.
-    - Split from former task 4.6: the other exports and the host wiring are task 1.10.
-    - Tests: repeated `setAlert(true)` dispatches once; the export list test includes the new names; `scanCliReferences` stays clean; existing plugin tests pass.
-    - _Requirements: 31.5, 31.8_
-  - [ ] 8.5 Pulse frames and opener hooks
+  - [ ] 8.1 Core working-screen alerts (X5), `OpenerSurface` (X3) and `setAlert`
+    - Router: `RouterState.alerts` (sorted, unique), event `ALERT { drawer, on }`. On the Working_Screen with no drawer, `resolveView` keeps an available opener whose `opens` is in `alerts` as a key cell, and `route` accepts a press on it. `WORK_END` keeps `alerts`. An open drawer stays open when its alert ends.
+    - Renderer: `onOpenerShow(surface)` and `onOpenerHide()` around every view in which the opener of a contributed drawer is a visible key cell (home, and the Working_Screen while its alert is set). `OpenerSurface.stop()` redraws the opener's normal image. A press on the opener still opens the drawer.
+    - Host: `ContributionHost.setAlert(drawer, on)` dispatches `ALERT` at most once per change; export it from `packages/core/src/index.ts`.
+    - Add one line each to `docs/spec-deviations.md` for X5 (core R1.6 and `product.md` "Screens": a conditional third live key) and X3.
+    - Includes Property 22 (fast-check, ≥100 runs, tag `// Feature: phantomdeck-cli, Property 22: Working-screen alert key`; validates 23.3, 23.5, 23.6, 23.7, 31.5). Extend Property 23 (task 1.5) so its generated layouts and events cover sub-pages, alerts and the opener with no contributor using them, and extend Property 24 (task 2.21) to sub-page views, alerting Working_Screens and opener animations.
+    - Tests: alert on shows the opener at its home position on the Working_Screen; alert off returns it to a scene cell; a press opens the drawer and BACK returns to the Working_Screen; idle views are unchanged; opener hooks fire on home and on the alerting Working_Screen and not elsewhere; the opener animation stops before the next view draws; the opener press works during an animation; repeated `setAlert(true)` dispatches once; the export list test includes the new names; `scanCliReferences` stays clean; Properties 22, 23 and 24 pass.
+    - _Requirements: 23.1, 23.3, 23.5, 23.6, 23.7, 23.8, 31.1, 31.3, 31.5, 31.8, 31.9_
+  - [ ] 8.2 Pulse frames, opener hooks and watcher alert wiring
     - Six pulse frames (orange `#ff6a00` overlay at 0, 0.12, 0.24, 0.32, 0.24, 0.12 over the opener art, 150 ms each). `onOpenerShow` plays the pulse while `waiting`; `onOpenerHide` stops it; a `waiting` change to false calls `surface.stop()` in the same poll.
-    - Tests: six frames, cycle 900 ms; pulse plays on home and on the alerting Working_Screen; stops within one poll; the opener press still opens the drawer; the pulse plays when the only Waiting_Session is waiting through a Tangent_Child approval, and stops in the same poll once that approval resolves.
-    - _Requirements: 23.1, 23.2, 23.3, 23.9, 23.10, 23.12_
-  - [ ] 8.6 Watcher alert wiring
     - Connect the watcher `waiting` change to `host.setAlert('kiro-cli', on)` once per change.
-    - Tests: fake timer and log appends: an Open_Approval in a live session with an Open_Turn starts the alert within two polls; resolving it ends the alert within one poll; on the Working_Screen `(2,3)` shows the key while waiting and the scene tile after; no work event reaches the store. Tangent cases with a fake disk shaped like check C2: an Open_Approval appended to a Tangent_Child `messages.jsonl` with an Open_Turn, while the drawer is closed, starts the alert within two polls; resolving it ends the alert within one poll once no member of any Session_Group still has an Open_Approval with an Open_Turn; an approval in an ignored Tangent_Dir starts no alert.
-    - _Requirements: 7.17, 23.4, 23.5, 23.6, 23.7, 23.8, 23.10, 23.11, 23.12, 24.1, 24.2_
-  - [ ] 8.7 (manual) Deck check: approval pulse and the key at (2,3)
+    - Tests: six frames with a 900 ms cycle; the pulse plays on home and on the alerting Working_Screen and stops within one poll; the opener press still opens the drawer; fake timer and log appends: an Open_Approval with an Open_Turn starts the alert within two polls and resolving it ends the alert within one poll; on the Working_Screen `(2,3)` shows the key while waiting and the scene tile after; no work event reaches the store. Tangent cases with a fake disk shaped like C2: a Tangent_Child approval with an Open_Turn, written while the drawer is closed, starts the alert and pulse within two polls; resolving it ends them within one poll once no group member still waits; an approval in an ignored Tangent_Dir starts no alert.
+    - _Requirements: 7.17, 23.1, 23.2, 23.3, 23.4, 23.5, 23.6, 23.7, 23.8, 23.9, 23.10, 23.11, 23.12, 24.1, 24.2_
+  - [ ] 8.3 (manual) Deck check: approval pulse and the key at (2,3)
     - Before the check: full `npm test`, `npm run typecheck`, `check-layout` and the plugin build pass. The owner reloads the plugin.
     - Owner checks on the MK.2: with the drawer closed and the home page shown, a held CLI tool approval makes the Kiro CLI key at `(2,3)` pulse orange within a few seconds; pressing it opens the drawer; answering the approval stops the pulse within one poll; a held approval inside a `/tangent` also starts the pulse; during IDE work the Working_Screen shows the Kiro CLI key at `(2,3)` in place of the scene tile while a CLI approval is pending; pressing it opens the drawer and BACK returns to the Working_Screen; after the answer `(2,3)` shows the scene tile again; CLI work alone never shows the Working_Screen.
     - Tests: owner confirms every item; result recorded in `docs/spikes/cli-acceptance.md` under "CLI step 8" (date from `date`, versions).
     - _Requirements: 23.1, 23.2, 23.3, 23.4, 23.5, 23.6, 23.7, 23.8, 23.11, 23.12, 24.2_
 
 - [ ] 9. CLI step 9: Past session cards and resume
-  - [ ] 9.1 (manual) C4: past-session marker
-    - Owner starts one fresh CLI session (with one prompt) and checks that its `session.json` has `_meta.kiro.executionTarget` as an object, and that a fresh IDE session has none. If no Kiro or kiro-cli update happened since the spike, record the check on the current versions and mark C4 for a recheck after the next update.
-    - Needed before task 9.2 (PastScanner).
-    - Tests: owner confirms; result recorded (C4).
-    - _Requirements: 5.2, 5.5_
-  - [ ] 9.2 Past-session classification and `PastScanner`
-    - Depends on C4 (task 9.1). `model/past.ts` `classifySessionJson(text, maxBytes)`; `io/past-scanner.ts`: async glob of `sess_*` directories without the hash, `isSessionId` names, per-path cache, optional folder filter parameter (`pastSessionsFolder`), live Session_Ids excluded. Extend Property 20 (task 2.11) to `PastScanner`.
-    - Tests: CLI marker versus IDE session; `status`, `source` and `.lock` files do not change the result; bad `lastModifiedAt`; filter on and off; a live id is not listed as past; Property 20 passes for `PastScanner`.
-    - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 5.7, 7.11_
-  - [ ] 9.3 (property test) Past-session classification
-    - **Property 4: Past-session classification**
-    - **Validates: Requirements 5.2, 5.3, 5.4, 5.5, 5.7, 7.11**
-    - Tests: the property passes with at least 100 runs.
-  - [ ] 9.4 `CliWatcher`: past scan
-    - `drawer/watcher.ts`: while the drawer is open, run the past scan every 10 s and add Past_CLI_Sessions to the ordering and the snapshot.
-    - Split from former task 8.10: discovery is task 2.14; log state is task 3.6.
-    - Tests: fake timer and ports: past scan only while open; past cards follow the live cards; a live Session_Id is never listed as past.
-    - _Requirements: 5.1, 9.1, 9.3, 26.1, 26.2_
-  - [ ] 9.5 Time badge
-    - `model/badge.ts` `timeBadge(ageMs)`.
-    - Tests: `now` below one minute, negative and `NaN`; boundaries at 60 minutes, 24 hours and 7 days; the owner examples `2h` and `1w`.
-    - _Requirements: 11.1, 11.2, 11.3_
-  - [ ] 9.6 (property test) Time badge
-    - **Property 8: Time badge**
-    - **Validates: Requirements 11.1, 11.2, 11.3, 11.4**
-    - Tests: the property passes with at least 100 runs.
-  - [ ] 9.7 Card renderer: past cards
-    - `drawer/card-renderer.ts`: the time badge for `past`.
-    - Split from former task 12.1 (see task 2.19 for the other parts).
-    - Tests: valid 144x144 SVG; bone frame layer present; badge text from `timeBadge`; no message text in any image.
-    - _Requirements: 10.7, 11.1_
-  - [ ] 9.8 (manual) C3: resume id form
-    - Owner runs `kiro-cli chat --resume-id sess_<uuid>` and `kiro-cli chat --resume-id <uuid>` for one closed v3 CLI session on the installed kiro-cli, from the session folder. Record which form resumes the session.
-    - Sets the default `resumeIdForm` used by tasks 9.9 and 9.10. If neither form works, stop and ask the owner.
-    - Tests: owner confirms; result recorded (C3) with the chosen default.
-    - _Requirements: 13.1_
-  - [ ] 9.9 Settings: resume form and past-session filter
-    - `io/settings.ts`: add `resumeIdForm` (with the default set by C3) and `pastSessionsFolder`; invalid fields fall back with one warning naming the field and never its value.
-    - Split from former task 8.9: the loader, `preferredTerminal`, `lastFolder` and `chooseTerminal` are task 1.22.
-    - Tests: each new invalid field falls back alone; the warning has no value; the default `resumeIdForm` equals the C3 result.
-    - _Requirements: 5.7, 13.1, 28.3_
-  - [ ] 9.10 Resume commands
-    - Depends on C3 (task 9.8). `model/commands.ts`: `buildResumeCommand` and `toResumeId` (`session-id` and `uuid` forms). Extend the generators of Property 19 (task 1.24) to `buildResumeCommand`.
-    - Split from former task 10.3 (see task 1.23 for the other parts).
-    - Tests: both resume forms; refused folders and ids; Property 19 passes for `buildResumeCommand`.
-    - _Requirements: 13.1, 13.2, 27.5, 27.7_
-  - [ ] 9.11 Past card press
-    - Validate `workspacePaths[0]` (absolute, no control characters, existing directory), resolve `kiro-cli`, build `buildResumeCommand` with `resumeIdForm`, `openWindow` in the preferred terminal; failures notify and open nothing; always `nav.close()`. Add past card presses to the press generators of Property 10 (task 4.14).
-    - Tests: fake ports: command equals `buildResumeCommand`; missing folder, relative folder and missing `kiro-cli` each notify; no keystroke; the drawer closes in every case; Property 10 still passes.
-    - _Requirements: 13.1, 13.2, 13.3, 13.4, 13.5, 14.1, 14.2_
-  - [ ] 9.12 (property test) Process and file access allow list
-    - **Property 11: Process and file access allow list**
-    - **Validates: Requirements 2.2, 2.3, 7.16, 26.1, 26.3, 26.4, 27.2**
-    - Closed-drawer file allow list: lease files, the `session.json` of each CLI_Lease Session_Dir with a running pid, and the `messages.jsonl` files of Live_CLI_Sessions and their Tangent_Childs. Generated states include Tangent_Childs and ignored Tangent_Dirs.
-    - Tests: the property passes with at least 100 runs.
-  - [ ] 9.13 (manual) Deck check: past session cards and resume
+  - [ ] 9.1 Past scanner, time badge, past cards, resume settings and command, past card press
+    - Owner rule: fill the empty slots with the most recently closed CLI sessions. The watcher asks for at most `9 - live cards` past sessions; with no free slot it scans nothing.
+    - `model/past.ts` `classifySessionJson(text, maxBytes)`: an entry only if the text is at most 64 KiB, parses to an object, has `_meta.kiro.executionTarget` as an object and a string `lastModifiedAt` that `Date.parse` accepts; `status`, `source` and `.lock` files do not change the result; name, time and folder from `title`, `lastModifiedAt` and `workspacePaths[0]`.
+    - `io/past-scanner.ts` `scan(limit, exclude)`: async; list the `sess_*` directories of `~/.kiro/sessions/*/` without the hash, names passing `isSessionId`; sort them by directory mtime (stat only); read `session.json` newest first and stop once `limit` CLI sessions are found. Skip live Session_Ids and every Tangent_Dir (no marker); per-path cache by `(path, mtimeMs, size)`; optional `pastSessionsFolder` filter. Listed sessions are ordered by `lastModifiedAt`, newest first.
+    - `drawer/watcher.ts`: run the past scan only while the drawer is open, at most every 10 s, cached between scans; add Past_CLI_Sessions after the live cards.
+    - This scan rule differs from design.md's PastScanner (which stats every `session.json` and lists all CLI sessions): add one line to `docs/spec-deviations.md` (date from `date`, what changed, why: owner wording, cheaper scan).
+    - `model/badge.ts` `timeBadge(ageMs)`; `drawer/card-renderer.ts`: the time badge on `past` cards with the bone frame.
+    - `io/settings.ts`: add `resumeIdForm` (design default `session-id` until C3 in task 9.2) and `pastSessionsFolder`; invalid fields fall back with one warning naming the field and never its value. `model/commands.ts` `buildResumeCommand` and `toResumeId` (`session-id` and `uuid` forms).
+    - Past card press: validate `workspacePaths[0]` (absolute, no control characters, existing directory), resolve `kiro-cli`, build `buildResumeCommand` with `resumeIdForm`, `openWindow` in the preferred terminal; failures notify and open nothing; no keystroke; the drawer stays open (fix 4e9e174). Add past card presses to the Property 10 generators.
+    - Includes Property 4 (fast-check, ≥100 runs, tag `// Feature: phantomdeck-cli, Property 4: Past-session classification`; validates 5.2, 5.3, 5.4, 5.5, 5.7, 7.11), Property 8 (tag `Property 8: Time badge`; validates 11.1 to 11.4) and Property 11 (tag `Property 11: Process and file access allow list`; closed-drawer files are lease files, the `session.json` of each CLI_Lease Session_Dir with a running pid and the `messages.jsonl` of Live_CLI_Sessions and their Tangent_Childs; generated states include Tangent_Childs and ignored Tangent_Dirs; validates 2.2, 2.3, 7.16, 26.1, 26.3, 26.4, 27.2). Extend Property 19 (task 1.24) to `buildResumeCommand` and Property 20 (task 2.11) to `PastScanner`.
+    - Tests: CLI marker versus IDE session; bad `lastModifiedAt`; filter on and off; a live id and a Tangent_Dir are never listed; with N free slots at most N `session.json` files are read once enough CLI sessions are found, newest directories first; no scan with the drawer closed or within 10 s of the last one; past cards follow the live cards; badge `now` below one minute, negative and `NaN`, boundaries at 60 minutes, 24 hours and 7 days, the owner examples `2h` and `1w`; past cards are valid 144x144 SVG with the bone frame and no message text; each new invalid setting falls back alone and the warning has no value; both resume forms, refused folders and ids; fake ports: the command equals `buildResumeCommand`, a missing folder, a relative folder and a missing `kiro-cli` each notify, the drawer stays open; Properties 4, 8, 10, 11, 19 and 20 pass.
+    - _Requirements: 2.2, 2.3, 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 5.7, 7.11, 7.16, 9.1, 9.3, 10.7, 11.1, 11.2, 11.3, 11.4, 13.1, 13.2, 13.3, 13.4, 13.5, 14.1, 14.2, 26.1, 26.2, 26.3, 26.4, 27.2, 27.5, 27.7, 27.8, 28.3_
+  - [ ] 9.2 (manual) Deck check: past session cards and resume, with C3 and C4
     - Before the check: `npm run test:fast`, `npm run typecheck`, `check-layout` and the plugin build pass. The owner reloads the plugin.
-    - Owner checks on the MK.2: closed CLI sessions appear after the live cards, newest first, with the bone frame and a time badge (`now`, `m`, `h`, `d` or `w`); no IDE session appears; a past card press opens a new window in the preferred terminal that changes to the session folder and resumes the session, and the drawer closes; a past session whose folder was removed notifies and opens nothing; with `pastSessionsFolder` set, only sessions of that folder appear; live cards, Voice, Compact, Tangent, Model and the pulse still work.
-    - Tests: owner confirms every item; result recorded in `docs/spikes/cli-acceptance.md` under "CLI step 9" (date from `date`, versions).
-    - _Requirements: 5.1, 5.5, 5.7, 9.1, 9.3, 10.7, 11.1, 13.1, 13.3, 13.5_
+    - C4: the owner starts one fresh CLI session (one prompt) and checks that its `session.json` has `_meta.kiro.executionTarget` as an object and that a fresh IDE session has none. If no Kiro or kiro-cli update happened since the spike, record the check on the current versions and mark C4 for a recheck after the next update.
+    - C3: the owner runs `kiro-cli chat --resume-id sess_<uuid>` and `kiro-cli chat --resume-id <uuid>` for one closed v3 CLI session from its folder and records which form resumes it. If it is not `session-id`, change the default `resumeIdForm` in a `fix:` commit before the deck items. If neither form works, stop and ask the owner.
+    - Owner checks on the MK.2: with free slots, the most recently closed CLI sessions fill them after the live cards, newest first, with the bone frame and a time badge (`now`, `m`, `h`, `d` or `w`); no IDE session and no tangent appears; a past card press opens a new window in the preferred terminal that changes to the session folder and resumes the session, and the drawer stays open; a past session whose folder was removed notifies and opens nothing; with `pastSessionsFolder` set, only sessions of that folder appear; live cards, Voice, Compact, Tangent, Model and the pulse still work.
+    - Tests: owner confirms every item; C3 and C4 recorded in `docs/spikes/phase2-cli-checks.md`; result recorded in `docs/spikes/cli-acceptance.md` under "CLI step 9" (date from `date`, versions).
+    - _Requirements: 5.1, 5.2, 5.5, 5.7, 9.1, 9.3, 10.7, 11.1, 13.1, 13.3, 13.5_
 
 - [ ] 10. CLI step 10: Docs and final checkpoint
-  - [ ] 10.1 README section for the Kiro CLI drawer
-    - Describe Model A (watch and focus `kiro-cli` tabs in iTerm2 and Terminal.app; approvals in the terminal), list every Fixed_Command and state that the deck never types free text or sends a prompt, state that there is no CLI cancel and no approve or deny key, describe the Accessibility and Automation permissions, and state that the alert needs an approval record and does not fire in "approve for me" mode. State that the Tangent key `TANGENT` state follows the deck's own Tangent presses only and can be wrong after the user types `/tangent` by hand. Add matching rules to `npm run check:docs`.
-    - Tests: `npm run check:docs` passes; markdownlint on `README.md` reports no new error.
-    - _Requirements: 22.6, 30.1, 30.2, 30.3, 30.4, 30.5_
-  - [ ] 10.2 Steering update
-    - Update `product.md` (Kiro CLI drawer content, the conditional live key at `(2,3)`, spec status), `tech.md` (`packages/cli-drawer`, `cli.json`) and `kiro-gotchas.md` (results of C1 to C7 and C9 with versions). Point out to the owner that `kiro-usage-strategy.md` still says the plugin integrates the CLI over ACP.
-    - Tests: none (docs); markdownlint on the changed steering files; owner approves the diff.
-    - _Requirements: 30.1_
-  - [ ] 10.3 (manual) C8: injected hook output in CLI prompts
-    - Owner and runner find which hook writes the empty "Output:" and "Exit Code: 0" blocks into CLI prompts (global `~/.kiro/hooks/`, workspace hooks, `mxkiro-bridge`). Record the result; any change to PhantomDeck hooks is a separate `fix:` task approved by the owner.
-    - Tests: owner confirms; result recorded (C8).
-    - _Requirements: 24.2_
-  - [ ] 10.4 Full verification
-    - This is also the former checkpoint "CLI drawer complete": ensure all tests pass, and ask the user if questions arise.
-    - Run the full `npm test`, `npm run typecheck`, `check-layout`, the asset build, the plugin build and `npm audit`. Record the results in `docs/spikes/cli-acceptance.md` (date from `date`).
-    - Check that every bug a property test found during this plan has a dated line in `docs/kiro-usage-journal.md`, written by the owner.
-    - Tests: all green; `npm audit` findings listed with a decision for each.
-    - _Requirements: 29.1, 29.2, 29.5_
-  - [ ] 10.5 Security review of the AppleScript and process code
-    - Focused review of `mac/scripts.ts`, `mac/terminal-port.ts`, `mac/keystroke-port.ts`, `mac/folder-port.ts`, `io/exec.ts`, `io/process-resolver.ts`, the new-window command builders and `packages/streamdeck-plugin/src/mac-automation.ts`: argv only, no shell outside the terminal window command, no value spliced into script source, guard re-check inside `SEND_FIXED`, path containment, no listener, log redaction. Record findings in `docs/spikes/cli-acceptance.md`; fix any finding in its own `fix:` commit first.
-    - Tests: review recorded; any fix has a test and passes `npm run test:fast`.
-    - _Requirements: 27.1, 27.2, 27.3, 27.5, 27.7, 27.8, 28.2_
-  - [ ] 10.6 (manual) Deck check: owner end-to-end test on the Stream Deck MK.2
-    - Owner runs the checklist on the physical MK.2 and records each result in `docs/spikes/cli-acceptance.md` with versions: opener at `(2,3)` opens the drawer and BACK returns; slots order with live and past sessions; C1 deck part (`working` strip, `waiting` blink, return to `idle` after Ctrl+C); live card focuses the right iTerm2 and Terminal.app tab and closes the drawer; past card resumes in a new window; New Session with a chosen folder and with cancel; Voice start and stop (text stays unsent); Compact; Tangent on and off; tangent approval (a tool approval held inside a `/tangent`: no separate card for the tangent, the parent card blinks, the home pulse runs with the drawer closed, the Tangent key shows `↯ TANGENT` and blinks while the drawer is open, all stop after the approval is answered); Model_Drawer paging, highlight and switch; guard refusal with another app in front; C10 home pulse and the Working_CLI_Key at `(2,3)` during IDE work, and the scene tile after the approval is answered; IDE working screen, mood and Stats unchanged by CLI work.
-    - Tests: owner confirms every item; failures become `fix:` tasks before the item is marked done.
+  - [ ] 10.1 README and steering, with the C8 hook output note
+    - README section for the Kiro CLI drawer: Model A (watch and focus `kiro-cli` tabs in iTerm2 and Terminal.app; approvals in the terminal); every Fixed_Command, and that the deck never types free text or sends a prompt; no CLI cancel and no approve or deny key; the Accessibility and Automation permissions; the alert needs an approval record and does not fire in "approve for me" mode; the Tangent key `TANGENT` state follows the deck's own presses only and can be wrong after a hand-typed `/tangent`. Add matching rules to `npm run check:docs`.
+    - Steering: `product.md` (Kiro CLI drawer content, the conditional live key at `(2,3)`, spec status), `tech.md` (`packages/cli-drawer`, `cli.json`) and `kiro-gotchas.md` (results of C1 to C7 and C9 with versions). Point out to the owner that `kiro-usage-strategy.md` still says the plugin integrates the CLI over ACP.
+    - C8: with the owner, find which hook writes the empty "Output:" and "Exit Code: 0" blocks into CLI prompts (global `~/.kiro/hooks/`, workspace hooks, `mxkiro-bridge`); record the result in `docs/spikes/phase2-cli-checks.md` and add a note to `kiro-gotchas.md`. Any change to PhantomDeck hooks is a separate `fix:` task approved by the owner.
+    - Tests: `npm run check:docs` passes; markdownlint on `README.md` and the changed steering files reports no new error; owner approves the steering diff and confirms C8.
+    - _Requirements: 22.6, 24.2, 30.1, 30.2, 30.3, 30.4, 30.5_
+  - [ ] 10.2 Full verification and security review
+    - This is also the checkpoint "CLI drawer complete": ensure all tests pass, and ask the user if questions arise.
+    - Run the full `npm test`, `npm run typecheck`, `check-layout`, the asset build, the plugin build and `npm audit`; list each `npm audit` finding with a decision. Check that every bug a property test found has a dated line in `docs/kiro-usage-journal.md`, written by the owner.
+    - Focused security review of `mac/scripts.ts`, `mac/terminal-port.ts`, `mac/keystroke-port.ts`, `mac/folder-port.ts`, `io/exec.ts`, `io/process-resolver.ts`, the new-window command builders and `packages/streamdeck-plugin/src/mac-automation.ts`: argv only, no shell outside the terminal window command, no value spliced into script source, guard re-check inside `SEND_FIXED`, path containment, no listener, log redaction. Fix any finding in its own `fix:` commit with a test first.
+    - Tests: all green; results and review findings recorded in `docs/spikes/cli-acceptance.md` (date from `date`).
+    - _Requirements: 27.1, 27.2, 27.3, 27.5, 27.7, 27.8, 28.2, 29.1, 29.2, 29.5_
+  - [ ] 10.3 (manual) Deck check: owner end-to-end test on the Stream Deck MK.2, with C1 deck part and C10
+    - Owner runs the checklist on the physical MK.2 and records each result in `docs/spikes/cli-acceptance.md` with versions: opener at `(2,3)` opens the drawer and BACK returns; slots order with live and past sessions; C1 deck part (`working` strip, `waiting` blink, return to `idle` after Ctrl+C); a live card focuses the right iTerm2 and Terminal.app tab and the drawer stays open; a past card resumes in a new window; New Session with a chosen folder and with cancel; Voice start and stop (text stays unsent); Compact; Tangent on and off; tangent approval (no separate card, the parent card blinks, the home pulse runs with the drawer closed, the Tangent key shows `↯ TANGENT` and blinks while the drawer is open, all stop after the answer); Model_Drawer paging, highlight and switch; guard refusal with another app in front; C10 home pulse and the Working_CLI_Key at `(2,3)` during IDE work, and the scene tile after the answer; IDE working screen, mood and Stats unchanged by CLI work.
+    - Tests: owner confirms every item; C1 and C10 recorded in `docs/spikes/phase2-cli-checks.md`; failures become `fix:` commits before the item is marked done.
     - _Requirements: 7.11, 7.13, 8.1, 9.1, 10.4, 10.5, 12.1, 13.1, 15.2, 18.3, 19.8, 21.1, 22.1, 22.7, 23.1, 23.5, 23.8, 23.11, 23.12, 24.2, 25.1_
 
 ## Task Dependency Graph
@@ -716,76 +515,24 @@ Every wave holds one task, because each task is its own commit and push and the 
     { "id": 55, "tasks": ["3.1"] },
     { "id": 56, "tasks": ["3.2"] },
     { "id": 57, "tasks": ["3.3"] },
-    { "id": 58, "tasks": ["3.4"] },
-    { "id": 59, "tasks": ["3.5"] },
-    { "id": 60, "tasks": ["3.6"] },
-    { "id": 61, "tasks": ["3.7"] },
-    { "id": 62, "tasks": ["3.8"] },
-    { "id": 63, "tasks": ["4.1"] },
-    { "id": 64, "tasks": ["4.2"] },
-    { "id": 65, "tasks": ["4.3"] },
-    { "id": 66, "tasks": ["4.4"] },
-    { "id": 67, "tasks": ["4.5"] },
-    { "id": 68, "tasks": ["4.6"] },
-    { "id": 69, "tasks": ["4.7"] },
-    { "id": 70, "tasks": ["4.8"] },
-    { "id": 71, "tasks": ["4.9"] },
-    { "id": 72, "tasks": ["4.10"] },
-    { "id": 73, "tasks": ["4.11"] },
-    { "id": 74, "tasks": ["4.12"] },
-    { "id": 75, "tasks": ["4.13"] },
-    { "id": 76, "tasks": ["4.14"] },
-    { "id": 77, "tasks": ["4.15"] },
-    { "id": 78, "tasks": ["5.1"] },
-    { "id": 79, "tasks": ["5.2"] },
-    { "id": 80, "tasks": ["6.1"] },
-    { "id": 81, "tasks": ["6.2"] },
-    { "id": 82, "tasks": ["6.3"] },
-    { "id": 83, "tasks": ["6.4"] },
-    { "id": 84, "tasks": ["6.5"] },
-    { "id": 85, "tasks": ["6.6"] },
-    { "id": 86, "tasks": ["6.7"] },
-    { "id": 87, "tasks": ["6.8"] },
-    { "id": 88, "tasks": ["7.1"] },
-    { "id": 89, "tasks": ["7.2"] },
-    { "id": 90, "tasks": ["7.3"] },
-    { "id": 91, "tasks": ["7.4"] },
-    { "id": 92, "tasks": ["7.5"] },
-    { "id": 93, "tasks": ["7.6"] },
-    { "id": 94, "tasks": ["7.7"] },
-    { "id": 95, "tasks": ["7.8"] },
-    { "id": 96, "tasks": ["7.9"] },
-    { "id": 97, "tasks": ["7.10"] },
-    { "id": 98, "tasks": ["7.11"] },
-    { "id": 99, "tasks": ["7.12"] },
-    { "id": 100, "tasks": ["7.13"] },
-    { "id": 101, "tasks": ["7.14"] },
-    { "id": 102, "tasks": ["8.1"] },
-    { "id": 103, "tasks": ["8.2"] },
-    { "id": 104, "tasks": ["8.3"] },
-    { "id": 105, "tasks": ["8.4"] },
-    { "id": 106, "tasks": ["8.5"] },
-    { "id": 107, "tasks": ["8.6"] },
-    { "id": 108, "tasks": ["8.7"] },
-    { "id": 109, "tasks": ["9.1"] },
-    { "id": 110, "tasks": ["9.2"] },
-    { "id": 111, "tasks": ["9.3"] },
-    { "id": 112, "tasks": ["9.4"] },
-    { "id": 113, "tasks": ["9.5"] },
-    { "id": 114, "tasks": ["9.6"] },
-    { "id": 115, "tasks": ["9.7"] },
-    { "id": 116, "tasks": ["9.8"] },
-    { "id": 117, "tasks": ["9.9"] },
-    { "id": 118, "tasks": ["9.10"] },
-    { "id": 119, "tasks": ["9.11"] },
-    { "id": 120, "tasks": ["9.12"] },
-    { "id": 121, "tasks": ["9.13"] },
-    { "id": 122, "tasks": ["10.1"] },
-    { "id": 123, "tasks": ["10.2"] },
-    { "id": 124, "tasks": ["10.3"] },
-    { "id": 125, "tasks": ["10.4"] },
-    { "id": 126, "tasks": ["10.5"] },
-    { "id": 127, "tasks": ["10.6"] }
+    { "id": 58, "tasks": ["4.1"] },
+    { "id": 59, "tasks": ["4.2"] },
+    { "id": 60, "tasks": ["4.3"] },
+    { "id": 61, "tasks": ["5.1"] },
+    { "id": 62, "tasks": ["5.2"] },
+    { "id": 63, "tasks": ["6.1"] },
+    { "id": 64, "tasks": ["6.2"] },
+    { "id": 65, "tasks": ["7.1"] },
+    { "id": 66, "tasks": ["7.2"] },
+    { "id": 67, "tasks": ["7.3"] },
+    { "id": 68, "tasks": ["8.1"] },
+    { "id": 69, "tasks": ["8.2"] },
+    { "id": 70, "tasks": ["8.3"] },
+    { "id": 71, "tasks": ["9.1"] },
+    { "id": 72, "tasks": ["9.2"] },
+    { "id": 73, "tasks": ["10.1"] },
+    { "id": 74, "tasks": ["10.2"] },
+    { "id": 75, "tasks": ["10.3"] }
   ]
 }
 ```
