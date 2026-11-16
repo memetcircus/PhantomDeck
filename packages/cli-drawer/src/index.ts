@@ -36,6 +36,11 @@ export interface CliDrawerDeps {
   /** Default: `os.homedir()`. */
   home?: string;
   /**
+   * Bone frame data URI of the session cards: the plugin's Stats loader
+   * (core `createStatsFrameLoader`). Default: none, so cards draw the neon outline.
+   */
+  frameUri?: () => string | undefined;
+  /**
    * The macOS ports and the settings store. Without them (asset build,
    * check-layout) the keys that need them ignore presses.
    */
@@ -110,3 +115,5 @@ export { AUTOMATION_PAUSE_MS, createListTabs, createTerminalPort } from "./mac/t
 export type { TerminalPort } from "./mac/terminal-port";
 export { CARD_NAME_FALLBACK, IDLE_LABEL, buildCardFrames, cardName, createCardRenderer, nameFits } from "./drawer/card-renderer";
 export type { CardFrames, CardRenderer, CardRendererOptions, CardSpec } from "./drawer/card-renderer";
+export { CARD_TICK_MS, EMPTY_SLOT_IMAGE, createSlotView } from "./drawer/slot-view";
+export type { SlotView, SlotViewOptions, SlotWatcher } from "./drawer/slot-view";

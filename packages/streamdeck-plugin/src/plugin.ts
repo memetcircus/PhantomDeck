@@ -92,6 +92,8 @@ const nodeTimer = createNodeTimer();
 // store because the contribution needs it; presses reach it only once the store routes them.
 let storeRef: DeckStore | undefined;
 const contributions = new ContributionHost({ registry: drawers, store: lateStore(() => storeRef), logger });
+// Bone frame behind the Stats keys and the CLI session cards, read once.
+const statsFrameUri = createStatsFrameLoader((path) => readFileSync(path), join(generatedKeysDir(pluginDir), STATS_FRAME_FILE));
 // The Kiro CLI drawer replaces the core stub before the store exists (R1.1), so the
 // frozen layout the store routes on and the Renderer draws holds it.
 const toolResolver = new DefaultExecutableResolver();
@@ -104,6 +106,7 @@ const cliDrawer = installPluginCliDrawer({
   logger,
   timer: nodeTimer,
   now: () => Date.now(),
+  frameUri: statsFrameUri,
 });
 
 const readScene = (path: string): Uint8Array => readFileSync(join(generatedScenesDir(pluginDir), path));
@@ -182,8 +185,7 @@ stats = createStatsController({
 });
 const statsController = stats;
 
-// Bone frame behind the Stats keys, read once. Model frames are cached per label.
-const statsFrameUri = createStatsFrameLoader((path) => readFileSync(path), join(generatedKeysDir(pluginDir), STATS_FRAME_FILE));
+// Model frames are cached per label.
 const modelFrames = createModelFrameCache(STATS_MODEL_TITLE, statsFrameUri);
 // Drawn from the frozen registry layout the store routes on, so contributed pages are drawn too (X9).
 renderer = createLayoutRenderer(drawers, {

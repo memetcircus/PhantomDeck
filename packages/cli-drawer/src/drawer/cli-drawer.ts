@@ -1,30 +1,25 @@
-import { tileSvg, type DrawerContribution, type FlowResult } from "@phantomdeck/core";
+import type { DrawerContribution, FlowResult } from "@phantomdeck/core";
 import { CLI_DRAWER, CLI_DRAWER_PAGE, CLI_KEY, SLOT_KEY_IDS } from "./layout";
 import type { NewSessionFlow } from "./new-session";
-
+import { EMPTY_SLOT_IMAGE, type SlotView } from "./slot-view";
 const IGNORED: FlowResult = { feedback: "ignored" };
-
-const svgUri = (svg: string): string => `data:image/svg+xml;base64,${Buffer.from(svg, "utf8").toString("base64")}`;
-
-/** Plain dark tile of an unused Session_Slot (R8.3). Built once. */
-const EMPTY_TILE = svgUri(tileSvg("empty", ""));
-
 const slotIds = new Set(SLOT_KEY_IDS);
-
 export interface CliDrawerHandlers {
   /** New Session flow (task 1.27). Without it the key is ignored. */
   newSession?: NewSessionFlow;
   /** Drawer visibility for the watcher (R26.1, R26.2): true on show, false on hide. */
   onDrawerOpen?: (open: boolean) => void;
+  /** Session cards on the slots (task 2.20). Without it every slot is an empty tile. */
+  slots?: SlotView;
 }
-
 /**
  * The Kiro_CLI_Drawer contribution. New Session runs its flow and keeps the
  * drawer open; Voice, Model, Compact and Tangent get their handlers in their
- * own steps. Every Session_Slot is an empty tile until the watcher fills it
- * (step 2).
+ * own steps. The Session_Slots show the watcher's cards; a slot press is
+ * ignored until the live card press (task 2.22).
  */
 export function createCliDrawer(handlers: CliDrawerHandlers = {}): DrawerContribution {
+  const { slots } = handlers;
   return {
     drawer: CLI_DRAWER,
     page: CLI_DRAWER_PAGE,
@@ -33,13 +28,16 @@ export function createCliDrawer(handlers: CliDrawerHandlers = {}): DrawerContrib
       return IGNORED;
     },
     imageFor(keyId: string): string | undefined {
-      // Slots draw the empty tile; every other key falls through to its art or placeholder.
-      return slotIds.has(keyId) ? EMPTY_TILE : undefined;
+      // Slots draw their card or the empty tile; every other key falls through to its art or placeholder.
+      if (!slotIds.has(keyId)) return undefined;
+      return slots === undefined ? EMPTY_SLOT_IMAGE : slots.imageFor(keyId);
     },
-    onShow(): void {
+    onShow(_view, surface): void {
+      slots?.show(surface);
       handlers.onDrawerOpen?.(true);
     },
     onHide(): void {
+      slots?.hide();
       handlers.onDrawerOpen?.(false);
     },
   };
