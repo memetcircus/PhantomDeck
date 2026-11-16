@@ -35,13 +35,6 @@ export interface CliDrawerHandle {
   stop(): void;
 }
 
-/**
- * Contribute the Kiro CLI drawer. Stub: contributes nothing yet, and the
- * returned handle starts and stops nothing. Later tasks fill it in.
- */
-export function installCliDrawer(_deps: CliDrawerDeps): CliDrawerHandle {
-  return {
-    start(): void {},
-    stop(): void {},
-  };
-}
+export { installCliDrawer } from "./install";
+export { CLI_DRAWER, CLI_DRAWER_PAGE, CLI_KEY, SESSION_SLOT_COUNT, SLOT_KEY_IDS, slotKeyId } from "./drawer/layout";
+export { createCliDrawer } from "./drawer/cli-drawer";
