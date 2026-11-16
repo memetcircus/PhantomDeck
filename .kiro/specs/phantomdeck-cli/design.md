@@ -2,9 +2,9 @@
 
 ## Overview
 
-This document designs `phantomdeck-cli`: the Kiro CLI drawer that replaces the core stub drawer (core Requirement 27). It implements the approved `requirements.md` of this spec (commit 5f1441e, with the tangent session update of commit d51b267). Requirement numbers of this spec appear as `R<n>`. Core requirement numbers appear as `core R<n>`.
+This document designs `phantomdeck-cli`: the Kiro CLI drawer that replaces the core stub drawer (core Requirement 27). It implements the approved `requirements.md` of this spec (commit 5f1441e, with the tangent session update of commit d51b267 and the hold-to-stop update of commit e8a3b7e). Requirement numbers of this spec appear as `R<n>`. Core requirement numbers appear as `core R<n>`.
 
-The drawer follows Model A. The deck reads leases, session directories, the process table and terminal tab ttys. It focuses the user's own terminal `kiro-cli` tabs, opens new terminal windows for new and resumed sessions, and types only the Fixed_Commands (`/voice`, `/compact`, `/tangent`, `/model <id>`, Enter) into a tab that passed the Send_Guard. It runs no `kiro-cli acp` and no `kiro-cli serve`, and it has no approve, deny or cancel key.
+The drawer follows Model A. The deck reads leases, session directories, the process table and terminal tab ttys. It focuses the user's own terminal `kiro-cli` tabs, opens new terminal windows for new and resumed sessions, and types only the Fixed_Commands (`/voice`, `/compact`, `/tangent`, `/model <id>`, Enter) into a tab that passed the Send_Guard. It runs no `kiro-cli acp` and no `kiro-cli serve`, and it has no approve, deny or cancel key. The one deck stop for a CLI turn is the Hold_Gesture on a `working` or `waiting` session card, which sends one Ctrl+C (the Interrupt_Key) through the same Send_Guard (R32, "Hold to stop").
 
 Sources used for this design:
 
@@ -14,6 +14,8 @@ Sources used for this design:
 - `docs/spec-deviations.md`, in particular the 2026-11-14 row that drops CLI hook events in core.
 - `docs/spikes/phase2-cli-checks.md`, check C2 (2026-11-15, kiro-cli 3.3.0, iTerm2 3.7.7): `/tangent` creates a child `sess_*` directory with its own lease, the same lease pid as the parent and `parentSessionId` pointing to the parent. The tangent's turns and approvals go only to the child `messages.jsonl`. Leaving the tangent writes nothing and the child lease stays alive.
 - The existing code: `packages/core/src/work/session-origin.ts` (lease reading with a 4096-byte cap), `packages/streamdeck-plugin/src/focus-wiring.ts` (`createNodeLeaseFs`, name pattern `^[A-Za-z0-9_.-]{1,140}$`), `packages/core/src/stats/marquee.ts`, `packages/core/src/images/gauge.ts`, `packages/core/src/router/*`, `packages/core/src/renderer.ts`, `packages/core/src/store.ts`, `packages/core/src/layout/drawer-registry.ts`, `packages/core/src/automation/osa-error.ts` and `packages/streamdeck-plugin/src/executable-resolver.ts`.
+- `docs/spikes/cli-acceptance.md`, "CLI step 3", "Follow-ups" (owner decisions of 2026-11-16): hold to stop, the `STOPPED` flash, and the owner check on kiro-cli 3.3.0 that one Ctrl+C at an idle prompt prints "press Ctrl+C or Ctrl+D again to exit" and a second Ctrl+C exits the CLI.
+- `packages/streamdeck-plugin/src/slot-action.ts` (2026-11-16): `onKeyDown` calls `store.press` and hands a `KEY` effect to `ContributionHost.press`; `onKeyUp` reaches only the phone-gesture tracker. Contributed keys get no key-up today.
 - `kiro-cli chat --help` on kiro-cli 3.3.0 (run on 2026-11-14, read-only) lists `--resume-id <SESSION_ID>`. It does not say which id form it accepts.
 - The musedeck reference (`/Users/akif/Projects/musedeck/musedeck`, Apache License 2.0 by its `LICENSE` header and `package.json`). Only its behavior is reused: a folder chooser with a remembered default location, then a new terminal window. Its code builds `osascript -e` shell strings with interpolated paths and is not copied.
 
@@ -37,6 +39,9 @@ These go beyond or sharpen the approved requirements.
 6. **Separate settings file** `~/.config/phantomdeck/cli.json` (mode 0600, atomic write) for `preferredTerminal`, `resumeIdForm`, `pastSessionsFolder` and `lastFolder`. The core config loader stays unchanged and names no CLI setting.
 7. **Resume id form is a setting** (`resumeIdForm`: `session-id` sends `sess_<uuid>`, `uuid` sends the bare uuid). The default is `session-id`, because lease names, directory names and the ACP `session/list` ids all use the directory name. Check task C3 decides the final default (Open Question 13).
 8. **Two extra core changes outside the R31 list**, both generic and both recorded as deviations: the executable resolver gains `resolveTool(name, { extraDirs })` for any validated tool name (R27.9 needs `kiro-cli` in `~/.local/bin`), and the Renderer is built from the frozen registry layout instead of the static `LAYOUT` (today a contributed page would be routed but not drawn).
+9. **Hold gesture in the core host (X10, R31.10).** A contribution may declare a hold threshold per key. For such a key the `ContributionHost` does not call `onPress` at key-down. It starts a core timer and calls `onRelease` at a key-up before the threshold, or `onHold` once the key stays down for the threshold, never both, and neither once the view of the key-down ended. The Router is unchanged: key-down still produces the same `KEY` effect, so Property 23 is not affected. The timer lives in the core, so a contributor still owns no timer that writes to the deck, and the feedback of `onHold` reaches the held key through the same `applyFlowFeedback` path as a press.
+10. **All nine Session_Slot keys use the hold gesture**, whatever their Card_State. This answers the "idle or past card" choice: every card acts on key-up for a Short_Press, and a hold on an `idle`, `past` or empty slot is handled as a Short_Press at key-up (R32.12). The rule is the same for every card, so a card that changes state while it is held never switches between key-down and key-up behavior. The cost is that a card press now acts on key-up instead of key-down (Open Question 24). Every other contributed key keeps key-down `onPress`.
+11. **The Interrupt_Key is a separate keystroke method**, `KeystrokePort.sendInterrupt(expect)`, with its own static script constant `SEND_INTERRUPT`. It is not a `FixedCommand`, because every Fixed_Command ends with exactly one Enter (R17.3) and Ctrl+C must not. Keeping two methods keeps both rules checkable by a source scan.
 
 ### Resolved values (deferred to design by the requirements)
 
@@ -61,6 +66,9 @@ These go beyond or sharpen the approved requirements.
 | Preferred_Terminal store | `cli.json` field `preferredTerminal` | Decision 6. |
 | Voice REC reset | 120 000 ms | R18.5. |
 | Focus settle delay | 150 ms after a focus call, before the Send_Guard reads the front tab | The spike activated iTerm2 and then checked the frontmost process. Same delay as core's Ops key spacing. |
+| Hold_Threshold | 1000 ms from key-down, by a core timer while the key is down, or by `heldMs >= 1000` at a key-up that arrives before the timer fired | Owner value (R32). The key-up check covers a late timer. |
+| Stop_Cooldown | 3000 ms per Session_TTY, from the moment `sendInterrupt` is called, whatever its result | Owner value. A second Ctrl+C at an idle prompt exits `kiro-cli`. Starting the cooldown at the call, not at a `sent` result, also covers a call that typed but then failed or timed out. |
+| Stopped_Flash | 10 ticks of the 100 ms key tick (1000 ms): white `#ffffff` fill with a red `#c00000` `STOPPED` label for 2 ticks, then red `#c00000` fill with a white label for 2 ticks, repeated, under the bone frame; then the card's normal frames | Owner description: white and red, about 1 s. One label, font 20, bold, inside x 24 to 120. |
 
 ## Architecture
 
@@ -166,6 +174,7 @@ packages/cli-drawer/
       order.ts            orderCards, fillSlots
       badge.ts            timeBadge
       guard.ts            guardDecision, chooseSendTarget
+      stop.ts             stopDecision, hold threshold and Stop_Cooldown constants
       commands.ts         FixedCommand, buildKeystrokes, buildNewSessionCommand, buildResumeCommand
       voice.ts            voiceStep
       tangent.ts          tangentStep, tangentKeyView
@@ -192,7 +201,8 @@ packages/cli-drawer/
       layout.ts           Kiro_CLI_Drawer page and model sub-page (KeyDef arrays)
       cli-drawer.ts       DrawerContribution: onPress, onShow, onHide, imageFor, opener hooks
       watcher.ts          CliWatcher poll loop, single-flight, snapshot
-      card-renderer.ts    card, model card, toggle and pulse SVG frames
+      card-renderer.ts    card, model card, toggle, pulse and Stopped_Flash SVG frames
+      hold-stop.ts        onHold and onRelease of the slot keys, cooldown map, flash state
       notifications.ts    fixed notification texts
       logging.ts          redacting log helpers
   test/                   vitest + fast-check
@@ -217,6 +227,7 @@ Every change below is a Core_Change. Each names no CLI concept, so `scanCliRefer
 | X7 | R31.1 to R31.3 | Renderer order on a view change: stop `KeyAnimator`, call `onHide` and `onOpenerHide`, stop the scene if needed, bump the epoch, draw key cells, start the scene if needed, then call `onShow` and `onOpenerShow`. | With no contribution the order equals today's order. |
 | X8 | R27.9 | `ExecutableResolver.resolveTool(name, { extraDirs })` for any name matching `^[A-Za-z0-9._-]{1,64}$`. The existing `resolve(MediaExecutableName)` is unchanged. | Media resolution is unchanged. |
 | X9 | R1.1 | `plugin.ts` builds the Renderer from `drawers.freeze()`, not from `LAYOUT`. | Without a contribution the frozen layout equals `LAYOUT`. |
+| X10 | R31.10 | `DrawerContribution.holdMsFor(keyId)`, `onHold` and `onRelease`. `ContributionHost.keyDown(effect, pos)` and `keyUp(pos)` replace the direct `press` call from `SlotAction`; for a key with a hold threshold the host defers, starts a timer and calls exactly one of `onRelease` or `onHold`. `SlotAction.onKeyUp` forwards every key-up to the host as well as to the phone-gesture tracker. | No contribution declares `holdMsFor`, so `keyDown` calls `onPress` at once, exactly as `press` does today, and `keyUp` does nothing. The Router, the store and the phone gesture are unchanged. |
 
 Core R24.4 says `phantomdeck-cli` registers a `cli` Stop handler. Under R2.5 it registers none. The core `StopHandlers` map is unchanged. This is recorded as a deviation with no code change.
 
@@ -324,7 +335,44 @@ export class ContributionHost {
 - `press` builds a `DrawerNav` bound to the open token of the current view. A `nav` call from an older view (for example after an async focus that outlived a `WORK_START`) is ignored, so a late close cannot close a drawer opened later.
 - Surfaces are bound to the render epoch at `onShow` time. `setImage` checks the epoch immediately before each `DeckPort.setImage`, like the scheduler (core R14.9).
 - `KeyAnimator` (`packages/core/src/contrib/key-animator.ts`) runs one interval per distinct `intervalMs` and one tick counter per key. It writes a frame only if the string differs from the last one written to that key, and it skips a tick while the previous writes of that interval are pending. `stopAll()` clears every interval at once.
+- Hold gesture (X10): see the next section.
 - Order on a view change (X7): `keyAnimator.stopAll()`, then `onHide` and `onOpenerHide` for the views that end, then the existing scene-stop and epoch bump, then the key cells are drawn (a `custom` key through `imageFor`, then art, then placeholder), then the scene starts if needed, then `onShow` and `onOpenerShow` for the new views. A key that appears later draws `imageFor(keyId)` (core R4.7).
+
+#### Hold gesture (X10, R31.10)
+
+```ts
+// packages/core/src/layout/drawer-registry.ts, added to DrawerContribution
+/** Hold threshold for a custom key, read at key-down. Undefined keeps key-down onPress. */
+holdMsFor?(keyId: string): number | undefined;
+/** The key stayed down for the threshold. Called at most once per key-down. */
+onHold?(keyId: string, nav: DrawerNav): Promise<FlowResult> | FlowResult;
+/** Key-up of a deferred key. `held` is true when onHold already ran for this key-down. */
+onRelease?(keyId: string, nav: DrawerNav, info: { heldMs: number; held: boolean }): Promise<FlowResult> | FlowResult;
+
+// packages/core/src/contrib/host.ts
+export interface ContributionHostOptions {
+  registry: DrawerRegistry;
+  store: ContributionHostStore;
+  logger?: Logger;
+  timer?: PollTimer;            // injected; default the core timer
+  now?: () => number;           // injected clock
+}
+export class ContributionHost {
+  press(effect: KeyEffect): Promise<FlowResult>;                     // unchanged, used by keyDown
+  keyDown(effect: KeyEffect, pos: Pos, feedback: (r: FlowResult) => void): void;
+  keyUp(pos: Pos): void;
+  cancel(pos: Pos): void;                                            // key disappeared
+}
+```
+
+- `keyDown`: if the contribution has no `holdMsFor`, or it returns `undefined` or a value that is not a positive integer up to 10 000, the host calls `press(effect)` and hands the result to `feedback`. This is today's path.
+- Otherwise the host stores one gesture per position `{ effect, downAt, token, holdMs, held: false }` (`token` is the store epoch, as for `DrawerNav`) and starts a one-shot timer for `holdMs`. A second key-down on the same position replaces the gesture and clears its timer.
+- Timer fires while the gesture exists and the epoch still equals `token`: set `held`, call `onHold(keyId, nav)` with a nav bound to `token`, hand its result to `feedback`.
+- `keyUp(pos)`: take and delete the gesture, clear its timer. If the epoch differs from `token`, do nothing (R32.15). If `held` is false and `now() - downAt >= holdMs`, the timer was late: call `onHold` first, then set `held`. Then call `onRelease(keyId, nav, { heldMs, held })` and hand its result to `feedback`.
+- `cancel(pos)` (from `SlotAction.onWillDisappear`) and any epoch change drop the gesture; a later key-up finds nothing. The host checks the epoch at every step, so a gesture never survives a `WORK_START`, `KEYS_LOST` or drawer close.
+- Errors in `onHold` or `onRelease` map to `alert` with one warning, as in `press`.
+- `SlotAction`: `onKeyDown` calls `contributions.keyDown(effect, pos, feedback)` for a `KEY` effect; `onKeyUp` calls `contributions.keyUp(pos)` and then the phone-gesture `release(pos)`; `onWillDisappear` calls `contributions.cancel(pos)`. `feedback` is `applyFlowFeedback(deck, pos, result)`.
+- The host names no CLI concept. A contribution with no `holdMsFor` sees exactly one `onPress` per key-down at key-down, as before (R31.9).
 
 ### CLI package components
 
@@ -497,6 +545,7 @@ function timeBadge(ageMs: number): string;
 - A name wider than the window scrolls with the core marquee constants (`MARQUEE_STEP_PX`, `MARQUEE_GAP_PX`, `MARQUEE_HOLD_FRAMES`) while the drawer is open (R10.3).
 - `frame(tick)` for a card combines the name offset `tick mod nameFrames`, the blink phase `floor(tick / 5) mod 2` for `waiting` (R10.4), and the strip phase `tick mod stripFrames` for `working` (R10.5). Frames are cached per `(name, state, offsets)`, so a tick builds no new SVG after the first cycle.
 - Model cards use the same builder with the short name (`model_name`, else `model_id`) and the rate line (`formatRate(rate_multiplier)`, for example `1.3x`; unknown draws nothing). The current model gets a lavender `#c9a7ff` inner outline (R19.5, R19.6).
+- Stopped_Flash: `stoppedFrame(phase)` builds the white and red `STOPPED` frames of "Resolved values" with the bone frame on top, cached like the other frames (R32.10).
 - Voice shows the `voice` art in the normal state and a placeholder `REC` with a red dot in the REC state. Tangent shows `Tangent` in the off state and `↯ TANGENT` in the on state (R8.5, R22.2). The ↯ mark is drawn as an SVG path, not as a text glyph, because the key font may lack U+21AF. The Tangent key reuses the card blink frames and the working strip (see "Tangent toggle").
 
 #### Terminal adapters (R12, R13, R14, R16)
@@ -513,6 +562,8 @@ interface TerminalPort {
 }
 interface KeystrokePort {
   sendFixed(cmd: FixedCommand, expect: { bundleId: string; tty: string }): Promise<'sent' | GuardFailure>;
+  /** One Ctrl+C, no text, no Enter (R32). Same in-script guard re-check as sendFixed. */
+  sendInterrupt(expect: { bundleId: string; tty: string }): Promise<'sent' | GuardFailure>;
 }
 interface FolderPort { chooseFolder(defaultLocation: string): Promise<string | 'cancelled'> }
 ```
@@ -525,11 +576,12 @@ Every method runs `execFile('/usr/bin/osascript', ['-l', 'JavaScript', '-e', SCR
 | `FOCUS_TTY` | find the session with that tty, `select()` the session, its tab and its window, then `activate()` | find the tab, set `selectedTab` of its window, set the window `index` to 1, then `activate()` |
 | `FRONT_TAB` | System Events frontmost process `bundleIdentifier()`; then `currentWindow().currentSession().tty()` | same, then `windows[0].selectedTab().tty()` |
 | `SEND_FIXED` | re-reads frontmost bundle id and front tab tty, compares with `argv`, and returns `guard-failed:<reason>` without typing on a mismatch; else System Events `keystroke(text)` when `text` is non-empty, then `keyCode(36)` | same |
+| `SEND_INTERRUPT` | the same re-read and comparison as `SEND_FIXED`, returning `guard-failed:<reason>` without typing on a mismatch; else exactly one System Events `keyCode(8, { using: 'control down' })` (Ctrl+C), no text and no Enter | same |
 | `OPEN_WINDOW` | `createWindowWithDefaultProfile()`, then `currentSession().write({ text: command })`, then `activate()` | `doScript(command)`, then `activate()` |
 | `CHOOSE_FOLDER` | System Events `chooseFolder({ withPrompt: 'Choose a folder for the new Kiro CLI session', defaultLocation: Path(argv[0]) })`; error -128 means cancelled | same |
 
 - `running()` reads the process table rows (`comm` ending in `/iTerm.app/Contents/MacOS/iTerm2` or `/Terminal.app/Contents/MacOS/Terminal`). No AppleScript call goes to an app that is not running (R26.3).
-- Live card press (R12): fresh `running()`, then `focusTty` in the app whose cached tab list holds the tty, then the other running app. Ambiguous or missing tty: no focus call and a notification (R12.2, R12.3). The press never sends a keystroke (R12.5) and always ends with `nav.close()` (R12.4).
+- Live card press (R12), run at key-up as a Short_Press since the hold gesture (R32.1, "Hold to stop"): fresh `running()`, then `focusTty` in the app whose cached tab list holds the tty, then the other running app. Ambiguous or missing tty: no focus call and a notification (R12.2, R12.3). The press never sends a keystroke (R12.5) and always ends with `nav.close()` (R12.4).
 - Preferred terminal (R14): `chooseTerminal(setting, itermInstalled)` returns `iterm2` for `iterm2` when installed, `terminal` for `terminal`, `terminal` for `iterm2` when iTerm2 is missing (R14.2), and the default `iterm2` path with one warning for any other value (R14.3). It applies only to `openWindow` (R14.4).
 - The JXA syntax for the iTerm2 and Terminal.app calls is implementation detail. Check task C5 confirms focus on real windows, because the spike only read ttys and tested `select` in iTerm2.
 
@@ -562,7 +614,39 @@ function toModelId(raw: string, catalogue: readonly CatalogueItem[]): ModelId | 
 function buildKeystrokes(cmd: FixedCommand): { text: string; enter: true };
 ```
 
-`buildKeystrokes` maps `voice` to `/voice`, `compact` to `/compact`, `tangent` to `/tangent`, `model` to `/model <id>`, and `enter` to the empty text. Every result ends with exactly one Enter (R17.3). `KeystrokePort.sendFixed` is the only method of the CLI package that types, and it accepts only a `FixedCommand` (R17.1, R17.2). A source scan test asserts that `keystroke(` and `keyCode(` appear only in the `SEND_FIXED` script constant. Logs name only the command name (R28.4).
+`buildKeystrokes` maps `voice` to `/voice`, `compact` to `/compact`, `tangent` to `/tangent`, `model` to `/model <id>`, and `enter` to the empty text. Every result ends with exactly one Enter (R17.3). `KeystrokePort.sendFixed` is the only method of the CLI package that types, and it accepts only a `FixedCommand` (R17.1, R17.2). A source scan test asserts that `keystroke(` and `keyCode(` appear only in the `SEND_FIXED` and `SEND_INTERRUPT` script constants, and that `SEND_INTERRUPT` contains exactly one `keyCode(` call and no `keystroke(` call. Logs name only the command name, and `interrupt` for the Interrupt_Key (R28.4).
+
+#### Hold to stop (R32)
+
+```ts
+type StopRefusal = 'not-active' | 'cooldown' | 'no-open-turn' | GuardFailure | 'focus-failed';
+function stopDecision(i: {
+  cardState: CardState | null;                 // state of the held slot from the snapshot at the Hold_Threshold
+  guard: 'pass' | GuardFailure;                // guardDecision for the card's session, fresh
+  fresh: readonly LogState[];                  // Fresh_Log_Read: parent first, then Tangent_Childs
+  lastInterruptAt: number | undefined;         // per Session_TTY
+  now: number;
+}): 'send' | StopRefusal;
+```
+
+`model/stop.ts` holds `stopDecision` and the cooldown rule as pure code. The order of its checks is the order of the flow below, so a refusal names the first failing step.
+
+- **Gesture keys.** `holdMsFor(keyId)` returns 1000 for `cli.slot-1` to `cli.slot-9` and `undefined` for every other key (decision 10). The slot keys therefore have no `onPress` path any more.
+- **`onRelease(slot, nav, { held })`.** If `held` is false, or `held` is true and the hold was not consumed (below), run the existing card press flow for that slot: live card focus (R12, R32.1), past card resume (R13, task 9.1), empty slot `ignored` (R8.3). If the hold was consumed, return `ignored`. The drawer stays open (R32.14, fix 4e9e174).
+- **`onHold(slot, nav)`.** Read the slot's card from the current snapshot with `fillSlots`. If the card is not a live card in `working` or `waiting`, the hold is not consumed and `onHold` returns `ignored`; the key-up then runs the Short_Press (R32.12). Otherwise mark the hold consumed for this slot (synchronously, before any await) and run the stop flow for the card's Live_CLI_Session, never a Tangent_Child (R32.3, R7.20):
+  1. Cooldown: if `now - lastInterruptAt[tty] < 3000`, refuse `cooldown` (R32.8).
+  2. Ambiguous or missing tty: refuse with the R12.2 or R12.3 notification.
+  3. Focus the card's tab with the live card focus code (fresh `running()`, `focusTty` in the cached app, then the other running app) and wait the 150 ms settle delay. `not-found` refuses `focus-failed` with the R12.3 notification (R32.2).
+  4. Fresh lease scan and liveness for the target, fresh `frontTab()`, `guardDecision` with the card's session as the target (R32.4). A failure refuses with the R16.5 notification (R32.5).
+  5. Fresh_Log_Read: `LogTracker.refresh(paths)` for the `messages.jsonl` of the parent and of each Tangent_Child (R32.6). If no member has `lastTurn === 'turn_start'`, refuse `no-open-turn` with no notification (R32.7).
+  6. Set `lastInterruptAt[tty] = now`, then call `sendInterrupt({ bundleId, tty })` once (R32.9). `SEND_INTERRUPT` repeats the frontmost and tty check inside the same osascript process. A `guard-failed:*` result refuses with the R16.5 notification.
+  7. On `sent`: start the Stopped_Flash on that slot and return `ignored`, so the flash is the only feedback (R32.10).
+- Every refusal plays no flash and returns `alert`, which shows `showAlert` on the held key (R32.11). Guard, ambiguous and focus failures also show their notification; `cooldown` and `no-open-turn` show none, because the user is looking at the deck.
+- `LogTracker.refresh(paths)` runs the same per-path incremental read as a poll (stat, appended bytes, reset on shrink) right now, and waits for a poll read of the same path that is already running instead of starting a second one. It updates the shared cache entry, so the next poll sees the same state. It reads no file the poll would not read (R26.1, Property 11).
+- The `lastInterruptAt` map is keyed by normalized tty and pruned of entries older than 3000 ms on each use. It is not persisted.
+- The core host calls `onHold` at most once per key-down, and the flow calls `sendInterrupt` at most once per `onHold`, so one Hold_Gesture sends at most one Ctrl+C (R32.9). A view change before the threshold drops the gesture in the core (R32.15). A view change after step 6 cannot undo the send; the flash then drops its writes through the dead surface.
+- **Stopped_Flash.** The drawer keeps `flashUntil[slot] = now + 1000` and the slot's frame function draws the flash frames of "Resolved values" until then, then the card's normal frames for its current Card_State (R32.10). The flash runs on `KeySurface.play` like every card animation, so it stops on a view change (Property 24). A flash belongs to the slot position for its 1000 ms; if the order of cards changes in that time the flash stays on the slot, which is acceptable for a 1 s cue.
+- The Interrupt_Key is not a Fixed_Command and does not change the Voice or Tangent state. A Voice `REC` state for the stopped session stays as it is (Open Question 16 covers drift).
 
 #### Voice toggle (R18)
 
@@ -716,6 +800,8 @@ Title `Kiro CLI`. Texts are fixed and contain no session data:
 | Tangent flags | `ReadonlySet<SessionId>` | `model/tangent.ts` |
 | `CliSettings` | `{ preferredTerminal; resumeIdForm; pastSessionsFolder?; lastFolder? }` | `io/settings.ts` |
 | Drawer UI state | `{ modelPage: number; lastSendTarget: SessionId \| null; catalogue: { items; at } \| null; loading: boolean }` | `drawer/cli-drawer.ts` |
+| Hold state | `{ consumed: Set<slotKeyId>; lastInterruptAt: Map<tty, number>; flashUntil: Map<slotKeyId, number> }`, in memory only | `drawer/hold-stop.ts` |
+| Core gesture | per position `{ effect; downAt; token; holdMs; held; timer }` | `packages/core/src/contrib/host.ts` |
 
 Session ids, titles and folders exist only in memory and in the read-only Kiro files. The only file the CLI package writes is `cli.json`.
 
@@ -781,7 +867,7 @@ The prework classified each acceptance criterion. Criteria that only describe wi
 
 ### Property 10: Only Fixed_Commands are typed
 
-*For any* sequence of key presses on the Kiro_CLI_Drawer and the Model_Drawer (live cards, past cards, empty slots, New Session, Voice, Model cards, Compact, Tangent, Up, Down), *for any* sequence of guard outcomes, focus results and session endings from the mocked ports, every call to `KeystrokePort.sendFixed` SHALL carry a Fixed_Command; a live or past card press SHALL cause no `sendFixed` call; each press SHALL cause at most one `sendFixed` call; and a `sendFixed` call SHALL happen only after a `pass` from `guardDecision` for the same target.
+*For any* sequence of key presses on the Kiro_CLI_Drawer and the Model_Drawer (live cards, past cards, empty slots, New Session, Voice, Model cards, Compact, Tangent, Up, Down), *for any* sequence of guard outcomes, focus results and session endings from the mocked ports, every call to `KeystrokePort.sendFixed` SHALL carry a Fixed_Command; the only other keystroke call SHALL be `sendInterrupt`, issued only from `onHold` of a session card; a Short_Press on a live or past card SHALL cause no keystroke call; each press SHALL cause at most one keystroke call; and a keystroke call SHALL happen only after a `pass` from `guardDecision` for the same target.
 
 **Validates: Requirements 12.5, 16.4, 17.1, 17.2, 17.3, 18.7, 29.4**
 
@@ -893,6 +979,12 @@ The prework classified each acceptance criterion. Criteria that only describe wi
 
 **Validates: Requirements 22.2, 22.7, 22.8, 22.9, 22.10**
 
+### Property 29: Hold to stop sends at most one Ctrl+C, only to a verified tab with an Open_Turn
+
+*For any* sequence of key-down and key-up events on the Session_Slot keys with random times (including key-ups before, at and after 1000 ms, and late timers), *for any* snapshot Card_States (`working`, `waiting`, `idle`, `past`, empty), focus results, Send_Guard outcomes, Fresh_Log_Read results for the parent and its Tangent_Childs, `sendInterrupt` results, view changes (drawer close, `KEYS_LOST`, `WORK_START`) and clock values, run through the core `ContributionHost` gesture tracker with a fake timer and the hold-stop flow with mocked ports: each key-down SHALL lead to at most one `onHold` and at most one `onRelease` call, and to no call after its view ended; `sendInterrupt` SHALL be called at most once per key-down; it SHALL be called only when the key stayed down for at least 1000 ms, the held card was a live card in `working` or `waiting` at the threshold, the target was that card's Live_CLI_Session, `guardDecision` passed for that session's tty, and the Fresh_Log_Read showed an Open_Turn in at least one member; no two `sendInterrupt` calls for the same tty SHALL be less than 3000 ms apart; a key-up before 1000 ms SHALL cause no keystroke call and exactly one card press flow; and the Stopped_Flash SHALL start if and only if `sendInterrupt` returned `sent`.
+
+**Validates: Requirements 31.10, 32.1, 32.2, 32.3, 32.4, 32.6, 32.7, 32.8, 32.9, 32.10, 32.11, 32.12, 32.13, 32.15**
+
 ## Error Handling
 
 | Condition | Detection | Behavior |
@@ -918,6 +1010,10 @@ The prework classified each acceptance criterion. Criteria that only describe wi
 | A contributor throws in `onPress`, `onShow` or `imageFor` | `ContributionHost` try/catch | `onPress` maps to `alert` with one warning; a throwing `imageFor` falls back to the placeholder. The core keeps running. |
 | `cli.json` invalid | settings validator | Invalid fields use defaults, one warning naming the field (R14.3). |
 | Two `kiro-cli` processes on one tty | Ambiguous_TTY | Refuse focus and send (Open Question 14, check task C6). |
+| Hold on a card whose turn ended between the poll and the hold | Fresh_Log_Read finds no Open_Turn | No Ctrl+C, no flash, `alert` on the key, no notification (R32.7, R32.11). |
+| Second hold on the same tty within 3000 ms | `lastInterruptAt` | No Ctrl+C, no flash, `alert`, no notification (R32.8). This is what keeps a double hold from exiting `kiro-cli`. |
+| Hold refused by the Send_Guard, an Ambiguous_TTY or a missing tab | `guardDecision`, `SEND_INTERRUPT` `guard-failed:*`, `focusTty` | No Ctrl+C, no flash, `alert` and the matching notification (R32.5, R32.11). |
+| View ends during a hold | epoch check in the core gesture tracker | Gesture dropped before the threshold: no `onHold`, no send (R32.15). After the send the flash writes are dropped by the dead surface. |
 | Tangent_Dir whose parent is not live, or whose Lease `pid` differs from the parent's | `linkGroups` | Ignored: no card, no part in any Card_State or the Approval_Pulse, no file read beyond its `session.json` (R7.17). One debug line per Session_Id, not repeated while unchanged. |
 
 Errors never carry stderr text, arguments, titles or paths into a notification or an info-level log. `classifyOsaError` already returns messages with the exit code only.
@@ -946,8 +1042,10 @@ vitest one-shot (`npm test`, `npm run test:fast`) and fast-check, as in core. Te
 - Watcher: poll interval with a fake timer while the drawer is closed (R6.9); past scan and tab list only while open (R26.2); single flight (R26.5); alert on and off calls (R23.1, R23.2, R23.4, R23.8); no store work events (R24.1).
 - Tangent sessions, with a fake disk shaped like check C2 (parent and child leases with one pid, child `parentSessionId`, no child marker): the child gets no card and the parent card shows the child's `working` and `waiting` (R7.11, R7.13, R7.14); a child approval written while the drawer is closed starts the pulse within two polls (R23.11), and resolving it stops the pulse (R23.12); the parent keeps its tty and is not Ambiguous_TTY (R7.19); a Tangent key press sends to the parent tab (R7.20); the Tangent key shows `↯ TANGENT` with a blink or a strip and stops on drawer close (R22.7 to R22.11).
 - Cards: bone frame present, blink frames alternate every 5 ticks, working strip moves, idle label, past badge, name fallback, marquee only for wide names (R10).
+- Hold gesture (X10): with a fake timer, a key-up at 999 ms gives one `onRelease` with `held: false` and no `onHold`; a key held to 1000 ms gives `onHold` at 1000 ms and then `onRelease` with `held: true`; a key-up after 1000 ms with a late timer gives `onHold` then `onRelease`; a view change during the hold gives neither; `cancel` drops the gesture; a key without `holdMsFor` still gets `onPress` at key-down and nothing at key-up; the phone gesture still receives its key-up.
+- Hold to stop (R32): fake ports log the order cooldown check, focus, settle delay, fresh lease check, fresh `frontTab`, `guardDecision`, Fresh_Log_Read, `sendInterrupt`; a turn that ended before the Fresh_Log_Read sends nothing; a second hold within 3000 ms sends nothing; an open turn only in a Tangent_Child still sends to the parent tty; a hold on `idle`, `past` and empty slots runs the Short_Press at key-up; the Stopped_Flash frames are valid 144x144 SVG with the bone frame and the escaped `STOPPED` label, and the card returns to its state frames after 10 ticks; the drawer stays open.
 - Core: `KeyAnimator` dedupe and skip-when-pending; `ContributionHost` ignores `nav` calls with an old token; existing core router, view, renderer and scheduler tests keep passing unchanged (R31.9).
-- Source scans: `scanCliReferences` over `packages/core/src` (R1.3, R31.8); `scanSources` hygiene over all packages (R28.1); script constants in `mac/scripts.ts` contain no `${`; `keystroke(` and `keyCode(` appear only in `SEND_FIXED`; no `createServer`, `listen(` or `net.` in `packages/cli-drawer/src` (R27.1); `appleScriptLiteral` and `shellQuote` are the only quoting helpers (R27.3, R27.5); no `kiro-cli` process with `acp` or `serve` arguments (R2.3).
+- Source scans: `scanCliReferences` over `packages/core/src` (R1.3, R31.8); `scanSources` hygiene over all packages (R28.1); script constants in `mac/scripts.ts` contain no `${`; `keystroke(` and `keyCode(` appear only in `SEND_FIXED` and `SEND_INTERRUPT`, and `SEND_INTERRUPT` has exactly one `keyCode(` and no `keystroke(`; no `createServer`, `listen(` or `net.` in `packages/cli-drawer/src` (R27.1); `appleScriptLiteral` and `shellQuote` are the only quoting helpers (R27.3, R27.5); no `kiro-cli` process with `acp` or `serve` arguments (R2.3).
 - Docs: the README section of R30 is checked by `npm run check:docs` where it applies, and by owner review.
 
 ### Manual and check tasks (not automatable)
@@ -966,6 +1064,7 @@ These become explicit tasks. Each records the date (from `date`), the Kiro and k
 | C8 | Injected empty "Output:" and "Exit Code: 0" blocks in CLI prompts: which hook produces them. Before release. | 7 |
 | C9 | Keyboard layout: `/model claude-sonnet-5.5`, `/voice` and Enter typed correctly with the owner's active input source (including a non-US layout). | none (new risk) |
 | C10 | Hardware: card blink, working strip, home pulse and the Working_CLI_Key at `(2,3)` on the MK.2. | none |
+| C11 | Hold to stop on the MK.2: a hold during `working` stops the turn and flashes `STOPPED`; a hold during `waiting` (one Ctrl+C at a held tool approval prompt) and what the CLI does; two quick holds never exit `kiro-cli`; a Short_Press acting at key-up still feels direct. Runs inside the step 4 deck check. | 23, 24 |
 
 ## Open questions: design disposition
 
@@ -987,6 +1086,8 @@ These become explicit tasks. Each records the date (from `date`), the Kiro and k
 | 19 | Live CLI turn | Check C1. |
 | 20 | Tangent directory | Resolved by check C2 and the owner decision of 2026-11-15. A Tangent_Child gets no card and adds its state to the parent card, the Approval_Pulse and the Tangent key (R7.9 to R7.11, R7.13 to R7.20, R22, R23.10 to R23.12). |
 | 21 | Open turn with no end | Decision: no timeout. A dead lease pid covers a killed process (R7.6). |
+| 23 | Ctrl+C at a waiting approval | Holding a `waiting` card is allowed, as R32.2 requires. Check C11 records what one Ctrl+C does at the approval prompt. If it does not end the turn, ask the owner whether `waiting` holds should be refused; the change would stay inside `stopDecision`. |
+| 24 | Hold timing | 1000 ms threshold and 3000 ms cooldown as constants in `model/stop.ts`. Check C11 judges the key-up Short_Press on the deck. |
 | 22 | Tangent drift correction | Deferred. The design keeps the press-only flag of R22.5. Owner question: should a new `turn_start` in a Tangent_Child set the flag, and a new `turn_start` in the parent clear it? The watcher already tracks both files, so the change would stay inside `tangentStep` and its property. |
 
 ## Deviations to record with the tasks
@@ -999,6 +1100,8 @@ Each line goes into `docs/spec-deviations.md` in the task that implements it:
 - Core R24.4: no `cli` Stop handler is registered (R2.5).
 - Core executable resolver: `resolveTool` for named tools with extra directories (X8).
 - Core plugin wiring: Renderer built from the frozen registry layout (X9).
+- Core contributed keys: hold threshold, `onHold` and `onRelease` through `ContributionHost.keyDown`, `keyUp` and `cancel`, and `SlotAction.onKeyUp` forwarding (X10). Today contributed keys receive key-down presses only.
+- phantomdeck-cli R12.1: a live card press acts at key-up (Short_Press), not at key-down, because the slot keys use the hold gesture (decision 10). This is within R32.1; recorded so the change in timing is visible next to fix 4e9e174.
 
 ## Requirements coverage
 
@@ -1015,7 +1118,7 @@ Each line goes into `docs/spec-deviations.md` in the task that implements it:
 | R9 | Ordering; Property 7 |
 | R10 | Card rendering; Properties 24, 25; examples |
 | R11 | Time badge; Property 8 |
-| R12 | Terminal adapters; Property 10; examples |
+| R12 | Terminal adapters; Hold to stop (Short_Press at key-up); Properties 10, 29; examples |
 | R13 | New Session and resume; Property 19; examples; check C3 |
 | R14 | Preferred terminal; examples |
 | R15 | New Session; Properties 18, 19; examples |
@@ -1034,4 +1137,5 @@ Each line goes into `docs/spec-deviations.md` in the task that implements it:
 | R28 | Logging rules; Property 25 |
 | R29 | Testing Strategy |
 | R30 | README task; docs check |
-| R31 | Core extension points X1 to X7; Properties 21 to 24 |
+| R31 | Core extension points X1 to X7 and X10; Properties 21 to 24, 29 |
+| R32 | Hold gesture (X10), Hold to stop, Stopped_Flash, `SEND_INTERRUPT`; Properties 10, 29; examples; check C11 |
