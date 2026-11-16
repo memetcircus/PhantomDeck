@@ -2,6 +2,10 @@ import type { ContributionHost, DrawerRegistry, Logger, PollTimer } from "@phant
 import type { SettingsStore } from "./io/settings";
 import type { FolderPort } from "./mac/folder-port";
 import type { TerminalPort } from "./mac/terminal-port";
+import type { CliWatcher, ListTabs } from "./drawer/watcher";
+import type { CliFs } from "./io/cli-fs";
+import type { ExecPort } from "./io/exec";
+import type { PidLiveness } from "./io/lease-reader";
 
 /**
  * Result of a named tool lookup. Structural copy of the plugin resolver's
@@ -45,11 +49,26 @@ export interface CliDrawerPorts {
   settings: SettingsStore;
   /** Default: `fs.stat(path).isDirectory()`. */
   isDirectory?: (path: string) => Promise<boolean>;
+  /** Ports of the `CliWatcher`. Without them `start()` and `stop()` do nothing. */
+  watch?: CliWatchPorts;
+}
+
+/** Read-only ports the watcher polls through. */
+export interface CliWatchPorts {
+  fs: CliFs;
+  /** Default: `processIsAlive`. */
+  isAlive?: PidLiveness;
+  /** Runs `/bin/ps` for the `ProcessResolver`. */
+  exec: ExecPort;
+  /** Terminal tab list (task 2.16). Absent until then. */
+  listTabs?: ListTabs;
 }
 
 export interface CliDrawerHandle {
   start(): void;
   stop(): void;
+  /** Present when the watch ports were given. */
+  readonly watcher?: CliWatcher;
 }
 
 export { installCliDrawer } from "./install";
@@ -57,6 +76,16 @@ export { CLI_DRAWER, CLI_DRAWER_PAGE, CLI_KEY, SESSION_SLOT_COUNT, SLOT_KEY_IDS,
 export { createCliDrawer } from "./drawer/cli-drawer";
 export { createCliLog } from "./drawer/logging";
 export { createNewSessionFlow } from "./drawer/new-session";
+export { EMPTY_SNAPSHOT, TAB_LIST_INTERVAL_MS, WATCH_INTERVAL_MS, createCliWatcher } from "./drawer/watcher";
+export type {
+  CliSnapshot,
+  CliWatcher,
+  CliWatcherChange,
+  CliWatcherDeps,
+  ListTabs,
+  LiveCardState,
+  LiveSession,
+} from "./drawer/watcher";
 export { createExec } from "./io/exec";
 export type { ExecPort } from "./io/exec";
 export { createNodeCliFs } from "./io/cli-fs";

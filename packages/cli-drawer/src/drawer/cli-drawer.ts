@@ -14,6 +14,8 @@ const slotIds = new Set(SLOT_KEY_IDS);
 export interface CliDrawerHandlers {
   /** New Session flow (task 1.27). Without it the key is ignored. */
   newSession?: NewSessionFlow;
+  /** Drawer visibility for the watcher (R26.1, R26.2): true on show, false on hide. */
+  onDrawerOpen?: (open: boolean) => void;
 }
 
 /**
@@ -33,6 +35,12 @@ export function createCliDrawer(handlers: CliDrawerHandlers = {}): DrawerContrib
     imageFor(keyId: string): string | undefined {
       // Slots draw the empty tile; every other key falls through to its art or placeholder.
       return slotIds.has(keyId) ? EMPTY_TILE : undefined;
+    },
+    onShow(): void {
+      handlers.onDrawerOpen?.(true);
+    },
+    onHide(): void {
+      handlers.onDrawerOpen?.(false);
     },
   };
 }

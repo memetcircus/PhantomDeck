@@ -1,16 +1,45 @@
 import { homedir } from "node:os";
-import type { CliDrawerDeps, CliDrawerHandle } from "./index";
+import type { CliDrawerDeps, CliDrawerHandle, CliWatchPorts } from "./index";
 import { createCliDrawer } from "./drawer/cli-drawer";
-import { createCliLog } from "./drawer/logging";
+import { type CliLog, createCliLog } from "./drawer/logging";
 import { createNewSessionFlow } from "./drawer/new-session";
+import { type CliWatcher, createCliWatcher } from "./drawer/watcher";
+import { createLeaseReader } from "./io/lease-reader";
+import { createProcessResolver } from "./io/process-resolver";
+import { createSessionJsonReader } from "./io/session-json";
+import { createSessionLocator } from "./io/session-locator";
+
+/** Build the `CliWatcher` over the watch ports. */
+export function createWatcherFromPorts(
+  watch: CliWatchPorts,
+  deps: Pick<CliDrawerDeps, "timer" | "now">,
+  home: string,
+  log: CliLog,
+): CliWatcher {
+  const { fs } = watch;
+  return createCliWatcher({
+    timer: deps.timer,
+    now: deps.now,
+    leases: createLeaseReader({ fs, home, log, ...(watch.isAlive === undefined ? {} : { isAlive: watch.isAlive }) }),
+    locator: createSessionLocator({ fs, home }),
+    sessionJson: createSessionJsonReader({ fs, log }),
+    processes: createProcessResolver({ now: deps.now, exec: watch.exec, log }),
+    fs,
+    ...(watch.listTabs === undefined ? {} : { listTabs: watch.listTabs }),
+    log,
+  });
+}
 
 /**
  * Contribute the Kiro_CLI_Drawer synchronously (R1.1), before the plugin
- * creates the DeckStore. The returned handle starts and stops the watcher;
- * until task 2.14 both do nothing.
+ * creates the DeckStore. The returned handle starts and stops the
+ * `CliWatcher`. Without `ports.watch` (asset build, check-layout, tests)
+ * there is no watcher and both do nothing.
  */
 export function installCliDrawer(deps: CliDrawerDeps): CliDrawerHandle {
   const ports = deps.ports;
+  const log = createCliLog(deps.logger);
+  const home = deps.home ?? homedir();
   const newSession =
     ports === undefined
       ? undefined
@@ -20,13 +49,24 @@ export function installCliDrawer(deps: CliDrawerDeps): CliDrawerHandle {
           settings: ports.settings,
           resolveTool: deps.resolveTool,
           notify: deps.notify,
-          log: createCliLog(deps.logger),
-          home: deps.home ?? homedir(),
+          log,
+          home,
           ...(ports.isDirectory === undefined ? {} : { isDirectory: ports.isDirectory }),
         });
-  deps.registry.contributeDrawer(createCliDrawer(newSession === undefined ? {} : { newSession }));
+  const watcher = ports?.watch === undefined ? undefined : createWatcherFromPorts(ports.watch, deps, home, log);
+  deps.registry.contributeDrawer(
+    createCliDrawer({
+      ...(newSession === undefined ? {} : { newSession }),
+      ...(watcher === undefined ? {} : { onDrawerOpen: (open: boolean) => watcher.setDrawerOpen(open) }),
+    }),
+  );
   return {
-    start(): void {},
-    stop(): void {},
+    start(): void {
+      watcher?.start();
+    },
+    stop(): void {
+      watcher?.stop();
+    },
+    ...(watcher === undefined ? {} : { watcher }),
   };
 }
