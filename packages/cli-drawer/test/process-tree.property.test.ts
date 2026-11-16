@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   type LiveCliSessionRef,
   type ProcRow,
+  normalizeTty,
   owningProcess,
   resolveTtys,
 } from "../src/model/process-tree";
@@ -111,6 +112,59 @@ describe("process tree properties", () => {
         }
       }),
       { numRuns: 200 },
+    );
+  });
+});
+
+// --- Property 3 --------------------------------------------------------------
+
+const ALNUM = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+
+/** Reference for `normalizeTty`, written without a regular expression. */
+function refNormalizeTty(raw: string): string | null {
+  const bare = raw.startsWith("/dev/") ? raw.slice("/dev/".length) : raw;
+  if (!bare.startsWith("tty")) return null;
+  const rest = bare.slice(3);
+  if (rest.length < 1 || rest.length > 12) return null;
+  for (const ch of rest) if (!ALNUM.includes(ch)) return null;
+  return bare;
+}
+
+const ttySuffix = fc
+  .array(fc.constantFrom(...ALNUM.split("")), { minLength: 1, maxLength: 12 })
+  .map((chars) => chars.join(""));
+const validTty = fc.oneof(
+  fc.integer({ min: 0, max: 999 }).map((n) => `ttys${String(n).padStart(3, "0")}`),
+  ttySuffix.map((s) => `tty${s}`),
+);
+const rawTty = fc.oneof(
+  validTty,
+  validTty.map((t) => `/dev/${t}`),
+  fc.constant("??"),
+  fc.constant("/dev/??"),
+  ttySuffix.map((s) => `/dev//tty${s}`),
+  fc.array(fc.constantFrom(...ALNUM.split("")), { minLength: 13, maxLength: 16 }).map((c) => `tty${c.join("")}`),
+  validTty.map((t) => ` ${t}`),
+  validTty.map((t) => `${t}\n`),
+  fc.string(),
+  fc.string().map((s) => `tty${s}`),
+  fc.string().map((s) => `/dev/${s}`),
+);
+
+describe("tty normalization property", () => {
+  // Feature: phantomdeck-cli, Property 3: tty normalization
+  // **Validates: Requirements 4.5**
+  it("strips /dev/, rejects anything else and is idempotent", () => {
+    fc.assert(
+      fc.property(rawTty, (raw) => {
+        const got = normalizeTty(raw);
+        expect(got).toBe(refNormalizeTty(raw));
+        if (got !== null) {
+          expect(normalizeTty(`/dev/${got}`)).toBe(normalizeTty(got));
+          expect(normalizeTty(got)).toBe(got);
+        }
+      }),
+      { numRuns: 300 },
     );
   });
 });
