@@ -39,15 +39,16 @@ export interface MarqueeFrames {
 
 const clean = (label: string | null | undefined): string => (label ?? "").replace(/\s+/g, " ").trim();
 
-/** Frames for the Model key. A label that fits is one static, centered frame; unknown draws `--`. */
-export function buildModelFrames(title: string, label: string | null | undefined, frameUri?: string): MarqueeFrames {
-  const text = clean(label);
-  const opts = frameUri === undefined ? {} : { frameUri };
-  if (text === "" || fitsSingleLine(text)) return { frames: [gaugeSvg(title, text === "" ? null : text, undefined, undefined, opts)], animated: false };
-  const textWidth = Math.ceil(estimateWidth(text.length, MARQUEE_FONT_SIZE) * WIDTH_SAFETY);
+/**
+ * Scrolling text layers, one per frame: `MARQUEE_HOLD_FRAMES` copies of the resting layer, then one
+ * layer per `MARQUEE_STEP_PX` until the text has moved one period (text width plus `MARQUEE_GAP_PX`).
+ * Each layer holds only the characters whose estimated extent lies inside the window, as plain
+ * `<text>` lines with `text-anchor="start"` at baseline `y`. The caller draws the bone frame on top.
+ */
+export function marqueeLayers(text: string, fontSize: number, y: number): string[] {
+  const textWidth = Math.ceil(estimateWidth(text.length, fontSize) * WIDTH_SAFETY);
   const period = textWidth + MARQUEE_GAP_PX;
-  const y = VALUE_CENTER_Y + MARQUEE_FONT_SIZE * 0.35;
-  const charW = estimateWidth(1, MARQUEE_FONT_SIZE);
+  const charW = estimateWidth(1, fontSize);
   /** The part of one copy of the text, starting at x, whose estimated extent lies inside the window. */
   const piece = (x: number): string => {
     let from = -1;
@@ -58,17 +59,32 @@ export function buildModelFrames(title: string, label: string | null | undefined
         to = i;
       }
     }
-    return from < 0 ? "" : valueLine(text.slice(from, to + 1), MARQUEE_FONT_SIZE, +(x + from * charW).toFixed(1), y, "start");
+    return from < 0 ? "" : valueLine(text.slice(from, to + 1), fontSize, +(x + from * charW).toFixed(1), y, "start");
   };
   // No clip-path (the deck app ignores it): characters outside the window are not drawn, and the
-  // bone frame is drawn over the value layer.
-  const frameAt = (offset: number): string => {
-    const layer = piece(WINDOW_LEFT - offset) + piece(WINDOW_LEFT + period - offset);
-    return gaugeSvg(title, text, undefined, undefined, { ...opts, valueLayer: layer });
-  };
-  const first = frameAt(0);
-  const frames: string[] = Array.from({ length: MARQUEE_HOLD_FRAMES }, () => first);
-  for (let offset = MARQUEE_STEP_PX; offset < period; offset += MARQUEE_STEP_PX) frames.push(frameAt(offset));
+  // bone frame is drawn over the layer.
+  const layerAt = (offset: number): string => piece(WINDOW_LEFT - offset) + piece(WINDOW_LEFT + period - offset);
+  const first = layerAt(0);
+  const layers: string[] = Array.from({ length: MARQUEE_HOLD_FRAMES }, () => first);
+  for (let offset = MARQUEE_STEP_PX; offset < period; offset += MARQUEE_STEP_PX) layers.push(layerAt(offset));
+  return layers;
+}
+
+/** Frames for the Model key. A label that fits is one static, centered frame; unknown draws `--`. */
+export function buildModelFrames(title: string, label: string | null | undefined, frameUri?: string): MarqueeFrames {
+  const text = clean(label);
+  const opts = frameUri === undefined ? {} : { frameUri };
+  if (text === "" || fitsSingleLine(text)) return { frames: [gaugeSvg(title, text === "" ? null : text, undefined, undefined, opts)], animated: false };
+  const y = VALUE_CENTER_Y + MARQUEE_FONT_SIZE * 0.35;
+  const cache = new Map<string, string>();
+  const frames = marqueeLayers(text, MARQUEE_FONT_SIZE, y).map((layer) => {
+    let svg = cache.get(layer);
+    if (svg === undefined) {
+      svg = gaugeSvg(title, text, undefined, undefined, { ...opts, valueLayer: layer });
+      cache.set(layer, svg);
+    }
+    return svg;
+  });
   return { frames, animated: true };
 }
 

@@ -108,3 +108,5 @@ export { createFolderPort } from "./mac/folder-port";
 export type { FolderPort } from "./mac/folder-port";
 export { AUTOMATION_PAUSE_MS, createListTabs, createTerminalPort } from "./mac/terminal-port";
 export type { TerminalPort } from "./mac/terminal-port";
+export { CARD_NAME_FALLBACK, IDLE_LABEL, buildCardFrames, cardName, createCardRenderer, nameFits } from "./drawer/card-renderer";
+export type { CardFrames, CardRenderer, CardRendererOptions, CardSpec } from "./drawer/card-renderer";

@@ -97,7 +97,20 @@ export {
 } from "./stats/stats";
 export { createFocusSignal, isValidDbPath, parseFocusedSession } from "./stats/focus-signal";
 export type { FocusExec, FocusFs, FocusSignal } from "./stats/focus-signal";
-export { buildModelFrames, createModelFrameCache, createModelMarquee } from "./stats/marquee";
+export {
+  buildModelFrames,
+  createModelFrameCache,
+  createModelMarquee,
+  marqueeLayers,
+  MARQUEE_GAP_PX,
+  MARQUEE_HOLD_FRAMES,
+  MARQUEE_STEP_PX,
+  WINDOW_LEFT as MARQUEE_WINDOW_LEFT,
+  WINDOW_RIGHT as MARQUEE_WINDOW_RIGHT,
+} from "./stats/marquee";
+export { valueLine } from "./images/gauge";
+export { estimateWidth } from "./images/text-wrap";
+export { emptyTileSvg, escapeXml, normalTileSvg, TILE_SIZE } from "./images/placeholder";
 export type { MarqueeFrames, ModelMarquee } from "./stats/marquee";
 export type { StatsImageOptions, StatsActionId, StatsController, StatsControllerOptions, StatsSessionSource, StatsValues } from "./stats/stats";
 export type { FileStat, HealthFs, HealthReader, SessionHealth } from "./health/reader";
