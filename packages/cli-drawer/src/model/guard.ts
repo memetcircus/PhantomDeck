@@ -76,6 +76,18 @@ export function chooseSendTarget(front: FrontTab, live: readonly LiveView[]): Se
   return best === null ? { kind: "none" } : { kind: "focus", target: best };
 }
 
+/**
+ * The Send_Target forced to one Live_CLI_Session (the Voice stop step,
+ * design "Voice toggle"): `front` when the frontmost Terminal_App shows its
+ * tty, else `focus`; `none` when the session is not in `live` any more.
+ */
+export function forcedSendTarget(front: FrontTab, live: readonly LiveView[], sessionId: string): SendTargetChoice {
+  const target = live.find((s) => s.sessionId === sessionId);
+  if (target === undefined) return { kind: "none" };
+  const shown = terminalAppForBundle(front.bundleId) !== null && target.tty !== null && front.tty === target.tty;
+  return shown ? { kind: "front", target } : { kind: "focus", target };
+}
+
 export interface GuardInput {
   readonly frontBundleId: string | null;
   readonly frontTty: string | null;

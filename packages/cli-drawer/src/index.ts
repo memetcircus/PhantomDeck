@@ -42,6 +42,12 @@ export interface CliDrawerDeps {
    */
   frameUri?: () => string | undefined;
   /**
+   * The built `voice` key art (144x144 PNG) as a data URI, read once by the
+   * plugin. The Voice `REC` image draws over it. Default: none, so `REC` is
+   * a red tile with the bone frame.
+   */
+  voiceArtUri?: () => string | undefined;
+  /**
    * The macOS ports and the settings store. Without them (asset build,
    * check-layout) the keys that need them ignore presses.
    */
@@ -84,9 +90,13 @@ export interface CliDrawerHandle {
 export { installCliDrawer } from "./install";
 export { CLI_DRAWER, CLI_DRAWER_PAGE, CLI_KEY, SESSION_SLOT_COUNT, SLOT_KEY_IDS, slotKeyId } from "./drawer/layout";
 export { FOCUS_SETTLE_MS, createCliDrawer, createFreshLive, createSendPipeline, sendFeedback } from "./drawer/cli-drawer";
-export type { FreshLive, SendOutcome, SendPipeline, SendPipelineDeps, SendRefusal } from "./drawer/cli-drawer";
+export type { FreshLive, SendOptions, SendOutcome, SendPipeline, SendPipelineDeps, SendRefusal } from "./drawer/cli-drawer";
 export { createCliLog } from "./drawer/logging";
 export { createNewSessionFlow } from "./drawer/new-session";
+export { createVoiceKey } from "./drawer/voice-key";
+export type { VoiceKey, VoiceKeyOptions, VoiceWatcher } from "./drawer/voice-key";
+export { VOICE_NORMAL, VOICE_REC_RESET_MS, voicePressCommand, voiceStep } from "./model/voice";
+export type { VoiceEvent, VoiceState } from "./model/voice";
 export { EMPTY_SNAPSHOT, TAB_LIST_INTERVAL_MS, WATCH_INTERVAL_MS, createCliWatcher } from "./drawer/watcher";
 export type {
   CliSnapshot,
@@ -123,9 +133,18 @@ export { createKeystrokePort } from "./mac/keystroke-port";
 export type { KeystrokePort, SendExpectation } from "./mac/keystroke-port";
 export { buildKeystrokes, isFixedCommand } from "./model/commands";
 export type { FixedCommand, Keystrokes, ModelId } from "./model/commands";
-export { chooseSendTarget, guardDecision } from "./model/guard";
+export { chooseSendTarget, forcedSendTarget, guardDecision } from "./model/guard";
 export type { GuardFailure, LiveView } from "./model/guard";
-export { CARD_NAME_FALLBACK, IDLE_LABEL, buildCardFrames, cardName, createCardRenderer, nameFits } from "./drawer/card-renderer";
+export {
+  CARD_NAME_FALLBACK,
+  IDLE_LABEL,
+  REC_LABEL,
+  buildCardFrames,
+  cardName,
+  createCardRenderer,
+  nameFits,
+  voiceRecSvg,
+} from "./drawer/card-renderer";
 export type { CardFrames, CardRenderer, CardRendererOptions, CardSpec } from "./drawer/card-renderer";
 export { CARD_TICK_MS, EMPTY_SLOT_IMAGE, createSlotView } from "./drawer/slot-view";
 export type { SlotView, SlotViewOptions, SlotWatcher } from "./drawer/slot-view";

@@ -119,6 +119,12 @@ export interface CliWatcher {
   snapshot(): CliSnapshot;
   /** Called on every snapshot change. Returns the unsubscribe function. */
   subscribe(listener: (change: CliWatcherChange) => void): () => void;
+  /**
+   * Called after every finished poll, changed or not, after the change
+   * listeners. The Voice key's REC timeout reads these ticks (R18.5).
+   * Returns the unsubscribe function.
+   */
+  subscribePolls(listener: () => void): () => void;
   /** One poll; joins the running poll if there is one. Never rejects. */
   poll(): Promise<void>;
 }
@@ -137,6 +143,7 @@ export function createCliWatcher(deps: CliWatcherDeps): CliWatcher {
   const intervalMs = deps.intervalMs ?? WATCH_INTERVAL_MS;
   const reportIgnored = createIgnoredTangentReporter(log);
   const listeners = new Set<(change: CliWatcherChange) => void>();
+  const pollListeners = new Set<() => void>();
   let current: CliSnapshot = EMPTY_SNAPSHOT;
   let currentKey = snapshotKey(EMPTY_SNAPSHOT);
   let handle: unknown;
@@ -263,6 +270,13 @@ export function createCliWatcher(deps: CliWatcherDeps): CliWatcher {
       : sessions;
     if (gen !== generation) return;
     publish({ live, past: [], waiting: sessions.some((s) => s.state === "waiting") });
+    for (const listener of [...pollListeners]) {
+      try {
+        listener();
+      } catch {
+        log?.warn("cli watcher poll listener failed");
+      }
+    }
   }
 
   function poll(): Promise<void> {
@@ -310,6 +324,12 @@ export function createCliWatcher(deps: CliWatcherDeps): CliWatcher {
       listeners.add(listener);
       return () => {
         listeners.delete(listener);
+      };
+    },
+    subscribePolls(listener) {
+      pollListeners.add(listener);
+      return () => {
+        pollListeners.delete(listener);
       };
     },
     poll,

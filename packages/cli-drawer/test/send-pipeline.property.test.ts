@@ -3,20 +3,23 @@
  * card press flows and the real send pipeline, with mocked ports. The
  * keystroke port is a recorder; nothing is typed.
  *
- * Later tasks add their keys to the generators: Voice (4.2), slot holds (4.5),
- * Compact (5.1), Tangent (6.1), Model cards and paging (7.2), past cards (9.1).
- * Until then their presses go through the drawer as they exist today, and the
- * `send` actions stand for the command sends those keys will make.
+ * Voice (task 4.2) is a real key here: its presses go through the real Voice
+ * key and the drawer, and watcher events (ticks with a moving clock, session
+ * endings) reach it between presses. Later tasks add their keys: slot holds
+ * (4.5), Compact (5.1), Tangent (6.1), Model cards and paging (7.2), past
+ * cards (9.1). Until then the `send` actions stand for the command sends
+ * those keys will make.
  */
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { createSilentLogger, type DrawerNav, type FlowResult } from "@phantomdeck/core";
 import { createCardPressFlow } from "../src/drawer/card-press";
 import { createCliDrawer, createSendPipeline, type SendOutcome } from "../src/drawer/cli-drawer";
-import { CLI_DRAWER_PAGE } from "../src/drawer/layout";
+import { CLI_DRAWER_PAGE, CLI_KEY } from "../src/drawer/layout";
 import { createCliLog } from "../src/drawer/logging";
 import { createNewSessionFlow } from "../src/drawer/new-session";
-import type { CliSnapshot, LiveSession } from "../src/drawer/watcher";
+import { createVoiceKey } from "../src/drawer/voice-key";
+import type { CliSnapshot, CliWatcherChange, LiveSession } from "../src/drawer/watcher";
 import type { CliSettings } from "../src/io/settings";
 import type { SendExpectation } from "../src/mac/keystroke-port";
 import { OsaPortError } from "../src/mac/osascript";
@@ -44,7 +47,11 @@ interface World {
   folder: string | "cancelled";
 }
 
-type Action = { kind: "press"; keyId: string; world: World } | { kind: "send"; cmd: FixedCommand; world: World };
+type Action =
+  | { kind: "press"; keyId: string; world: World }
+  | { kind: "send"; cmd: FixedCommand; world: World }
+  /** A watcher poll: the clock moves on, the sessions not in the next world end. */
+  | { kind: "poll"; advanceMs: number; world: World };
 
 const ttyArb = fc.option(fc.constantFrom(...TTYS), { nil: null });
 const answer = <T>(arb: fc.Arbitrary<T>) =>
@@ -95,6 +102,9 @@ const cmdArb: fc.Arbitrary<FixedCommand> = fc.oneof(
 
 const actionArb: fc.Arbitrary<Action> = fc.oneof(
   fc.record({ kind: fc.constant("press" as const), keyId: fc.constantFrom(...KEY_IDS), world: worldArb }),
+  // Voice presses get extra weight so REC and the stop Enter are reached often.
+  fc.record({ kind: fc.constant("press" as const), keyId: fc.constant(CLI_KEY.voice), world: worldArb }),
+  fc.record({ kind: fc.constant("poll" as const), advanceMs: fc.constantFrom(0, 2000, 60_000, 120_000), world: worldArb }),
   fc.record({ kind: fc.constant("send" as const), cmd: cmdArb, world: worldArb }),
 );
 
@@ -182,22 +192,91 @@ describe("Only Fixed_Commands are typed", () => {
           cardPress: createCardPressFlow({ snapshot, terminal, notify, log }),
           send,
         });
-        const nav: DrawerNav = { close: () => {} };
+        let clock = 1_000_000;
+        let lastOutcome: SendOutcome | null = null;
+        const recorded = {
+          send: async (cmd: FixedCommand, o?: { target?: string }) => {
+            const r = await send.send(cmd, o);
+            lastOutcome = r;
+            return r;
+          },
+        };
+        const changeListeners = new Set<(c: CliWatcherChange) => void>();
+        const pollListeners = new Set<() => void>();
+        const voice = createVoiceKey({
+          send: recorded,
+          now: () => clock,
+          watcher: {
+            subscribe: (l) => (changeListeners.add(l), () => changeListeners.delete(l)),
+            subscribePolls: (l) => (pollListeners.add(l), () => pollListeners.delete(l)),
+          },
+          recImage: () => "rec",
+          normalImage: () => "voice",
+        });
+        const drawerWithVoice = createCliDrawer({
+          cardPress: createCardPressFlow({ snapshot, terminal, notify, log }),
+          send,
+          voice,
+        });
+        let closed = 0;
+        const nav: DrawerNav = { close: () => void closed++ };
 
         for (const [i, action] of actions.entries()) {
+          if (action.kind === "poll") {
+            const ids = new Set(action.world.sessions.map((s) => s.sessionId));
+            const ended = world.sessions.map((s) => s.sessionId).filter((id) => !ids.has(id));
+            world = action.world;
+            clock += action.advanceMs;
+            const before = calls.length;
+            const change: CliWatcherChange = { snapshot: snapshot(), ended, waitingChanged: false };
+            for (const l of [...changeListeners]) l(change);
+            for (const l of [...pollListeners]) l();
+            // Watcher events type nothing (R18.5, R18.6).
+            expect(calls.length).toBe(before);
+            continue;
+          }
           world = action.world;
           current = i;
           frontIndex = 0;
           lastFront = null;
           lastLiveNow = null;
           const before = calls.length;
-          if (action.kind === "press") {
+          let outcome: SendOutcome;
+          let expectedCmd: FixedCommand;
+          let recTarget: string | null = null;
+          if (action.kind === "press" && action.keyId !== CLI_KEY.voice) {
             await (drawer.onPress(action.keyId, nav) as Promise<FlowResult> | FlowResult);
             // A key press, including a Short_Press on a card, types nothing (R12.5).
             expect(calls.length).toBe(before);
             continue;
           }
-          const outcome: SendOutcome = await send.send(action.cmd);
+          if (action.kind === "press") {
+            const state = voice.state();
+            recTarget = state.kind === "rec" && clock - state.since < 120_000 ? state.sessionId : null;
+            expectedCmd = recTarget === null ? { name: "voice" } : { name: "enter" };
+            lastOutcome = null;
+            const closedBefore = closed;
+            await (drawerWithVoice.onPress(action.keyId, nav) as Promise<FlowResult> | FlowResult);
+            // The drawer stays open after Voice (R25.3).
+            expect(closed).toBe(closedBefore);
+            expect(lastOutcome).not.toBeNull();
+            outcome = lastOutcome!;
+            // REC only for the session the `/voice` went to; the stop Enter returns to normal;
+            // a refusal keeps the state, except a recording session that has ended.
+            const after = voice.state();
+            if (outcome.kind === "sent") {
+              expect(after).toEqual(
+                recTarget === null ? { kind: "rec", sessionId: outcome.sessionId, since: clock } : { kind: "normal" },
+              );
+            } else if (recTarget === null) {
+              expect(after.kind).toBe("normal");
+            } else {
+              expect(after.kind).toBe(outcome.reason === "lease-gone" ? "normal" : "rec");
+            }
+          } else {
+            expectedCmd = action.cmd;
+            outcome = await send.send(action.cmd);
+          }
           const made = calls.slice(before);
           expect(made.length).toBeLessThanOrEqual(1);
           const call = made[0];
@@ -207,7 +286,9 @@ describe("Only Fixed_Commands are typed", () => {
           }
           // Only a Fixed_Command, unchanged (R17.1, R17.2).
           expect(isFixedCommand(call.cmd)).toBe(true);
-          expect(call.cmd).toEqual(action.cmd);
+          expect(call.cmd).toEqual(expectedCmd);
+          // The Voice stop Enter goes only to the recording session (R18.3).
+          if (recTarget !== null) expect(outcome.sessionId).toBe(recTarget);
           // The target is a Live_CLI_Session of the snapshot, never a Tangent_Child (R7.20).
           const sessionId = outcome.sessionId;
           expect(sessionId).not.toBeNull();

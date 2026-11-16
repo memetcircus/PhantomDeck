@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { TERMINAL_BUNDLE_IDS } from "../src/mac/scripts";
-import { chooseSendTarget, guardDecision, type LiveView } from "../src/model/guard";
+import { chooseSendTarget, forcedSendTarget, guardDecision, type LiveView } from "../src/model/guard";
 
 const ITERM = TERMINAL_BUNDLE_IDS.iterm2;
 const TERM = TERMINAL_BUNDLE_IDS.terminal;
@@ -68,5 +68,17 @@ describe("guardDecision (R16.4 to R16.7)", () => {
     expect(guardDecision({ ...base, target: { ...target, app: null } })).toBe("wrong-app");
     expect(guardDecision({ ...base, frontTty: "ttys002" })).toBe("wrong-tab");
     expect(guardDecision({ ...base, frontTty: null })).toBe("wrong-tab");
+  });
+});
+
+describe("forcedSendTarget (Voice stop step)", () => {
+  const live = [view(A, { tty: "ttys001" }), view(B, { tty: "ttys002", activityMs: 30 })];
+  it("is the forced session: front when its tab is in front, else focus", () => {
+    expect(forcedSendTarget({ bundleId: ITERM, tty: "ttys001" }, live, A)).toEqual({ kind: "front", target: live[0] });
+    expect(forcedSendTarget({ bundleId: ITERM, tty: "ttys002" }, live, A)).toEqual({ kind: "focus", target: live[0] });
+    expect(forcedSendTarget({ bundleId: "com.apple.finder", tty: "ttys001" }, live, A)).toEqual({ kind: "focus", target: live[0] });
+  });
+  it("is none when the session is no longer live", () => {
+    expect(forcedSendTarget({ bundleId: ITERM, tty: "ttys001" }, live, C)).toEqual({ kind: "none" });
   });
 });

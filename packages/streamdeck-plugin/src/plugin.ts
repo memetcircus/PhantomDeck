@@ -107,6 +107,8 @@ const cliDrawer = installPluginCliDrawer({
   timer: nodeTimer,
   now: () => Date.now(),
   frameUri: statsFrameUri,
+  // The `voice` art under the CLI Voice key's REC image, read once.
+  voiceArtUri: createStatsFrameLoader((path) => readFileSync(path), join(generatedKeysDir(pluginDir), "voice.png")),
 });
 
 const readScene = (path: string): Uint8Array => readFileSync(join(generatedScenesDir(pluginDir), path));

@@ -1,8 +1,10 @@
 import { homedir } from "node:os";
+import { normalTileSvg, valueLine } from "@phantomdeck/core";
 import type { CliDrawerDeps, CliDrawerHandle, CliWatchPorts } from "./index";
 import { createCliDrawer, createFreshLive, createSendPipeline, type SendPipeline } from "./drawer/cli-drawer";
 import { createCardPressFlow } from "./drawer/card-press";
-import { createCardRenderer } from "./drawer/card-renderer";
+import { createCardRenderer, voiceRecSvg } from "./drawer/card-renderer";
+import { createVoiceKey, type VoiceKey } from "./drawer/voice-key";
 import { type CliLog, createCliLog } from "./drawer/logging";
 import { createNewSessionFlow } from "./drawer/new-session";
 import { createSlotView } from "./drawer/slot-view";
@@ -39,6 +41,25 @@ export function createWatcherFromPorts(
     ...(watch.listTabs === undefined ? {} : { listTabs: watch.listTabs }),
     log,
   });
+}
+
+const svgUri = (svg: string): string => `data:image/svg+xml;base64,${Buffer.from(svg, "utf8").toString("base64")}`;
+
+/**
+ * The Voice key images, each built once: `REC` over the `voice` art, and the
+ * normal image the key gets back while the drawer is shown (the art, else a
+ * `Voice` tile with the bone frame).
+ */
+export function voiceImages(
+  artUri: () => string | undefined,
+  frameUri: () => string | undefined,
+): { recImage: () => string; normalImage: () => string } {
+  let rec: string | undefined;
+  let normal: string | undefined;
+  return {
+    recImage: () => (rec ??= svgUri(voiceRecSvg(artUri(), frameUri()))),
+    normalImage: () => (normal ??= artUri() ?? svgUri(normalTileSvg(valueLine("Voice", 24, 72, 80), frameUri()))),
+  };
 }
 
 /**
@@ -93,6 +114,10 @@ export function installCliDrawer(deps: CliDrawerDeps): CliDrawerHandle {
           notify: deps.notify,
           log,
         });
+  const voice: VoiceKey | undefined =
+    send === undefined || watcher === undefined
+      ? undefined
+      : createVoiceKey({ send, now: deps.now, watcher, ...voiceImages(deps.voiceArtUri ?? (() => undefined), frameUri) });
   deps.registry.contributeDrawer(
     createCliDrawer({
       ...(newSession === undefined ? {} : { newSession }),
@@ -100,6 +125,7 @@ export function installCliDrawer(deps: CliDrawerDeps): CliDrawerHandle {
       ...(slots === undefined ? {} : { slots }),
       ...(cardPress === undefined ? {} : { cardPress }),
       ...(send === undefined ? {} : { send }),
+      ...(voice === undefined ? {} : { voice }),
     }),
   );
   return {

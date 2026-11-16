@@ -36,6 +36,7 @@ import {
   normalTileSvg,
   valueLine,
 } from "@phantomdeck/core";
+// `escapeXml` runs inside `valueLine`, so the REC label is escaped like every card line.
 import type { CardState } from "../model/order";
 
 /** Fallback card name when the session has no title and no folder (R10.2). */
@@ -175,6 +176,43 @@ export function buildCardFrames(spec: CardSpec, frameUri: string | undefined): C
     return svg;
   });
   return { frames, animated: new Set(frames).size > 1 };
+}
+
+/** Label of the Voice key while it records (R8.5, design "Card rendering"). */
+export const REC_LABEL = "REC";
+export const REC_FONT_SIZE = 24;
+/** REC label baseline and left edge; the red dot sits left of it. */
+export const REC_Y = 121;
+export const REC_X = 56;
+export const REC_DOT = { cx: 42, cy: 113, r: 8, fill: "#ff2a2a" } as const;
+/** Red tint over the inner area of the art; the band hides the art's `Voice` lettering. */
+export const REC_TINT = { fill: "#ff1a1a", opacity: 0.4 } as const;
+export const REC_BAND = { y: 96, height: 30, fill: "#2a0000", opacity: 0.85 } as const;
+/** Inner area of a key frame: the art's vines and the bone frame lie outside it. */
+const INNER = { x: 20, y: 20, size: 104, r: 14 } as const;
+
+/**
+ * The Voice key in its REC state (R18.1): the owner's `voice` art with a red
+ * tint, a dark band, a red dot and a bold white `REC` line. Every overlay
+ * stays inside the frame's inner area and the label inside x 24 to 120, so
+ * nothing is drawn over the art's own frame. Without the art the key is a
+ * red tile with the bone frame drawn last (`normalTileSvg`). One `<text>`
+ * element, no `<tspan>`, no `clip-path`.
+ */
+export function voiceRecSvg(artUri: string | undefined, frameUri: string | undefined): string {
+  const tint = `<rect x="${INNER.x}" y="${INNER.y}" width="${INNER.size}" height="${INNER.size}" rx="${INNER.r}" ry="${INNER.r}" fill="${REC_TINT.fill}" fill-opacity="${REC_TINT.opacity}"/>`;
+  const left = MARQUEE_WINDOW_LEFT;
+  const band = `<rect x="${left}" y="${REC_BAND.y}" width="${WINDOW_WIDTH}" height="${REC_BAND.height}" rx="6" ry="6" fill="${REC_BAND.fill}" fill-opacity="${REC_BAND.opacity}"/>`;
+  const dot = `<circle cx="${REC_DOT.cx}" cy="${REC_DOT.cy}" r="${REC_DOT.r}" fill="${REC_DOT.fill}"/>`;
+  const label = valueLine(REC_LABEL, REC_FONT_SIZE, REC_X, REC_Y, "start");
+  const overlay = tint + band + dot + label;
+  if (artUri === undefined) return normalTileSvg(overlay, frameUri);
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="144" height="144" viewBox="0 0 144 144">` +
+    `<image x="0" y="0" width="144" height="144" href="${artUri}" xlink:href="${artUri}"/>` +
+    overlay +
+    `</svg>`
+  );
 }
 
 export interface CardRendererOptions {

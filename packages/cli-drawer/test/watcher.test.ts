@@ -145,6 +145,19 @@ describe("CliWatcher discovery", () => {
     expect(s.timer.clearInterval).toHaveBeenCalledWith(1);
   });
 
+  it("calls poll listeners after every poll, also when nothing changed, after the change listeners (Voice ticks)", async () => {
+    const s = setup();
+    const order: string[] = [];
+    s.watcher.subscribe(() => order.push("change"));
+    const off = s.watcher.subscribePolls(() => order.push("poll"));
+    await s.watcher.poll();
+    await s.watcher.poll();
+    expect(order).toEqual(["change", "poll", "poll"]);
+    off();
+    await s.watcher.poll();
+    expect(order).toHaveLength(3);
+  });
+
   it("closed drawer: reads only leases, ps, CLI_Lease session.json and group members' messages.jsonl; the child gets no card", async () => {
     const s = setup();
     s.watcher.start();

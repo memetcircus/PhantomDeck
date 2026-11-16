@@ -7,6 +7,7 @@ import type { TerminalPort } from "../mac/terminal-port";
 import type { FixedCommand } from "../model/commands";
 import {
   chooseSendTarget,
+  forcedSendTarget,
   type FrontTab,
   type GuardFailure,
   guardDecision,
@@ -19,6 +20,7 @@ import type { CliLog } from "./logging";
 import type { NewSessionFlow } from "./new-session";
 import { type CliNotice, type CliNotify, notifyCli } from "./notifications";
 import { EMPTY_SLOT_IMAGE, type SlotView } from "./slot-view";
+import type { VoiceKey } from "./voice-key";
 import type { CliSnapshot } from "./watcher";
 
 const IGNORED: FlowResult = { feedback: "ignored" };
@@ -68,9 +70,19 @@ export interface SendPipelineDeps {
   log: CliLog;
 }
 
+export interface SendOptions {
+  /**
+   * Force the Send_Target to this Live_CLI_Session (the Voice stop step goes
+   * to the recording session, design "Voice toggle"). Its tab is focused when
+   * it is not the Front_Tab. A session that is no longer live refuses
+   * `lease-gone`.
+   */
+  readonly target?: string;
+}
+
 export interface SendPipeline {
   /** Choose the Send_Target, run the Send_Guard and type one Fixed_Command (R16, R17). */
-  send(cmd: FixedCommand): Promise<SendOutcome>;
+  send(cmd: FixedCommand, options?: SendOptions): Promise<SendOutcome>;
 }
 
 /** The notice for a GuardFailure (design "Notifications"). */
@@ -159,7 +171,7 @@ export function createSendPipeline(deps: SendPipelineDeps): SendPipeline {
     return refuse(cmd, "tab-not-found", target.sessionId, { kind: "tabNotFound" });
   }
 
-  async function run(cmd: FixedCommand): Promise<SendOutcome> {
+  async function run(cmd: FixedCommand, options: SendOptions): Promise<SendOutcome> {
     const live: LiveView[] = deps.snapshot().live.map((s) => ({
       sessionId: s.sessionId,
       tty: s.tty,
@@ -168,8 +180,12 @@ export function createSendPipeline(deps: SendPipelineDeps): SendPipeline {
       app: s.app,
     }));
     const first = await front(cmd, null);
-    const choice = chooseSendTarget(first, live);
-    if (choice.kind === "none") return refuse(cmd, "no-session", null, { kind: "noSession" });
+    const forced = options.target;
+    const choice = forced === undefined ? chooseSendTarget(first, live) : forcedSendTarget(first, live, forced);
+    if (choice.kind === "none") {
+      if (forced !== undefined) return refuse(cmd, "lease-gone", forced, guardNotice("lease-gone"));
+      return refuse(cmd, "no-session", null, { kind: "noSession" });
+    }
     const target = choice.target;
     const tty = target.tty;
     if (tty === null) return refuse(cmd, "no-tty", target.sessionId, guardNotice("no-tty"));
@@ -211,14 +227,14 @@ export function createSendPipeline(deps: SendPipelineDeps): SendPipeline {
   }
 
   return {
-    async send(cmd) {
+    async send(cmd, options = {}) {
       if (busy) {
         log.command("cli send refused (busy)", cmd, "debug");
         return { kind: "refused", reason: "busy", sessionId: null };
       }
       busy = true;
       try {
-        return await run(cmd);
+        return await run(cmd, options);
       } catch (error) {
         if (error instanceof Refused) return error.outcome;
         log.warn("cli send: unexpected failure");
@@ -258,38 +274,45 @@ export interface CliDrawerHandlers {
   cardPress?: CardPressFlow;
   /**
    * The command send pipeline (task 4.1). The command keys use it from their
-   * own tasks (Voice 4.2, Compact 5.1, Tangent 6.1, Model 7.2); no key does yet.
+   * own tasks (Voice 4.2, Compact 5.1, Tangent 6.1, Model 7.2).
    */
   send?: SendPipeline;
+  /** The Voice key over the send pipeline (task 4.2). Without it the key is ignored. */
+  voice?: VoiceKey;
 }
 
 /**
  * The Kiro_CLI_Drawer contribution. New Session runs its flow and keeps the
- * drawer open; Voice, Model, Compact and Tangent get their handlers in their
- * own steps. The Session_Slots show the watcher's cards; a live card press
+ * drawer open; Voice toggles `/voice` and keeps the drawer open (task 4.2);
+ * Model, Compact and Tangent get their handlers in their own steps. The Session_Slots show the watcher's cards; a live card press
  * focuses its terminal tab and keeps the drawer open (task 2.22).
  */
 export function createCliDrawer(handlers: CliDrawerHandlers = {}): DrawerContribution {
-  const { slots } = handlers;
+  const { slots, voice } = handlers;
   return {
     drawer: CLI_DRAWER,
     page: CLI_DRAWER_PAGE,
     onPress(keyId: string, nav: DrawerNav): Promise<FlowResult> | FlowResult {
       if (keyId === CLI_KEY.newSession && handlers.newSession !== undefined) return handlers.newSession.press();
+      if (keyId === CLI_KEY.voice && voice !== undefined) return voice.press();
       if (slotIds.has(keyId) && handlers.cardPress !== undefined) return handlers.cardPress.press(keyId, nav);
       return IGNORED;
     },
     imageFor(keyId: string): string | undefined {
-      // Slots draw their card or the empty tile; every other key falls through to its art or placeholder.
+      // Slots draw their card or the empty tile; Voice draws REC while recording;
+      // every other key falls through to its art or placeholder.
+      if (keyId === CLI_KEY.voice) return voice?.imageFor();
       if (!slotIds.has(keyId)) return undefined;
       return slots === undefined ? EMPTY_SLOT_IMAGE : slots.imageFor(keyId);
     },
     onShow(_view, surface): void {
       slots?.show(surface);
+      voice?.show(surface);
       handlers.onDrawerOpen?.(true);
     },
     onHide(): void {
       slots?.hide();
+      voice?.hide();
       handlers.onDrawerOpen?.(false);
     },
   };
