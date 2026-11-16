@@ -163,17 +163,52 @@ Rules for each entry:
 
 ## C5: focus by tty and first-run permissions
 
-- Status: pending
+- Status: done (focus by tty). The first-run prompts were not observed;
+  see the result.
 - Open question: 5
 - Check: focus by tty on real windows: iTerm2 with two windows and split
   panes, and Terminal.app with two tabs. Also record the first-run
   Automation and Accessibility prompts on a fresh permission state.
-- Date:
-- Kiro IDE version:
-- kiro-cli version:
-- Terminal version:
-- Steps:
+- Date: 2026-11-16 (Mon Nov 16 2026, +03)
+- Kiro IDE version: 1.4.178
+- kiro-cli version: 3.3.0
+- Terminal version: iTerm2 3.7.7 and Terminal.app 2.15
+- Method: `npm run cli-check -- listTtys <app>` and
+  `npm run cli-check -- focusTty <app> <tty>` (`scripts/cli-check.ts`,
+  commit 540cd0c). The script calls the real TerminalPort JXA scripts from
+  tasks 2.15 and 2.16.
+- Steps (owner):
+  1. iTerm2: window A split into two panes (Cmd+D), plus window B
+     (Cmd+N).
+  2. Terminal.app: one window with two tabs, plus one older window.
+  3. Each pane and tab showed its `tty`.
+  4. Another app was frontmost before each focus test.
+- Results:
+
+  | Call | Output | Owner check |
+  | --- | --- | --- |
+  | `listTtys iterm2` | 3 ttys: `ttys009`, `ttys000`, `ttys006` | n/a |
+  | `listTtys terminal` | 3 ttys: `ttys011`, `ttys002`, `ttys010` | n/a |
+  | `focusTty iterm2 ttys006` | `focused` | pane in front |
+  | `focusTty iterm2 ttys009` | `focused` | pane in front |
+  | `focusTty iterm2 ttys000` | `focused` | pane in front |
+  | `focusTty terminal ttys010` | `focused` | tab in front |
+  | `focusTty terminal ttys011` | `focused` | tab in front |
+
+  Each call returned within a few seconds. The iTerm2 calls cover a
+  background window and both halves of a split pane. The Terminal.app
+  calls cover another tab and another window.
 - Result:
+  - Focus by tty works on real windows in iTerm2 3.7.7 and Terminal.app
+    2.15 for split panes, background windows and tabs.
+  - No macOS permission prompt appeared. The host already had Automation
+    permission for these apps from earlier tests. First-run prompts on a
+    fresh permission state were NOT observed. That needs
+    `tccutil reset AppleEvents`, which was not run.
+  - A prompt names the launching app, here the dev script's host, not the
+    Stream Deck plugin. The deck-side prompt is checked in the step 2 deck
+    check.
+  - The live card press (task 2.22) can proceed.
 
 ## C6: two kiro-cli processes on one tty
 
