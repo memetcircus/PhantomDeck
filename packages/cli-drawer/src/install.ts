@@ -1,4 +1,5 @@
 import { homedir } from "node:os";
+import { join } from "node:path";
 import { normalTileSvg, valueLine } from "@phantomdeck/core";
 import type { CliDrawerDeps, CliDrawerHandle, CliWatchPorts } from "./index";
 import { createCliDrawer, createFreshLive, createSendPipeline, type SendPipeline } from "./drawer/cli-drawer";
@@ -10,10 +11,12 @@ import { createNewSessionFlow } from "./drawer/new-session";
 import { createSlotView } from "./drawer/slot-view";
 import { type CliWatcher, createCliWatcher } from "./drawer/watcher";
 import { createLeaseReader, type LeaseReader, processIsAlive } from "./io/lease-reader";
-import { createLogTracker } from "./io/log-tracker";
+import { createLogTracker, type LogTracker } from "./io/log-tracker";
 import { createProcessResolver } from "./io/process-resolver";
 import { createSessionJsonReader } from "./io/session-json";
-import { createSessionLocator } from "./io/session-locator";
+import { createSessionLocator, type SessionLocator } from "./io/session-locator";
+import { createHoldStopFlow, type HoldStopDeps } from "./drawer/hold-stop";
+import { EMPTY_LOG_STATE } from "./model/log-records";
 
 /** Build the `CliWatcher` over the watch ports. */
 export function createWatcherFromPorts(
@@ -27,16 +30,17 @@ export function createWatcherFromPorts(
     log,
     ...(watch.isAlive === undefined ? {} : { isAlive: watch.isAlive }),
   }),
+  shared: { locator?: SessionLocator; logs?: LogTracker } = {},
 ): CliWatcher {
   const { fs } = watch;
   return createCliWatcher({
     timer: deps.timer,
     now: deps.now,
     leases,
-    locator: createSessionLocator({ fs, home }),
+    locator: shared.locator ?? createSessionLocator({ fs, home }),
     sessionJson: createSessionJsonReader({ fs, log }),
     processes: createProcessResolver({ now: deps.now, exec: watch.exec, log }),
-    logs: createLogTracker({ fs: watch.logFs, log }),
+    logs: shared.logs ?? createLogTracker({ fs: watch.logFs, log }),
     fs,
     ...(watch.listTabs === undefined ? {} : { listTabs: watch.listTabs }),
     log,
@@ -91,14 +95,26 @@ export function installCliDrawer(deps: CliDrawerDeps): CliDrawerHandle {
     watch === undefined
       ? undefined
       : createLeaseReader({ fs: watch.fs, home, log, ...(watch.isAlive === undefined ? {} : { isAlive: watch.isAlive }) });
+  // One locator and one LogTracker for the watcher and the Fresh_Log_Read (R32.6).
+  const locator = watch === undefined ? undefined : createSessionLocator({ fs: watch.fs, home });
+  const logs = watch === undefined ? undefined : createLogTracker({ fs: watch.logFs, log });
   const watcher =
-    watch === undefined || leases === undefined ? undefined : createWatcherFromPorts(watch, deps, home, log, leases);
+    watch === undefined || leases === undefined
+      ? undefined
+      : createWatcherFromPorts(watch, deps, home, log, leases, {
+          ...(locator === undefined ? {} : { locator }),
+          ...(logs === undefined ? {} : { logs }),
+        });
   const frameUri = deps.frameUri ?? (() => undefined);
   const slots = watcher === undefined ? undefined : createSlotView({ watcher, renderer: createCardRenderer({ frameUri }) });
   const cardPress =
     ports === undefined || watcher === undefined
       ? undefined
       : createCardPressFlow({ snapshot: () => watcher.snapshot(), terminal: ports.terminal, notify: deps.notify, log });
+  const delay = (ms: number): Promise<void> =>
+    new Promise<void>((resolve) => {
+      deps.timer.setTimeout(resolve, ms);
+    });
   const send: SendPipeline | undefined =
     ports?.keystroke === undefined || watcher === undefined || leases === undefined
       ? undefined
@@ -107,10 +123,40 @@ export function installCliDrawer(deps: CliDrawerDeps): CliDrawerHandle {
           terminal: ports.terminal,
           keystroke: ports.keystroke,
           liveNow: createFreshLive(leases, () => watcher.snapshot(), watch?.isAlive ?? processIsAlive),
-          delay: (ms) =>
-            new Promise<void>((resolve) => {
-              deps.timer.setTimeout(resolve, ms);
-            }),
+          delay,
+          notify: deps.notify,
+          log,
+        });
+  // Fresh_Log_Read: the parent's and each Tangent_Child's messages.jsonl, read now (R32.6).
+  const freshLogs: HoldStopDeps["freshLogs"] | undefined =
+    locator === undefined || logs === undefined
+      ? undefined
+      : async (session) => {
+          const ids = [session.sessionId, ...session.children.map((c) => c.sessionId)];
+          const dirs = await Promise.all(ids.map((id) => locator.locate(id)));
+          const paths = dirs.map((dir) => (dir === null ? null : join(dir, "messages.jsonl")));
+          const states = await logs.refresh(paths.filter((p): p is string => p !== null));
+          let k = 0;
+          return paths.map((p) => (p === null ? EMPTY_LOG_STATE : states[k++]!));
+        };
+  const holdStop =
+    ports?.keystroke === undefined ||
+    watcher === undefined ||
+    leases === undefined ||
+    cardPress === undefined ||
+    slots === undefined ||
+    freshLogs === undefined
+      ? undefined
+      : createHoldStopFlow({
+          snapshot: () => watcher.snapshot(),
+          terminal: ports.terminal,
+          keystroke: ports.keystroke,
+          liveNow: createFreshLive(leases, () => watcher.snapshot(), watch?.isAlive ?? processIsAlive),
+          freshLogs,
+          shortPress: cardPress,
+          flash: (keyId) => slots.flash(keyId),
+          delay,
+          now: deps.now,
           notify: deps.notify,
           log,
         });
@@ -124,6 +170,7 @@ export function installCliDrawer(deps: CliDrawerDeps): CliDrawerHandle {
       ...(watcher === undefined ? {} : { onDrawerOpen: (open: boolean) => watcher.setDrawerOpen(open) }),
       ...(slots === undefined ? {} : { slots }),
       ...(cardPress === undefined ? {} : { cardPress }),
+      ...(holdStop === undefined ? {} : { holdStop }),
       ...(send === undefined ? {} : { send }),
       ...(voice === undefined ? {} : { voice }),
     }),

@@ -16,7 +16,7 @@ import {
   scanTmpAndLogFiles,
   scanWorkDispatch,
 } from "./helpers/source-scan";
-import { CHOOSE_FOLDER, FOCUS_TTY, FRONT_TAB, LIST_TTYS, OPEN_WINDOW, SEND_FIXED } from "../src/mac/scripts";
+import { CHOOSE_FOLDER, FOCUS_TTY, FRONT_TAB, LIST_TTYS, OPEN_WINDOW, SEND_FIXED, SEND_INTERRUPT } from "../src/mac/scripts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, "../../..");
@@ -228,13 +228,16 @@ describe("static script text only in mac/scripts.ts (R27.2, R27.3)", () => {
     ]);
   });
 
-  it("flags keystroke( and keyCode( everywhere except inside SEND_FIXED in mac/scripts.ts", () => {
+  it("flags keystroke( and keyCode( everywhere except inside SEND_FIXED and SEND_INTERRUPT in mac/scripts.ts", () => {
     const src = plantSrc({
       "mac/scripts.ts": [
         "export const SEND_FIXED = {",
         '  iterm2: ["se.keystroke(argv[2]);", "se.keyCode(36);"].join("\\n"),',
         "};",
         'export const S = ["se.keystroke(argv[0]);", "se.keyCode(36);"].join("\\n");',
+        "export const SEND_INTERRUPT = {",
+        "  iterm2: [\"se.keyCode(8, { using: 'control down' });\"].join(\"\\n\"),",
+        "};",
       ].join("\n"),
       "mac/other.ts": "// keystroke( in a comment is fine\nconst k = se.keyCode(36);\n",
       "mac/send.ts": 'const SEND_FIXED = "se.keystroke(x)";\n',
@@ -246,10 +249,16 @@ describe("static script text only in mac/scripts.ts (R27.2, R27.3)", () => {
     ]);
   });
 
-  it("the real SEND_FIXED holds the keystroke calls and no other constant does", () => {
+  it("the real SEND_FIXED and SEND_INTERRUPT hold the keystroke calls and no other constant does", () => {
     for (const app of ["iterm2", "terminal"] as const) {
       expect(SEND_FIXED[app]).toMatch(/\bkeystroke\(/);
       expect(SEND_FIXED[app].match(/\bkeyCode\(/g)).toHaveLength(1);
+      // One Ctrl+C, no text and no Enter (R32.9).
+      expect(SEND_INTERRUPT[app]).not.toMatch(/\bkeystroke\s*\(/);
+      expect(SEND_INTERRUPT[app].match(/\bkeyCode\s*\(/g)).toHaveLength(1);
+      expect(SEND_INTERRUPT[app]).toContain("se.keyCode(8, { using: 'control down' });");
+      expect(SEND_INTERRUPT[app]).not.toContain("keyCode(36)");
+      expect(SEND_INTERRUPT[app]).not.toContain("${");
       for (const other of [FRONT_TAB, LIST_TTYS, FOCUS_TTY, OPEN_WINDOW]) {
         expect(other[app]).not.toMatch(/\bkeystroke\s*\(|\bkeyCode\s*\(/);
       }

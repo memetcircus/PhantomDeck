@@ -351,7 +351,7 @@ async function runWorld(w: World) {
   for (const key of SLOT_KEY_IDS) {
     const img = contribution.imageFor?.(key);
     if (img !== undefined) images.push(img);
-    await contribution.onPress(key, nav);
+    await contribution.onRelease?.(key, nav, { heldMs: 100, held: false });
   }
   await contribution.onPress(CLI_KEY.newSession, nav);
   contribution.onHide?.();

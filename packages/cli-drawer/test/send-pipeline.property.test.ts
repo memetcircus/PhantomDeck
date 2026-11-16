@@ -5,8 +5,10 @@
  *
  * Voice (task 4.2) is a real key here: its presses go through the real Voice
  * key and the drawer, and watcher events (ticks with a moving clock, session
- * endings) reach it between presses. Later tasks add their keys: slot holds
- * (4.5), Compact (5.1), Tangent (6.1), Model cards and paging (7.2), past
+ * endings) reach it between presses. Slot keys (task 4.5) act at key-up: a
+ * press is a Short_Press through `onRelease`, a hold runs `onHold` of the real
+ * hold-stop flow, whose `sendInterrupt` is the only other keystroke call.
+ * Later tasks add their keys: Compact (5.1), Tangent (6.1), Model cards and paging (7.2), past
  * cards (9.1). Until then the `send` actions stand for the command sends
  * those keys will make.
  */
@@ -15,7 +17,8 @@ import { describe, expect, it } from "vitest";
 import { createSilentLogger, type DrawerNav, type FlowResult } from "@phantomdeck/core";
 import { createCardPressFlow } from "../src/drawer/card-press";
 import { createCliDrawer, createSendPipeline, type SendOutcome } from "../src/drawer/cli-drawer";
-import { CLI_DRAWER_PAGE, CLI_KEY } from "../src/drawer/layout";
+import { CLI_DRAWER_PAGE, CLI_KEY, SLOT_KEY_IDS } from "../src/drawer/layout";
+import { createHoldStopFlow } from "../src/drawer/hold-stop";
 import { createCliLog } from "../src/drawer/logging";
 import { createNewSessionFlow } from "../src/drawer/new-session";
 import { createVoiceKey } from "../src/drawer/voice-key";
@@ -28,11 +31,14 @@ import type { FrontTabResult } from "../src/mac/terminal-port";
 import { type FixedCommand, isFixedCommand, type ModelId } from "../src/model/commands";
 import { type GuardFailure, guardDecision, terminalAppForBundle } from "../src/model/guard";
 import { EMPTY_LOG_STATE } from "../src/model/log-records";
+import { fillSlots } from "../src/model/order";
 
 const ID = (n: number) => `sess_0000000${n}-0000-4000-8000-000000000000`;
 const TTYS = ["ttys001", "ttys002", "ttys003"];
 const APPS: TerminalApp[] = ["iterm2", "terminal"];
 const KEY_IDS = CLI_DRAWER_PAGE.map((k) => k.id);
+/** The slot cards in fillSlots order (live sessions only; past cards arrive with task 9.1). */
+const fillSlotsOf = (sessions: readonly LiveSession[]) => fillSlots<LiveSession>([...sessions]);
 
 type PortAnswer<T> = T | "permission" | "error";
 
@@ -45,11 +51,15 @@ interface World {
   liveNowExtra: { sessionId: string; tty: string | null }[];
   send: PortAnswer<"sent" | GuardFailure>;
   folder: string | "cancelled";
+  /** Fresh_Log_Read: an Open_Turn in the held card's group. */
+  openTurn: boolean;
 }
 
 type Action =
   | { kind: "press"; keyId: string; world: World }
   | { kind: "send"; cmd: FixedCommand; world: World }
+  /** A Hold_Gesture on a slot key: `onHold`, then `onRelease` with `held: true`. */
+  | { kind: "hold"; keyId: string; world: World }
   /** A watcher poll: the clock moves on, the sessions not in the next world end. */
   | { kind: "poll"; advanceMs: number; world: World };
 
@@ -93,6 +103,26 @@ const worldArb: fc.Arbitrary<World> = fc.record({
   liveNowExtra: fc.array(fc.record({ sessionId: fc.integer({ min: 0, max: 9 }).map(ID), tty: ttyArb }), { maxLength: 2 }),
   send: answer(fc.constantFrom("sent" as const, "not-terminal" as const, "wrong-app" as const, "wrong-tab" as const)),
   folder: fc.constantFrom("cancelled", "/Users/tester/Projects/app"),
+  openTurn: fc.boolean(),
+});
+
+/**
+ * A world in which a hold on slot 1 can pass every check: the front tab is the
+ * first session's tab, focus works, the lease is live and a turn is open.
+ * The card state, the tty, the ambiguous flag and the send result stay random.
+ */
+const verifiedHoldWorldArb: fc.Arbitrary<World> = worldArb.map((w) => {
+  const first = w.sessions[0];
+  if (first === undefined) return w;
+  return {
+    ...w,
+    fronts: [{ bundleId: TERMINAL_BUNDLE_IDS[first.app ?? "iterm2"], tty: first.tty }],
+    running: [...APPS],
+    focus: { iterm2: "focused", terminal: "focused" },
+    liveNowDrop: [false, false, false, false],
+    liveNowExtra: [],
+    openTurn: true,
+  };
 });
 
 const cmdArb: fc.Arbitrary<FixedCommand> = fc.oneof(
@@ -106,6 +136,8 @@ const actionArb: fc.Arbitrary<Action> = fc.oneof(
   fc.record({ kind: fc.constant("press" as const), keyId: fc.constant(CLI_KEY.voice), world: worldArb }),
   fc.record({ kind: fc.constant("poll" as const), advanceMs: fc.constantFrom(0, 2000, 60_000, 120_000), world: worldArb }),
   fc.record({ kind: fc.constant("send" as const), cmd: cmdArb, world: worldArb }),
+  fc.record({ kind: fc.constant("hold" as const), keyId: fc.constantFrom(...SLOT_KEY_IDS.slice(0, 5)), world: worldArb }),
+  fc.record({ kind: fc.constant("hold" as const), keyId: fc.constant(SLOT_KEY_IDS[0]!), world: verifiedHoldWorldArb }),
 );
 
 function fail(a: "permission" | "error"): Error {
@@ -120,6 +152,7 @@ const resolve = <T>(a: PortAnswer<T>): T => {
 
 interface KeystrokeCall {
   action: number;
+  kind: "fixed" | "interrupt";
   cmd: unknown;
   expect: SendExpectation;
   lastFront: FrontTabResult | null;
@@ -131,6 +164,7 @@ describe("Only Fixed_Commands are typed", () => {
   // **Validates: Requirements 12.5, 16.4, 17.1, 17.2, 17.3, 18.7, 29.4**
   it("every keystroke call carries a Fixed_Command, at most one per action, never from a key press, only after a guard pass", async () => {
     let typedAtAll = 0;
+    let interruptsAtAll = 0;
     await fc.assert(
       fc.asyncProperty(fc.array(actionArb, { minLength: 1, maxLength: 12 }), async (actions) => {
         let world: World = actions[0]!.world;
@@ -156,25 +190,49 @@ describe("Only Fixed_Commands are typed", () => {
         };
         const notify = async () => {};
         const log = createCliLog(createSilentLogger());
+        let clock = 1_000_000;
         const settings: CliSettings = { preferredTerminal: "iterm2" };
+        const liveNow = async () => {
+          const r = [
+            ...world.sessions.filter((_, i) => !world.liveNowDrop[i]).map((s) => ({ sessionId: s.sessionId, tty: s.tty })),
+            ...world.liveNowExtra,
+          ];
+          lastLiveNow = r;
+          return r;
+        };
         const send = createSendPipeline({
           snapshot,
           terminal,
           keystroke: {
             sendFixed: async (cmd, expect) => {
-              calls.push({ action: current, cmd, expect, lastFront, lastLiveNow });
+              calls.push({ action: current, kind: "fixed", cmd, expect, lastFront, lastLiveNow });
               return resolve(world.send);
             },
           },
-          liveNow: async () => {
-            const r = [
-              ...world.sessions.filter((_, i) => !world.liveNowDrop[i]).map((s) => ({ sessionId: s.sessionId, tty: s.tty })),
-              ...world.liveNowExtra,
-            ];
-            lastLiveNow = r;
-            return r;
-          },
+          liveNow,
           delay: async () => {},
+          notify,
+          log,
+        });
+        const cardPressFlow = createCardPressFlow({ snapshot, terminal, notify, log });
+        const holdStop = createHoldStopFlow({
+          snapshot,
+          terminal,
+          keystroke: {
+            sendInterrupt: async (expect) => {
+              calls.push({ action: current, kind: "interrupt", cmd: null, expect, lastFront, lastLiveNow });
+              return resolve(world.send);
+            },
+          },
+          liveNow,
+          freshLogs: async (s) =>
+            [s.sessionId, ...s.children.map((c) => c.sessionId)].map(() =>
+              world.openTurn ? { openApprovals: new Set<string>(), lastTurn: "turn_start" as const } : EMPTY_LOG_STATE,
+            ),
+          shortPress: cardPressFlow,
+          flash: () => {},
+          delay: async () => {},
+          now: () => clock,
           notify,
           log,
         });
@@ -189,10 +247,10 @@ describe("Only Fixed_Commands are typed", () => {
             home: "/Users/tester",
             isDirectory: async () => true,
           }),
-          cardPress: createCardPressFlow({ snapshot, terminal, notify, log }),
+          cardPress: cardPressFlow,
+          holdStop,
           send,
         });
-        let clock = 1_000_000;
         let lastOutcome: SendOutcome | null = null;
         const recorded = {
           send: async (cmd: FixedCommand, o?: { target?: string }) => {
@@ -244,8 +302,39 @@ describe("Only Fixed_Commands are typed", () => {
           let outcome: SendOutcome;
           let expectedCmd: FixedCommand;
           let recTarget: string | null = null;
+          if (action.kind === "hold") {
+            await drawer.onHold!(action.keyId, nav);
+            await drawer.onRelease!(action.keyId, nav, { heldMs: 1000, held: true });
+            const made = calls.slice(before);
+            // At most one keystroke call per hold, and only the Interrupt_Key (R32.9).
+            expect(made.length).toBeLessThanOrEqual(1);
+            const call = made[0];
+            if (call === undefined) continue;
+            expect(call.kind).toBe("interrupt");
+            expect(call.cmd).toBeNull();
+            // Only for the held live working or waiting card's own session, after a guard pass (R32.3, R32.4).
+            const i = SLOT_KEY_IDS.indexOf(action.keyId);
+            const held = fillSlotsOf(world.sessions)[i] ?? null;
+            expect(held).not.toBeNull();
+            expect(["working", "waiting"]).toContain(held!.state);
+            expect(call.expect.tty).toBe(held!.tty);
+            expect(world.openTurn).toBe(true);
+            expect(call.lastFront).not.toBeNull();
+            expect(call.lastLiveNow).not.toBeNull();
+            expect(
+              guardDecision({
+                frontBundleId: call.lastFront!.bundleId,
+                frontTty: call.lastFront!.tty,
+                target: { sessionId: held!.sessionId, tty: call.expect.tty, app: terminalAppForBundle(call.expect.bundleId) },
+                liveNow: call.lastLiveNow!,
+              }),
+            ).toBe("pass");
+            continue;
+          }
           if (action.kind === "press" && action.keyId !== CLI_KEY.voice) {
             await (drawer.onPress(action.keyId, nav) as Promise<FlowResult> | FlowResult);
+            // Slot keys act at key-up: the Short_Press (R32.1).
+            if (SLOT_KEY_IDS.includes(action.keyId)) await drawer.onRelease!(action.keyId, nav, { heldMs: 200, held: false });
             // A key press, including a Short_Press on a card, types nothing (R12.5).
             expect(calls.length).toBe(before);
             continue;
@@ -284,6 +373,8 @@ describe("Only Fixed_Commands are typed", () => {
             expect(outcome.kind).toBe("refused");
             continue;
           }
+          // Command sends never carry the Interrupt_Key.
+          expect(call.kind).toBe("fixed");
           // Only a Fixed_Command, unchanged (R17.1, R17.2).
           expect(isFixedCommand(call.cmd)).toBe(true);
           expect(call.cmd).toEqual(expectedCmd);
@@ -308,12 +399,14 @@ describe("Only Fixed_Commands are typed", () => {
             }),
           ).toBe("pass");
         }
-        expect(calls.every((c) => isFixedCommand(c.cmd))).toBe(true);
+        expect(calls.every((c) => (c.kind === "fixed" ? isFixedCommand(c.cmd) : c.cmd === null))).toBe(true);
         typedAtAll += calls.length;
+        interruptsAtAll += calls.filter((c) => c.kind === "interrupt").length;
       }),
       { numRuns: 200 },
     );
     // The generators reach the keystroke port, so the property is not vacuous.
     expect(typedAtAll).toBeGreaterThan(0);
+    expect(interruptsAtAll).toBeGreaterThan(0);
   });
 });

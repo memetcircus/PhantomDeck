@@ -12,6 +12,7 @@ import {
   LIST_TTYS,
   OPEN_WINDOW,
   SEND_FIXED,
+  SEND_INTERRUPT,
   TERMINAL_BUNDLE_IDS,
 } from "../src/mac/scripts";
 
@@ -256,7 +257,7 @@ function desktop(o: { front: string | null; tty?: string | null | Error }) {
           },
         },
         keystroke: (text: unknown) => calls.push(["keystroke", text]),
-        keyCode: (code: unknown) => calls.push(["keyCode", code]),
+        keyCode: (code: unknown, opts?: unknown) => calls.push(opts === undefined ? ["keyCode", code] : ["keyCode", code, opts]),
       };
     }
     if (name === TERMINAL_BUNDLE_IDS.iterm2) {
@@ -358,6 +359,51 @@ describe("SEND_FIXED", () => {
       ];
       for (const argv of bad) {
         const { out, calls } = runScript(SEND_FIXED[app], argv, desktop({ front: own, tty: "/dev/ttys004" }));
+        expect(out, JSON.stringify(argv)).toEqual({ ok: false, error: "bad-argv" });
+        expect(calls).toEqual([]);
+      }
+    });
+  }
+});
+
+describe("SEND_INTERRUPT", () => {
+  for (const app of ["iterm2", "terminal"] as const) {
+    const own = TERMINAL_BUNDLE_IDS[app];
+    const other = app === "iterm2" ? TERMINAL_BUNDLE_IDS.terminal : TERMINAL_BUNDLE_IDS.iterm2;
+
+    it(`${app}: re-checks front app and tty, then sends exactly one Ctrl+C, no text and no Enter`, () => {
+      for (const tty of ["ttys004", "/dev/ttys004"]) {
+        const { out, calls } = runScript(SEND_INTERRUPT[app], [own, tty], desktop({ front: own, tty: "/dev/ttys004" }));
+        expect(out).toEqual({ result: "sent" });
+        expect(typed(calls)).toEqual([["keyCode", 8, { using: "control down" }]]);
+        expect(calls.findIndex((c) => c[0] === "tty")).toBeLessThan(calls.findIndex((c) => c[0] === "keyCode"));
+      }
+    });
+
+    it(`${app}: a mismatch types nothing and names the reason`, () => {
+      const cases: Array<[{ front: string | null; tty?: string | null | Error }, string]> = [
+        [{ front: "com.apple.finder", tty: "/dev/ttys004" }, "guard-failed:not-terminal"],
+        [{ front: null }, "guard-failed:not-terminal"],
+        [{ front: other, tty: "/dev/ttys004" }, "guard-failed:wrong-app"],
+        [{ front: own, tty: "/dev/ttys005" }, "guard-failed:wrong-tab"],
+        [{ front: own, tty: null }, "guard-failed:wrong-tab"],
+        [{ front: own, tty: new Error("no window") }, "guard-failed:wrong-tab"],
+      ];
+      for (const [world, result] of cases) {
+        const { out, calls } = runScript(SEND_INTERRUPT[app], [own, "ttys004"], desktop(world));
+        expect(out, JSON.stringify(world)).toEqual({ result });
+        expect(typed(calls)).toEqual([]);
+      }
+      const denied = Object.assign(new Error("Not authorized"), { errorNumber: -1743 });
+      expect(() => runScript(SEND_INTERRUPT[app], [own, "ttys004"], desktop({ front: own, tty: denied }))).toThrow(
+        "Not authorized",
+      );
+    });
+
+    it(`${app}: rejects argv that is not this app and a tty, touching nothing`, () => {
+      const bad: unknown[][] = [[], [own], [own, "ttys004", ""], [own, "ttys004", "/voice"], [other, "ttys004"], [own, "??"], [own, 4]];
+      for (const argv of bad) {
+        const { out, calls } = runScript(SEND_INTERRUPT[app], argv, desktop({ front: own, tty: "/dev/ttys004" }));
         expect(out, JSON.stringify(argv)).toEqual({ ok: false, error: "bad-argv" });
         expect(calls).toEqual([]);
       }

@@ -21,7 +21,7 @@
  *   that left their group are deleted.
  * - Logs no path and no line content (R28.2).
  */
-import { isAbsolute } from "node:path";
+import { basename, isAbsolute } from "node:path";
 import type { CliLog } from "../drawer/logging";
 import { EMPTY_LOG_STATE, type LogState, applyRecord, parseLine } from "../model/log-records";
 import { type CliLogFs, createNodeCliFs } from "./cli-fs";
@@ -43,6 +43,16 @@ export interface LogTrackerDeps {
 export interface LogTracker {
   /** The state of the file at `path` (an absolute path). Never throws. */
   read(path: string): Promise<LogState>;
+  /**
+   * Fresh_Log_Read (R32.6): the poll's incremental read of each path, run now,
+   * on the shared cache entry. A poll read of the same path that is already
+   * running is awaited first, then the path is read again, so one path is
+   * never read twice at once and the result sees bytes appended after that
+   * poll's stat. Only absolute `messages.jsonl` paths are read, the files the
+   * poll reads (R26.1); any other path gives the empty state. The states come
+   * back in the order of `paths`. Never throws.
+   */
+  refresh(paths: readonly string[]): Promise<LogState[]>;
   /** Delete every entry whose path is not in `paths`. */
   retain(paths: Iterable<string>): void;
   /** Delete the entry of one path. */
@@ -146,16 +156,28 @@ export function createLogTracker(deps: LogTrackerDeps = {}): LogTracker {
     cache.set(path, e);
     return e.state;
   }
+  function read(path: string): Promise<LogState> {
+    if (!isAbsolute(path)) return Promise.resolve(EMPTY_LOG_STATE);
+    const running = inFlight.get(path);
+    if (running !== undefined) return running;
+    const p = readOnce(path)
+      .catch(() => EMPTY_LOG_STATE)
+      .finally(() => inFlight.delete(path));
+    inFlight.set(path, p);
+    return p;
+  }
+  async function refreshOne(path: string): Promise<LogState> {
+    if (!isAbsolute(path) || basename(path) !== "messages.jsonl") return EMPTY_LOG_STATE;
+    // Wait for every read already running on this path, then read once more.
+    for (let running = inFlight.get(path); running !== undefined; running = inFlight.get(path)) {
+      await running.catch(() => EMPTY_LOG_STATE);
+    }
+    return read(path);
+  }
   return {
-    read(path) {
-      if (!isAbsolute(path)) return Promise.resolve(EMPTY_LOG_STATE);
-      const running = inFlight.get(path);
-      if (running !== undefined) return running;
-      const p = readOnce(path)
-        .catch(() => EMPTY_LOG_STATE)
-        .finally(() => inFlight.delete(path));
-      inFlight.set(path, p);
-      return p;
+    read,
+    refresh(paths) {
+      return Promise.all([...paths].map(refreshOne));
     },
     retain(paths) {
       const keep = new Set(paths);

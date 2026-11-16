@@ -9,14 +9,18 @@
  * nothing on a mismatch. Permission errors map through `mac/errors.ts`
  * (task 1.20) and reach the caller as `OsaPortError`.
  *
- * This port logs nothing; the send pipeline logs the command name only (R28.4).
+ * `sendInterrupt` is the one other typing method: one Ctrl+C for hold to
+ * stop (R32.9) through `SEND_INTERRUPT`, with argv `[bundleId, tty]`.
+ *
+ * This port logs nothing; the send pipeline logs the command name only, and
+ * the hold-stop flow logs `interrupt` only (R28.4).
  */
 import type { ExecPort } from "../io/exec";
 import { buildKeystrokes, type FixedCommand, isFixedCommand } from "../model/commands";
 import { type GuardFailure, isGuardFailure, terminalAppForBundle } from "../model/guard";
 import { normalizeTty } from "../model/process-tree";
 import { OsaPortError, runOsa } from "./osascript";
-import { SEND_FIXED, TERMINAL_BUNDLE_IDS } from "./scripts";
+import { SEND_FIXED, SEND_INTERRUPT, TERMINAL_BUNDLE_IDS } from "./scripts";
 
 /** Where `sendFixed` may type: the Terminal_App bundle id and the tab tty that passed the Send_Guard. */
 export interface SendExpectation {
@@ -32,6 +36,13 @@ export interface KeystrokePort {
    * Throws `OsaPortError` on an osascript failure (permission, timeout).
    */
   sendFixed(cmd: FixedCommand, expect: SendExpectation): Promise<"sent" | GuardFailure>;
+  /**
+   * The Interrupt_Key of hold to stop (R32.9): one Ctrl+C, no text, no Enter,
+   * through `SEND_INTERRUPT` with the same in-script re-check as `sendFixed`.
+   * Returns `sent` or the `GuardFailure` of the re-check. Throws
+   * `OsaPortError` on an osascript failure. Logs name it only `interrupt`.
+   */
+  sendInterrupt(expect: SendExpectation): Promise<"sent" | GuardFailure>;
 }
 
 export interface KeystrokePortDeps {
@@ -63,6 +74,18 @@ export function createKeystrokePort(deps: KeystrokePortDeps): KeystrokePort {
       if (tty === null) return "no-tty";
       const { text } = buildKeystrokes(cmd);
       const out = await runOsa(exec, SEND_FIXED[app], [TERMINAL_BUNDLE_IDS[app], tty, text], {
+        addressed: "System Events",
+      });
+      const result = parseSendResult(out);
+      if (result === null) throw new OsaPortError({ kind: "failed" });
+      return result;
+    },
+    async sendInterrupt(expect) {
+      const app = terminalAppForBundle(expect.bundleId);
+      if (app === null) return "not-terminal";
+      const tty = typeof expect.tty === "string" ? normalizeTty(expect.tty) : null;
+      if (tty === null) return "no-tty";
+      const out = await runOsa(exec, SEND_INTERRUPT[app], [TERMINAL_BUNDLE_IDS[app], tty], {
         addressed: "System Events",
       });
       const result = parseSendResult(out);

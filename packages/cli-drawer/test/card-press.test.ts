@@ -175,13 +175,18 @@ describe("live card press (R12)", () => {
 });
 
 describe("drawer contribution routes slot presses to the card press", () => {
-  it("hands a slot press and its nav to the flow; other keys do not reach it", async () => {
+  it("runs the card press at key-up (Short_Press, R32.1); key-down and other keys do not reach it", async () => {
     const press = vi.fn(async () => ({ feedback: "ok" as const }));
     const drawer = createCliDrawer({ cardPress: { press } });
     const nav: DrawerNav = { close: vi.fn() };
-    await expect(drawer.onPress(SLOT0, nav)).resolves.toEqual({ feedback: "ok" });
+    expect(drawer.holdMsFor?.(SLOT0)).toBe(1000);
+    expect(drawer.holdMsFor?.(CLI_KEY.newSession)).toBeUndefined();
+    expect(await drawer.onPress(SLOT0, nav)).toEqual({ feedback: "ignored" });
+    expect(press).not.toHaveBeenCalled();
+    await expect(drawer.onRelease!(SLOT0, nav, { heldMs: 200, held: false })).resolves.toEqual({ feedback: "ok" });
     expect(press).toHaveBeenCalledExactlyOnceWith(SLOT0, nav);
     await drawer.onPress(CLI_KEY.newSession, nav);
+    await drawer.onRelease!(CLI_KEY.newSession, nav, { heldMs: 200, held: false });
     expect(press).toHaveBeenCalledOnce();
   });
 });

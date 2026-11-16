@@ -94,6 +94,10 @@ export type { FreshLive, SendOptions, SendOutcome, SendPipeline, SendPipelineDep
 export { createCliLog } from "./drawer/logging";
 export { createNewSessionFlow } from "./drawer/new-session";
 export { createVoiceKey } from "./drawer/voice-key";
+export { createHoldStopFlow, slotHoldMs } from "./drawer/hold-stop";
+export type { HoldStopDeps, HoldStopFlow, HoldStopOutcome } from "./drawer/hold-stop";
+export { HOLD_MS, STOP_COOLDOWN_MS, hasOpenTurn, inCooldown, stopDecision } from "./model/stop";
+export type { StopDecisionInput, StopRefusal } from "./model/stop";
 export type { VoiceKey, VoiceKeyOptions, VoiceWatcher } from "./drawer/voice-key";
 export { VOICE_NORMAL, VOICE_REC_RESET_MS, voicePressCommand, voiceStep } from "./model/voice";
 export type { VoiceEvent, VoiceState } from "./model/voice";
@@ -139,10 +143,13 @@ export {
   CARD_NAME_FALLBACK,
   IDLE_LABEL,
   REC_LABEL,
+  STOPPED_FLASH_TICKS,
+  STOPPED_LABEL,
   buildCardFrames,
   cardName,
   createCardRenderer,
   nameFits,
+  stoppedSvg,
   voiceRecSvg,
 } from "./drawer/card-renderer";
 export type { CardFrames, CardRenderer, CardRendererOptions, CardSpec } from "./drawer/card-renderer";

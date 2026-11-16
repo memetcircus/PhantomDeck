@@ -155,3 +155,88 @@ describe("createNodeCliFs readRange", () => {
     expect((await t.read(link)).lastTurn).toBeNull();
   });
 });
+describe("LogTracker.refresh (Fresh_Log_Read, R32.6)", () => {
+  /** Holds every lstat until `release`, and records how many reads of one path overlap. */
+  function gated() {
+    const f = fakeLogFs();
+    let gate: (() => void) | null = null;
+    let wait: Promise<void> = Promise.resolve();
+    const active = new Map<string, number>();
+    let maxActive = 0;
+    const fs = {
+      async lstat(path: string) {
+        const n = (active.get(path) ?? 0) + 1;
+        active.set(path, n);
+        maxActive = Math.max(maxActive, n);
+        try {
+          await wait;
+          return await f.fs.lstat(path);
+        } finally {
+          active.set(path, (active.get(path) ?? 1) - 1);
+        }
+      },
+      readRange: f.fs.readRange,
+    };
+    return {
+      f,
+      fs,
+      hold() {
+        wait = new Promise<void>((r) => (gate = r));
+      },
+      release() {
+        const g = gate;
+        wait = Promise.resolve();
+        g?.();
+      },
+      maxActive: () => maxActive,
+    };
+  }
+  it("reads now on the shared entry, in path order, parent first", async () => {
+    const f = fakeLogFs();
+    const t = createLogTracker({ fs: f.fs, yieldNow: noYield });
+    f.write(A, turnStart);
+    f.write(CHILD, turnEnd);
+    await t.read(A);
+    f.append(A, turnEnd);
+    const [a, child] = await t.refresh([A, CHILD]);
+    expect(a!.lastTurn).toBe("turn_end");
+    expect(child!.lastTurn).toBe("turn_end");
+    // The poll sees the same entry: no second read of the bytes.
+    const before = f.reads.length;
+    expect((await t.read(A)).lastTurn).toBe("turn_end");
+    expect(f.reads.length).toBe(before);
+    expect(t.tracked()).toEqual([CHILD, A].sort());
+  });
+  it("waits for a running poll read of the same path, then reads the bytes appended after it", async () => {
+    const g = gated();
+    const t = createLogTracker({ fs: g.fs, yieldNow: noYield });
+    g.f.write(A, turnStart);
+    g.hold();
+    const poll = t.read(A);
+    const refresh = t.refresh([A]);
+    g.f.append(A, turnEnd);
+    g.release();
+    expect((await poll).lastTurn).not.toBeNull();
+    expect((await refresh)[0]!.lastTurn).toBe("turn_end");
+    expect(g.maxActive()).toBe(1);
+  });
+  it("two refreshes and a poll never read one path twice at once", async () => {
+    const g = gated();
+    const t = createLogTracker({ fs: g.fs, yieldNow: noYield });
+    g.f.write(A, turnStart);
+    g.hold();
+    const all = Promise.all([t.read(A), t.refresh([A]), t.refresh([A, A])]);
+    g.release();
+    await all;
+    expect(g.maxActive()).toBe(1);
+  });
+  it("reads only absolute messages.jsonl paths", async () => {
+    const f = fakeLogFs();
+    const t = createLogTracker({ fs: f.fs, yieldNow: noYield });
+    f.write(`${WS}/sess_a/session.json`, turnStart);
+    f.write("rel/messages.jsonl", turnStart);
+    const states = await t.refresh([`${WS}/sess_a/session.json`, "rel/messages.jsonl"]);
+    expect(states.map((s) => s.lastTurn)).toEqual([null, null]);
+    expect(f.reads).toEqual([]);
+  });
+});

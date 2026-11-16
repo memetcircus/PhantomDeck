@@ -296,8 +296,8 @@ export function scanScriptText(src: string): CliScanViolation[] {
   return out;
 }
 
-/** The script constants allowed to hold `keystroke(` and `keyCode(` (R17.1). Task 4.5 adds `SEND_INTERRUPT`. */
-export const KEYSTROKE_CONSTANTS: ReadonlySet<string> = new Set(["SEND_FIXED"]);
+/** The script constants allowed to hold `keystroke(` and `keyCode(` (R17.1, R32.9). */
+export const KEYSTROKE_CONSTANTS: ReadonlySet<string> = new Set(["SEND_FIXED", "SEND_INTERRUPT"]);
 
 /** 1-based line ranges of the top-level `const` declarations in `names`. */
 function constantLines(f: SourceFile, names: ReadonlySet<string>): Array<[number, number]> {
@@ -316,8 +316,8 @@ function constantLines(f: SourceFile, names: ReadonlySet<string>): Array<[number
 }
 
 /**
- * R17.1: `keystroke(` and `keyCode(` appear only inside the `SEND_FIXED`
- * constant of `mac/scripts.ts`. Any other place in `src`, including another
+ * R17.1, R32.9: `keystroke(` and `keyCode(` appear only inside the
+ * `SEND_FIXED` and `SEND_INTERRUPT` constants of `mac/scripts.ts`. Any other place in `src`, including another
  * constant of that file, is a violation.
  */
 export function scanKeystrokes(src: string): CliScanViolation[] {

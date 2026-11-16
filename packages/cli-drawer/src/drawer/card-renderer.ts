@@ -19,6 +19,9 @@
  *   `STRIP_STEP_PX` per tick along the bottom, inside the marquee window
  *   (x 24 to 120), wrapping at the right edge. The deck ignores `clip-path`,
  *   so the wrapped part is a second rect starting at the left edge.
+ * - Stopped_Flash (R32.10): `stoppedFrame(phase)`, white with a red
+ *   `STOPPED` label and red with a white label, `STOPPED_PHASE_TICKS` ticks
+ *   each, for `STOPPED_FLASH_TICKS` ticks after a sent Interrupt_Key.
  * The past time badge (task 9.7) adds its layer later; until then `past`
  * draws the name with no status line.
  *
@@ -29,6 +32,7 @@
  */
 import { posix } from "node:path";
 import {
+  escapeXml,
   estimateWidth,
   marqueeLayers,
   MARQUEE_WINDOW_LEFT,
@@ -215,6 +219,35 @@ export function voiceRecSvg(artUri: string | undefined, frameUri: string | undef
   );
 }
 
+/** Stopped_Flash label (R32.10, design "Resolved values"). */
+export const STOPPED_LABEL = "STOPPED";
+export const STOPPED_FONT_SIZE = 20;
+/** Baseline of the label: centered on the key. */
+export const STOPPED_Y = 79;
+/** Flash colors: phase 0 is white with a red label, phase 1 red with a white label. */
+export const STOPPED_COLORS = [
+  { fill: "#ffffff", text: "#c00000" },
+  { fill: "#c00000", text: "#ffffff" },
+] as const;
+/** Ticks per flash phase, and the whole flash in 100 ms key ticks (1000 ms). */
+export const STOPPED_PHASE_TICKS = 2;
+export const STOPPED_FLASH_TICKS = 10;
+
+/**
+ * One Stopped_Flash frame (R32.10): a full-key fill, one bold `STOPPED` line
+ * centered inside x 24 to 120, and the bone frame on top. `phase` 0 is white
+ * with a red label, 1 is red with a white label; other values wrap. No session
+ * text is drawn.
+ */
+export function stoppedSvg(phase: number, frameUri: string | undefined): string {
+  const c = STOPPED_COLORS[((Math.floor(phase) % 2) + 2) % 2]!;
+  const fill = `<rect x="0" y="0" width="144" height="144" fill="${c.fill}"/>`;
+  const label =
+    `<text x="72" y="${STOPPED_Y}" font-family="system-ui, -apple-system, sans-serif" font-weight="bold" ` +
+    `text-anchor="middle" font-size="${STOPPED_FONT_SIZE}" fill="${c.text}">${escapeXml(STOPPED_LABEL)}</text>`;
+  return normalTileSvg(fill + label, frameUri);
+}
+
 export interface CardRendererOptions {
   /**
    * Bone frame data URI, read once by the plugin (core `createStatsFrameLoader`
@@ -228,6 +261,8 @@ export interface CardRenderer {
   frames(spec: CardSpec): CardFrames;
   /** The frame for animation tick `tick` (`tick mod frames.length`; name, blink and strip phases together). */
   frame(spec: CardSpec, tick: number): string;
+  /** Cached Stopped_Flash frame of `phase` (0 white, 1 red). */
+  stoppedFrame(phase: number): string;
 }
 
 /** Card renderer with frames cached per `(name, state)`; a tick picks a prebuilt frame and builds no SVG. */
@@ -246,8 +281,13 @@ export function createCardRenderer(opts: CardRendererOptions): CardRenderer {
     }
     return hit;
   };
+  const stopped: (string | undefined)[] = [];
   return {
     frames,
+    stoppedFrame(phase) {
+      const i = ((Math.floor(Number.isFinite(phase) ? phase : 0) % 2) + 2) % 2;
+      return (stopped[i] ??= stoppedSvg(i, opts.frameUri()));
+    },
     frame(spec, tick) {
       const f = frames(spec).frames;
       const i = Number.isFinite(tick) && tick > 0 ? Math.floor(tick) % f.length : 0;

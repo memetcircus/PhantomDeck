@@ -12,6 +12,11 @@
  *   that slot with the new state's frames (R10.4, R10.5).
  * - `hide()` stops every slot animation and drops the surface before the core
  *   restores the parent Screen; nothing is written after it.
+ * - `flash(slotKey)` plays the Stopped_Flash on a shown slot for
+ *   `STOPPED_FLASH_TICKS` ticks, then that slot's current card frames
+ *   (R32.10). Watcher changes during the flash update the card it returns to
+ *   without cutting the flash; an emptied slot ends it. The flash runs on the
+ *   surface like every card animation, so it stops on a view change.
  * - `imageFor(slotKey)` returns the current static frame for a slot key that
  *   is drawn later (core R4.7).
  *
@@ -19,7 +24,7 @@
  */
 import { emptyTileSvg, type KeySurface } from "@phantomdeck/core";
 import { fillSlots } from "../model/order";
-import { cardName, type CardRenderer, type CardSpec } from "./card-renderer";
+import { cardName, type CardRenderer, type CardSpec, STOPPED_FLASH_TICKS, STOPPED_PHASE_TICKS } from "./card-renderer";
 import { SLOT_KEY_IDS } from "./layout";
 import type { CliSnapshot, CliWatcherChange } from "./watcher";
 
@@ -45,6 +50,8 @@ export interface SlotViewOptions {
 export interface SlotView {
   show(surface: KeySurface): void;
   hide(): void;
+  /** Play the Stopped_Flash on a shown slot key, then its card again. Does nothing while hidden. */
+  flash(keyId: string): void;
   /** Current static frame of a slot key, or undefined for any other key. */
   imageFor(keyId: string): string | undefined;
 }
@@ -62,6 +69,12 @@ export function createSlotView(opts: SlotViewOptions): SlotView {
   let unsubscribe: (() => void) | null = null;
   /** Card key drawn on each slot while shown; undefined means not drawn yet. */
   let drawn: (string | undefined)[] = [];
+  /** Frames of the card on each slot while shown; a running flash returns to them. */
+  let current: (readonly string[] | null)[] = [];
+  /** The running flash per slot; a new flash, an emptied slot or `hide` replaces it. */
+  let flashes: (object | undefined)[] = [];
+  const flashUris: (string | undefined)[] = [];
+  const flashUri = (phase: number): string => (flashUris[phase] ??= svgUri(renderer.stoppedFrame(phase)));
 
   function cardsOf(snapshot: CliSnapshot): SlotCard[] {
     const next = new Map<string, readonly string[]>();
@@ -95,11 +108,15 @@ export function createSlotView(opts: SlotViewOptions): SlotView {
       const key = card === null ? "" : card.key;
       if (drawn[i] === key) return;
       drawn[i] = key;
+      current[i] = card === null ? null : card.frames;
       if (card === null) {
+        flashes[i] = undefined;
         target.stop(keyId);
         target.setImage(keyId, EMPTY_SLOT_IMAGE);
         return;
       }
+      // A running flash keeps playing and returns to the new frames.
+      if (flashes[i] !== undefined) return;
       const frames = card.frames;
       target.play(keyId, {
         intervalMs,
@@ -120,6 +137,8 @@ export function createSlotView(opts: SlotViewOptions): SlotView {
     const target = surface;
     surface = null;
     drawn = [];
+    current = [];
+    flashes = [];
     target?.stop();
   }
 
@@ -129,10 +148,30 @@ export function createSlotView(opts: SlotViewOptions): SlotView {
       surface = next;
       // Every filled slot plays from tick 0 and every empty slot gets the empty tile.
       drawn = SLOT_KEY_IDS.map(() => undefined);
+      current = SLOT_KEY_IDS.map(() => null);
+      flashes = SLOT_KEY_IDS.map(() => undefined);
       draw(next, cardsOf(watcher.snapshot()));
       unsubscribe = watcher.subscribe(onChange);
     },
     hide,
+    flash(keyId) {
+      const i = slotIndex.get(keyId);
+      const target = surface;
+      if (i === undefined || target === null || !target.isLive() || current[i] == null) return;
+      const token = {};
+      flashes[i] = token;
+      target.play(keyId, {
+        intervalMs,
+        frame: (tick) => {
+          const t = Number.isFinite(tick) && tick > 0 ? Math.floor(tick) : 0;
+          if (t < STOPPED_FLASH_TICKS) return flashUri(Math.floor(t / STOPPED_PHASE_TICKS) % 2);
+          if (flashes[i] === token) flashes[i] = undefined;
+          const frames = current[i];
+          if (frames == null || frames.length === 0) return EMPTY_SLOT_IMAGE;
+          return frames[(t - STOPPED_FLASH_TICKS) % frames.length]!;
+        },
+      });
+    },
     imageFor(keyId) {
       const i = slotIndex.get(keyId);
       if (i === undefined) return undefined;

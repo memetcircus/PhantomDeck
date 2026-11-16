@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { ExecError, type ExecOptions, type ExecPort, type ExecResult } from "../src/io/exec";
 import { createKeystrokePort } from "../src/mac/keystroke-port";
 import { OsaPortError } from "../src/mac/osascript";
-import { FRONT_TAB, SEND_FIXED, TERMINAL_BUNDLE_IDS } from "../src/mac/scripts";
+import { FRONT_TAB, SEND_FIXED, SEND_INTERRUPT, TERMINAL_BUNDLE_IDS } from "../src/mac/scripts";
 import { createTerminalPort } from "../src/mac/terminal-port";
 import { buildKeystrokes, type FixedCommand, type ModelId } from "../src/model/commands";
 
@@ -148,6 +148,40 @@ describe("KeystrokePort.sendFixed", () => {
     const bad = fakeExec(() => ok('{"result":"guard-failed:lol"}'));
     expect(
       (await rejection(createKeystrokePort({ exec: bad.exec }).sendFixed({ name: "voice" }, { bundleId: TERMINAL_BUNDLE_IDS.iterm2, tty: "ttys004" }))).failure,
+    ).toEqual({ kind: "failed" });
+  });
+});
+
+describe("KeystrokePort.sendInterrupt", () => {
+  it.each(["iterm2", "terminal"] as const)("%s: exact argv, only the bundle id and the tty after the script", async (app) => {
+    const { exec, calls } = fakeExec(() => ok('{"result":"sent"}\n'));
+    expect(await createKeystrokePort({ exec }).sendInterrupt({ bundleId: TERMINAL_BUNDLE_IDS[app], tty: "/dev/ttys004" })).toBe("sent");
+    expect(calls).toEqual([
+      {
+        file: "/usr/bin/osascript",
+        args: ["-l", "JavaScript", "-e", SEND_INTERRUPT[app], TERMINAL_BUNDLE_IDS[app], "ttys004"],
+        options: OSA,
+      },
+    ]);
+  });
+
+  it("maps guard-failed results, runs nothing for a bad bundle id or tty, maps permissions", async () => {
+    for (const reason of ["not-terminal", "wrong-app", "wrong-tab"] as const) {
+      const { exec } = fakeExec(() => ok(JSON.stringify({ result: `guard-failed:${reason}` })));
+      expect(await createKeystrokePort({ exec }).sendInterrupt({ bundleId: TERMINAL_BUNDLE_IDS.iterm2, tty: "ttys004" })).toBe(reason);
+    }
+    const none = fakeExec(() => ok('{"result":"sent"}'));
+    const port = createKeystrokePort({ exec: none.exec });
+    expect(await port.sendInterrupt({ bundleId: "com.apple.finder", tty: "ttys004" })).toBe("not-terminal");
+    expect(await port.sendInterrupt({ bundleId: TERMINAL_BUNDLE_IDS.terminal, tty: "??" })).toBe("no-tty");
+    expect(none.calls).toEqual([]);
+    const access = fakeExec(() => new ExecError("exit", 1, "System Events got an error: osascript is not allowed to send keystrokes. (1002)"));
+    expect(
+      (await rejection(createKeystrokePort({ exec: access.exec }).sendInterrupt({ bundleId: TERMINAL_BUNDLE_IDS.iterm2, tty: "ttys004" }))).failure,
+    ).toEqual({ kind: "permission", permission: "accessibility", app: "System Events" });
+    const bad = fakeExec(() => ok("{}"));
+    expect(
+      (await rejection(createKeystrokePort({ exec: bad.exec }).sendInterrupt({ bundleId: TERMINAL_BUNDLE_IDS.iterm2, tty: "ttys004" }))).failure,
     ).toEqual({ kind: "failed" });
   });
 });

@@ -16,6 +16,8 @@ import {
   createCardRenderer,
   nameFits,
   stripLayer,
+  STOPPED_LABEL,
+  stoppedSvg,
 } from "../src/drawer/card-renderer";
 import type { CardSpec } from "../src/drawer/card-renderer";
 
@@ -251,5 +253,46 @@ describe("createCardRenderer cache", () => {
     expect(r.frame(spec, -1)).toBe(frames[0]);
     const short: CardSpec = { name: "Deck", state: "idle" };
     expect(r.frame(short, 17)).toBe(r.frame(short, 0));
+  });
+});
+
+describe("Stopped_Flash frames (R32.10)", () => {
+  it("white with a red STOPPED, then red with a white STOPPED, under the bone frame, label inside x 24..120", () => {
+    const [white, red] = [stoppedSvg(0, FRAME_URI), stoppedSvg(1, FRAME_URI)];
+    for (const [svg, fill, text] of [
+      [white, "#ffffff", "#c00000"],
+      [red, "#c00000", "#ffffff"],
+    ] as const) {
+      expect(svg.startsWith("<svg ")).toBe(true);
+      expect(svg).toContain('width="144" height="144" viewBox="0 0 144 144"');
+      expect(svg.endsWith("</svg>")).toBe(true);
+      expect(svg).toContain(`<rect x="0" y="0" width="144" height="144" fill="${fill}"/>`);
+      expect(svg).toContain(`fill="${text}">${STOPPED_LABEL}</text>`);
+      expect(svg.indexOf(`href="${FRAME_URI}"`)).toBeGreaterThan(svg.lastIndexOf("</text>"));
+      expect(svg).not.toContain("<tspan");
+      expect(svg).not.toContain("clip-path");
+      const lines = texts(svg);
+      expect(lines).toHaveLength(1);
+      expect(lines[0]!.body).toBe("STOPPED");
+      const half = (0.58 * lines[0]!.size * STOPPED_LABEL.length) / 2;
+      expect(lines[0]!.x - half).toBeGreaterThanOrEqual(24);
+      expect(lines[0]!.x + half).toBeLessThanOrEqual(120);
+    }
+    expect(stoppedSvg(2, FRAME_URI)).toBe(white);
+  });
+
+  it("the renderer caches both frames and reads the frame URI once per frame", () => {
+    let reads = 0;
+    const r = createCardRenderer({
+      frameUri: () => {
+        reads++;
+        return FRAME_URI;
+      },
+    });
+    const a = r.stoppedFrame(0);
+    expect(r.stoppedFrame(0)).toBe(a);
+    expect(r.stoppedFrame(1)).not.toBe(a);
+    expect(r.stoppedFrame(3)).toBe(r.stoppedFrame(1));
+    expect(reads).toBe(2);
   });
 });

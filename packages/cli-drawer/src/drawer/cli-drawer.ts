@@ -1,4 +1,4 @@
-import type { DrawerContribution, DrawerNav, FlowResult } from "@phantomdeck/core";
+import type { DrawerContribution, DrawerNav, FlowResult, HoldReleaseInfo } from "@phantomdeck/core";
 import type { LeaseReader, PidLiveness } from "../io/lease-reader";
 import type { KeystrokePort } from "../mac/keystroke-port";
 import { OsaPortError } from "../mac/osascript";
@@ -21,6 +21,8 @@ import type { NewSessionFlow } from "./new-session";
 import { type CliNotice, type CliNotify, notifyCli } from "./notifications";
 import { EMPTY_SLOT_IMAGE, type SlotView } from "./slot-view";
 import type { VoiceKey } from "./voice-key";
+import type { HoldStopFlow } from "./hold-stop";
+import { HOLD_MS } from "../model/stop";
 import type { CliSnapshot } from "./watcher";
 
 const IGNORED: FlowResult = { feedback: "ignored" };
@@ -62,7 +64,8 @@ export interface SendPipelineDeps {
   /** The watcher snapshot; its live list holds Live_CLI_Sessions only (R7.20). */
   snapshot: () => CliSnapshot;
   terminal: Pick<TerminalPort, "frontTab" | "running" | "focusTty">;
-  keystroke: KeystrokePort;
+  /** Only `sendFixed`: the pipeline cannot send the Interrupt_Key (R32.9, Property 10). */
+  keystroke: Pick<KeystrokePort, "sendFixed">;
   liveNow: FreshLive;
   /** Resolves after `ms`; the injected timer in the plugin. */
   delay: (ms: number) => Promise<void>;
@@ -270,8 +273,16 @@ export interface CliDrawerHandlers {
   onDrawerOpen?: (open: boolean) => void;
   /** Session cards on the slots (task 2.20). Without it every slot is an empty tile. */
   slots?: SlotView;
-  /** Live card press (task 2.22). Without it every slot press is ignored. */
+  /**
+   * Live card press (task 2.22), run at key-up as the Short_Press (R32.1).
+   * Without it every slot press is ignored.
+   */
   cardPress?: CardPressFlow;
+  /**
+   * Hold to stop on the slots (task 4.5). Without it a hold is never consumed,
+   * so every slot key-up runs the card press.
+   */
+  holdStop?: HoldStopFlow;
   /**
    * The command send pipeline (task 4.1). The command keys use it from their
    * own tasks (Voice 4.2, Compact 5.1, Tangent 6.1, Model 7.2).
@@ -284,8 +295,11 @@ export interface CliDrawerHandlers {
 /**
  * The Kiro_CLI_Drawer contribution. New Session runs its flow and keeps the
  * drawer open; Voice toggles `/voice` and keeps the drawer open (task 4.2);
- * Model, Compact and Tangent get their handlers in their own steps. The Session_Slots show the watcher's cards; a live card press
- * focuses its terminal tab and keeps the drawer open (task 2.22).
+ * Model, Compact and Tangent get their handlers in their own steps. The
+ * Session_Slots show the watcher's cards and use the core hold gesture
+ * (decision 10): a Short_Press acts at key-up and focuses the card's tab
+ * (task 2.22), a hold of `HOLD_MS` on a `working` or `waiting` card stops its
+ * turn (task 4.5). The drawer stays open after both.
  */
 export function createCliDrawer(handlers: CliDrawerHandlers = {}): DrawerContribution {
   const { slots, voice } = handlers;
@@ -295,8 +309,20 @@ export function createCliDrawer(handlers: CliDrawerHandlers = {}): DrawerContrib
     onPress(keyId: string, nav: DrawerNav): Promise<FlowResult> | FlowResult {
       if (keyId === CLI_KEY.newSession && handlers.newSession !== undefined) return handlers.newSession.press();
       if (keyId === CLI_KEY.voice && voice !== undefined) return voice.press();
-      if (slotIds.has(keyId) && handlers.cardPress !== undefined) return handlers.cardPress.press(keyId, nav);
+      // Slots have a hold threshold, so the core never calls onPress for them.
       return IGNORED;
+    },
+    holdMsFor(keyId: string): number | undefined {
+      return slotIds.has(keyId) ? HOLD_MS : undefined;
+    },
+    onHold(keyId: string, nav: DrawerNav): Promise<FlowResult> | FlowResult {
+      if (!slotIds.has(keyId) || handlers.holdStop === undefined) return IGNORED;
+      return handlers.holdStop.onHold(keyId, nav);
+    },
+    onRelease(keyId: string, nav: DrawerNav, info: HoldReleaseInfo): Promise<FlowResult> | FlowResult {
+      if (!slotIds.has(keyId)) return IGNORED;
+      if (handlers.holdStop !== undefined) return handlers.holdStop.onRelease(keyId, nav, info);
+      return handlers.cardPress === undefined ? IGNORED : handlers.cardPress.press(keyId, nav);
     },
     imageFor(keyId: string): string | undefined {
       // Slots draw their card or the empty tile; Voice draws REC while recording;

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { KeySurface } from "@phantomdeck/core";
-import { createCardRenderer, cardName, type CardSpec } from "../src/drawer/card-renderer";
+import { createCardRenderer, cardName, type CardSpec, stoppedSvg } from "../src/drawer/card-renderer";
 import { createCliDrawer } from "../src/drawer/cli-drawer";
 import { SLOT_KEY_IDS, CLI_KEY } from "../src/drawer/layout";
 import { CARD_TICK_MS, EMPTY_SLOT_IMAGE, createSlotView, type SlotWatcher } from "../src/drawer/slot-view";
@@ -229,5 +229,68 @@ describe("Session_Slots on the drawer surface", () => {
   it("without a slot view every slot is the empty tile", () => {
     const drawer = createCliDrawer();
     expect(drawer.imageFor!(SLOT_KEY_IDS[0]!)).toBe(EMPTY_SLOT_IMAGE);
+  });
+});
+
+describe("Stopped_Flash on a slot (R32.10)", () => {
+  const working = (n: number): LiveSession => ({ ...live(n, "alpha"), state: "working" });
+  const white = uri(stoppedSvg(0, FRAME));
+  const red = uri(stoppedSvg(1, FRAME));
+
+  it("flashes white and red 2 ticks each for 10 ticks, then the slot's current card frames", () => {
+    const { view, drawer, w, card } = setup([working(1), live(2, "beta")]);
+    const { surface, calls } = fakeSurface();
+    drawer.onShow!({ sub: null }, surface);
+    calls.length = 0;
+    view.flash(SLOT_KEY_IDS[0]!);
+    const [flash] = plays(calls);
+    expect(flash!.keyId).toBe(SLOT_KEY_IDS[0]);
+    expect(flash!.intervalMs).toBe(CARD_TICK_MS);
+    expect([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((t) => flash!.frame(t))).toEqual([
+      white, white, red, red, white, white, red, red, white, white,
+    ]);
+    // The Ctrl+C ends the turn: the watcher change during the flash does not cut it.
+    calls.length = 0;
+    const idle = live(1, "alpha");
+    w.emit(snap([idle, live(2, "beta")]));
+    expect(plays(calls)).toEqual([]);
+    expect(flash!.frame(9)).toBe(white);
+    for (let t = 10; t < 16; t++) expect(flash!.frame(t)).toBe(card(idle, t - 10));
+    // After the flash a change redraws the slot normally again.
+    w.emit(snap([working(1), live(2, "beta")]));
+    expect(plays(calls).map((c) => c.keyId)).toEqual([SLOT_KEY_IDS[0]]);
+  });
+
+  it("does nothing while hidden or for an empty slot; stops with no late write on drawer close", () => {
+    const { view, drawer, w } = setup([working(1)]);
+    view.flash(SLOT_KEY_IDS[0]!);
+    const { surface, calls } = fakeSurface();
+    drawer.onShow!({ sub: null }, surface);
+    calls.length = 0;
+    view.flash(SLOT_KEY_IDS[4]!);
+    view.flash(CLI_KEY.voice);
+    expect(calls).toEqual([]);
+    view.flash(SLOT_KEY_IDS[0]!);
+    expect(plays(calls)).toHaveLength(1);
+    calls.length = 0;
+    drawer.onHide!();
+    expect(calls).toEqual([{ op: "stop", keyId: undefined }]);
+    calls.length = 0;
+    view.flash(SLOT_KEY_IDS[0]!);
+    w.emit(snap([live(1, "x")]));
+    expect(calls).toEqual([]);
+  });
+
+  it("an emptied slot ends the flash with the empty tile", () => {
+    const { view, drawer, w } = setup([working(1)]);
+    const { surface, calls } = fakeSurface();
+    drawer.onShow!({ sub: null }, surface);
+    view.flash(SLOT_KEY_IDS[0]!);
+    calls.length = 0;
+    w.emit(snap([]));
+    expect(calls).toEqual([
+      { op: "stop", keyId: SLOT_KEY_IDS[0] },
+      { op: "setImage", keyId: SLOT_KEY_IDS[0], image: EMPTY_SLOT_IMAGE },
+    ]);
   });
 });
