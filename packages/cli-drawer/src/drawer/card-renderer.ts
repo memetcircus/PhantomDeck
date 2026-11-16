@@ -13,7 +13,7 @@
  *
  * States (R10.4 to R10.6):
  * - `idle`: the name and the `idle` label.
- * - `waiting`: the whole card blinks orange-red, two frames of `BLINK_TICKS`
+ * - `waiting`: a static `APPROVE?` label (x 24 to 120 by width estimate) and the whole card blinks orange-red, two frames of `BLINK_TICKS`
  *   ticks each (500 ms at the 100 ms card tick), under the name and the frame.
  * - `working`: a static `WORKING` label and a purple strip sliding
  *   `STRIP_STEP_PX` per tick along the bottom, inside the marquee window
@@ -50,6 +50,8 @@ export const STATUS_FONT_SIZE = 18;
 export const IDLE_LABEL = "idle";
 /** Status label of a `working` card (R10.5). */
 export const WORKING_LABEL = "WORKING";
+/** Status label of a `waiting` card: invites the user to answer in the terminal; the deck never approves (Model A). */
+export const WAITING_LABEL = "APPROVE?";
 /** Ticks per blink frame of a `waiting` card (R10.4; design "Contributed-key animation tick"). */
 export const BLINK_TICKS = 5;
 /** Blink fills: frame A, then frame B (design "Card blink colors"). */
@@ -106,6 +108,7 @@ export const STRIP_FRAMES = WINDOW_WIDTH / STRIP_STEP_PX;
 function statusLayer(state: CardState): string {
   if (state === "idle") return valueLine(IDLE_LABEL, STATUS_FONT_SIZE, 72, STATUS_Y);
   if (state === "working") return valueLine(WORKING_LABEL, STATUS_FONT_SIZE, 72, STATUS_Y);
+  if (state === "waiting") return valueLine(WAITING_LABEL, STATUS_FONT_SIZE, 72, STATUS_Y);
   return "";
 }
 

@@ -7,6 +7,8 @@ import {
   STRIP_STEP_PX,
   STRIP_WIDTH,
   WORKING_LABEL,
+  WAITING_LABEL,
+  STATUS_FONT_SIZE,
   IDLE_LABEL,
   NAME_FONT_SIZE,
   buildCardFrames,
@@ -129,7 +131,7 @@ describe("waiting card blink (R10.4)", () => {
       const svg = r.frame(spec, t);
       expectStatsRules(svg);
       expect(svg.indexOf("<rect x=\"0\" y=\"0\" width=\"144\"")).toBeLessThan(svg.indexOf("<text"));
-      expect(texts(svg).map((x) => x.body)).toEqual(["Deck"]);
+      expect(texts(svg).map((x) => x.body)).toEqual(["Deck", WAITING_LABEL]);
     }
   });
 
@@ -144,6 +146,23 @@ describe("waiting card blink (R10.4)", () => {
   });
 });
 
+describe("waiting card label", () => {
+  it("shows a static APPROVE? label, only on waiting cards, inside x 24..120, on every blink frame", () => {
+    const r = createCardRenderer({ frameUri: () => FRAME_URI });
+    expect(WAITING_LABEL).toBe("APPROVE?");
+    expect(0.58 * STATUS_FONT_SIZE * WAITING_LABEL.length).toBeLessThanOrEqual(96);
+    for (let t = 0; t < 20; t++) {
+      const svg = r.frame({ name: "Deck", state: "waiting" }, t);
+      expect(svg.match(/>APPROVE\?</g)).toHaveLength(1);
+      const label = texts(svg).find((x) => x.body === WAITING_LABEL)!;
+      expect(label).toMatchObject({ x: 72, anchor: "middle", size: 18 });
+      expect(svg).toContain(`fill="${BLINK_FILLS[Math.floor(t / BLINK_TICKS) % 2]}"`);
+    }
+    for (const state of ["idle", "working", "past"] as const) {
+      expect(r.frame({ name: "Deck", state }, 0)).not.toContain("APPROVE");
+    }
+  });
+});
 describe("working card strip (R10.5)", () => {
   it("shows a static WORKING label and a strip moving 4 px per tick that wraps inside x 24..120", () => {
     const r = createCardRenderer({ frameUri: () => FRAME_URI });
@@ -201,6 +220,7 @@ describe("no message text in any image (R10.9)", () => {
         expect(svg).not.toContain("SECRET");
         expect(svg).not.toContain("hello");
         expect(svg).not.toContain("proj");
+        if (state !== "waiting") expect(svg).not.toContain("APPROVE");
       }
     }
   });
