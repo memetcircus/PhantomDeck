@@ -8,7 +8,9 @@ import {
   type CliScanViolation,
   scanCliAcpServe,
   scanCliDrawerSources,
+  scanKeystrokes,
   scanNetworkListeners,
+  scanScriptText,
   scanQuotingHelpers,
   scanStopHandlers,
   scanTmpAndLogFiles,
@@ -190,6 +192,47 @@ describe("no /tmp and no log file writes (R28.1)", () => {
   it("scanSources flags a /tmp literal and console logging in cli-drawer", () => {
     const root = plant({ "bad.ts": 'const p = "/tmp/x";\nconsole.log(p);\n' });
     expect(scanSources(root).map((v) => v.rule).sort()).toEqual(["console", "tmp-literal"]);
+  });
+});
+
+describe("static script text only in mac/scripts.ts (R27.2, R27.3)", () => {
+  it("flags ${, a substituted template and + in mac/scripts.ts", () => {
+    const src = plantSrc({
+      "mac/scripts.ts": [
+        "export const A = `function run(argv) { return '${x}'; }`;",
+        'export const B = "function run(argv) {" + tail;',
+        'export const C = ["function run(argv) {", "}"].join("\\n");',
+        "// a comment may say ${ without a hit",
+      ].join("\n"),
+    });
+    expect(where(scanScriptText(src))).toEqual([
+      "script-interpolation mac/scripts.ts:1",
+      "script-interpolation mac/scripts.ts:1",
+      "script-interpolation mac/scripts.ts:2",
+    ]);
+  });
+
+  it("flags script text built in any other file", () => {
+    const src = plantSrc({
+      "mac/terminal-port.ts": [
+        'const s = "function run(argv) { return 1; }";',
+        "const t = `Application('com.apple.Terminal').doScript(${cmd})`;",
+        'const ok = ["-l", "JavaScript", "-e", OPEN_WINDOW.terminal, cmd];',
+        "// Application('System Events') is addressed by CHOOSE_FOLDER",
+      ].join("\n"),
+    });
+    expect(where(scanScriptText(src))).toEqual([
+      "script-builder mac/terminal-port.ts:1",
+      "script-builder mac/terminal-port.ts:2",
+    ]);
+  });
+
+  it("flags keystroke( and keyCode( anywhere", () => {
+    const src = plantSrc({
+      "mac/scripts.ts": 'export const S = ["se.keystroke(argv[0]);", "se.keyCode(36);"].join("\\n");',
+      "mac/other.ts": "// keystroke( in a comment is fine\n",
+    });
+    expect(where(scanKeystrokes(src))).toEqual(["keystroke mac/scripts.ts:1"]);
   });
 });
 

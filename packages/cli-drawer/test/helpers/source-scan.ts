@@ -18,7 +18,10 @@ export type CliScanRule =
   | "stop-handler"
   | "work-dispatch"
   | "tmp-path"
-  | "log-file";
+  | "log-file"
+  | "script-interpolation"
+  | "script-builder"
+  | "keystroke";
 
 export interface CliScanViolation {
   /** Path relative to the scanned `src`, with `/` separators. */
@@ -241,9 +244,71 @@ export function scanTmpAndLogFiles(src: string): CliScanViolation[] {
   ]);
 }
 
+/** The one module allowed to hold script text (R27.2, R27.3). */
+export const SCRIPTS_MODULE = "mac/scripts.ts";
+
+/** Text that marks JXA source: the `run` entry point and the scripting calls. */
+const SCRIPT_MARKER =
+  /function\s+run\s*\(|\bApplication\s*\(|\bdoScript\b|createWindowWithDefaultProfile|includeStandardAdditions|chooseFolder\s*\(/;
+
+function isStringPart(node: ts.Node): node is ts.StringLiteral | ts.NoSubstitutionTemplateLiteral | ts.TemplateLiteralLikeNode {
+  return (
+    ts.isStringLiteral(node) ||
+    ts.isNoSubstitutionTemplateLiteral(node) ||
+    ts.isTemplateHead(node) ||
+    ts.isTemplateMiddle(node) ||
+    ts.isTemplateTail(node)
+  );
+}
+
+/**
+ * R27.2, R27.3: script text is static and lives only in `mac/scripts.ts`.
+ * Flags
+ * - in `mac/scripts.ts`: any `${`, any template with substitutions and any `+`
+ *   (a value spliced into script text);
+ * - in every other file: string or template text that looks like JXA source.
+ */
+export function scanScriptText(src: string): CliScanViolation[] {
+  const out: CliScanViolation[] = [];
+  for (const f of load(src)) {
+    if (f.rel === SCRIPTS_MODULE) {
+      f.code.split("\n").forEach((code, i) => {
+        if (code.includes("${")) {
+          out.push({ file: f.rel, line: i + 1, rule: "script-interpolation", text: (f.lines[i] ?? "").trim() });
+        }
+      });
+      visitAll(f, (node) => {
+        if (ts.isTemplateExpression(node)) out.push(at(f, node, "script-interpolation"));
+        if (
+          ts.isBinaryExpression(node) &&
+          (node.operatorToken.kind === ts.SyntaxKind.PlusToken ||
+            node.operatorToken.kind === ts.SyntaxKind.PlusEqualsToken)
+        ) {
+          out.push(at(f, node, "script-interpolation"));
+        }
+      });
+      continue;
+    }
+    visitAll(f, (node) => {
+      if (isStringPart(node) && SCRIPT_MARKER.test(node.text)) out.push(at(f, node, "script-builder"));
+    });
+  }
+  return out;
+}
+
+/**
+ * R17.1 (until task 3.1): no `keystroke(` or `keyCode(` anywhere in `src`.
+ * Task 3.1 narrows this to the `SEND_FIXED` constant.
+ */
+export function scanKeystrokes(src: string): CliScanViolation[] {
+  return textScan(src, [{ rule: "keystroke", re: /\bkeystroke\s*\(|\bkeyCode\s*\(/ }]);
+}
+
 /** Every scan of this module, for the real-tree check. */
 export function scanCliDrawerSources(src: string): CliScanViolation[] {
   return [
+    ...scanScriptText(src),
+    ...scanKeystrokes(src),
     ...scanNetworkListeners(src),
     ...scanCliAcpServe(src),
     ...scanQuotingHelpers(src),
