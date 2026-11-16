@@ -43,6 +43,40 @@ describe("cli-check argument parser", () => {
     }
   });
 
+  it("parses frontTab and sendFixed with a Fixed_Command only (C9)", () => {
+    expect(parseCliCheckArgs(["frontTab"])).toEqual({ help: false, command: { method: "frontTab" } });
+    for (const name of ["voice", "compact", "tangent", "enter"] as const) {
+      expect(parseCliCheckArgs(["sendFixed", "iterm2", "/dev/ttys007", name])).toEqual({
+        help: false,
+        command: { method: "sendFixed", app: "iterm2", tty: "ttys007", fixed: { name } },
+      });
+    }
+    expect(parseCliCheckArgs(["sendFixed", "terminal", "ttys003", "model", "claude-sonnet-5.5"])).toEqual({
+      help: false,
+      command: { method: "sendFixed", app: "terminal", tty: "ttys003", fixed: { name: "model", id: "claude-sonnet-5.5" } },
+    });
+  });
+
+  it("sendFixed refuses any text that is not a Fixed_Command", () => {
+    const bad: string[][] = [
+      ["sendFixed", "iterm2", "ttys007", "/voice"],
+      ["sendFixed", "iterm2", "ttys007", "hello"],
+      ["sendFixed", "iterm2", "ttys007", "voice", "extra"],
+      ["sendFixed", "iterm2", "ttys007", "model"],
+      ["sendFixed", "iterm2", "ttys007", "model", "a b"],
+      ["sendFixed", "iterm2", "ttys007", "model", "x'; rm -rf ~"],
+      ["sendFixed", "iterm2", "ttys007", "model", "a".repeat(65)],
+      ["sendFixed", "iterm2", "ttys007", "model", "auto", "extra"],
+      ["sendFixed", "iterm2", "??", "voice"],
+      ["sendFixed", "Terminal.app", "ttys007", "voice"],
+      ["sendFixed", "iterm2", "ttys007"],
+    ];
+    for (const argv of bad) {
+      const parsed = parseCliCheckArgs(argv);
+      expect("error" in parsed, argv.join(" ")).toBe(true);
+    }
+  });
+
   it("drops one leading -- separator", () => {
     expect(parseCliCheckArgs(["--", "listTtys", "terminal"])).toEqual({
       help: false,

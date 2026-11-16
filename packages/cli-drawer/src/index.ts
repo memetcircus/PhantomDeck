@@ -1,6 +1,7 @@
 import type { ContributionHost, DrawerRegistry, Logger, PollTimer } from "@phantomdeck/core";
 import type { SettingsStore } from "./io/settings";
 import type { FolderPort } from "./mac/folder-port";
+import type { KeystrokePort } from "./mac/keystroke-port";
 import type { TerminalPort } from "./mac/terminal-port";
 import type { CliWatcher, ListTabs } from "./drawer/watcher";
 import type { CliFs, CliLogFs } from "./io/cli-fs";
@@ -52,6 +53,8 @@ export interface CliDrawerPorts {
   terminal: TerminalPort;
   folder: FolderPort;
   settings: SettingsStore;
+  /** The only typing port (R17.1). Without it no Fixed_Command is sent. */
+  keystroke?: KeystrokePort;
   /** Default: `fs.stat(path).isDirectory()`. */
   isDirectory?: (path: string) => Promise<boolean>;
   /** Ports of the `CliWatcher`. Without them `start()` and `stop()` do nothing. */
@@ -80,7 +83,8 @@ export interface CliDrawerHandle {
 
 export { installCliDrawer } from "./install";
 export { CLI_DRAWER, CLI_DRAWER_PAGE, CLI_KEY, SESSION_SLOT_COUNT, SLOT_KEY_IDS, slotKeyId } from "./drawer/layout";
-export { createCliDrawer } from "./drawer/cli-drawer";
+export { FOCUS_SETTLE_MS, createCliDrawer, createFreshLive, createSendPipeline, sendFeedback } from "./drawer/cli-drawer";
+export type { FreshLive, SendOutcome, SendPipeline, SendPipelineDeps, SendRefusal } from "./drawer/cli-drawer";
 export { createCliLog } from "./drawer/logging";
 export { createNewSessionFlow } from "./drawer/new-session";
 export { EMPTY_SNAPSHOT, TAB_LIST_INTERVAL_MS, WATCH_INTERVAL_MS, createCliWatcher } from "./drawer/watcher";
@@ -114,7 +118,13 @@ export type { SettingsStore } from "./io/settings";
 export { createFolderPort } from "./mac/folder-port";
 export type { FolderPort } from "./mac/folder-port";
 export { AUTOMATION_PAUSE_MS, createListTabs, createTerminalPort } from "./mac/terminal-port";
-export type { TerminalPort } from "./mac/terminal-port";
+export type { FrontTabResult, TerminalPort } from "./mac/terminal-port";
+export { createKeystrokePort } from "./mac/keystroke-port";
+export type { KeystrokePort, SendExpectation } from "./mac/keystroke-port";
+export { buildKeystrokes, isFixedCommand } from "./model/commands";
+export type { FixedCommand, Keystrokes, ModelId } from "./model/commands";
+export { chooseSendTarget, guardDecision } from "./model/guard";
+export type { GuardFailure, LiveView } from "./model/guard";
 export { CARD_NAME_FALLBACK, IDLE_LABEL, buildCardFrames, cardName, createCardRenderer, nameFits } from "./drawer/card-renderer";
 export type { CardFrames, CardRenderer, CardRendererOptions, CardSpec } from "./drawer/card-renderer";
 export { CARD_TICK_MS, EMPTY_SLOT_IMAGE, createSlotView } from "./drawer/slot-view";

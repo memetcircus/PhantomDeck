@@ -13,6 +13,7 @@ import {
   createExec,
   createListTabs,
   createFolderPort,
+  createKeystrokePort,
   createNodeCliFs,
   createSettingsStore,
   createTerminalPort,
@@ -61,7 +62,7 @@ export function installPluginCliDrawer(deps: CliDrawerDeps): CliDrawerHandle {
 
 /**
  * The real macOS ports of the CLI drawer: one `exec` wrapper (argv arrays, no
- * shell), the terminal and folder ports over it, the `cli.json` store, and
+ * shell), the terminal, keystroke and folder ports over it, the `cli.json` store, and
  * the read-only watch ports (file system with ranged `messages.jsonl` reads,
  * pid liveness, `ps` through `exec`).
  */
@@ -72,6 +73,7 @@ export function createCliPorts(logger: Logger): CliDrawerPorts {
   return {
     terminal,
     folder: createFolderPort({ exec }),
+    keystroke: createKeystrokePort({ exec }),
     settings: createSettingsStore({ log: createCliLog(logger) }),
     watch: { fs, logFs: fs, isAlive: processIsAlive, exec, listTabs: createListTabs(terminal) },
   };

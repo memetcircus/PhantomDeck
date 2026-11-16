@@ -61,6 +61,9 @@ function fakes(o: {
     focusTty: async () => {
       throw new Error("focusTty is not used by the New Session flow");
     },
+    frontTab: async () => {
+      throw new Error("frontTab is not used by the New Session flow");
+    },
     openWindow,
   };
   return {

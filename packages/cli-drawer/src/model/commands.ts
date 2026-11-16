@@ -1,3 +1,4 @@
+import { isModelId } from "./ids";
 import { shellQuote } from "./quoting";
 
 /**
@@ -36,4 +37,57 @@ export function buildNewSessionCommand(folder: string, kiroCliPath: string): str
   if (!isAcceptableFolder(folder)) return null;
   if (!isAbsoluteClean(kiroCliPath, Number.MAX_SAFE_INTEGER)) return null;
   return `cd -- ${shellQuote(folder)} && ${shellQuote(kiroCliPath)}`;
+}
+
+/**
+ * A Model_Id that passed the pattern and the catalogue check (`toModelId`,
+ * task 7.2). The brand keeps a raw string out of `/model <id>` (R17.4).
+ */
+export type ModelId = string & { readonly __brand: "ModelId" };
+
+/** The Fixed_Commands, the only things the deck types into a terminal tab (R17.1, R17.2). */
+export type FixedCommand =
+  | { readonly name: "voice" }
+  | { readonly name: "compact" }
+  | { readonly name: "tangent" }
+  | { readonly name: "model"; readonly id: ModelId }
+  | { readonly name: "enter" };
+
+/** What `sendFixed` types: `text` (may be empty), then exactly one Enter (R17.3). */
+export interface Keystrokes {
+  readonly text: string;
+  readonly enter: true;
+}
+
+const FIXED_TEXT: Readonly<Record<"voice" | "compact" | "tangent" | "enter", string>> = {
+  voice: "/voice",
+  compact: "/compact",
+  tangent: "/tangent",
+  enter: "",
+};
+
+/**
+ * True for a well-formed Fixed_Command: a known name with no other fields, and
+ * for `model` an `id` that passes the Model_Id pattern. A runtime check for
+ * values that reached the port through a cast.
+ */
+export function isFixedCommand(value: unknown): value is FixedCommand {
+  if (value === null || typeof value !== "object") return false;
+  const keys = Object.keys(value);
+  const name = (value as { name?: unknown }).name;
+  if (name === "model") {
+    return keys.length === 2 && keys.includes("id") && isModelId((value as { id?: unknown }).id);
+  }
+  return keys.length === 1 && typeof name === "string" && Object.prototype.hasOwnProperty.call(FIXED_TEXT, name);
+}
+
+/**
+ * `voice` to `/voice`, `compact` to `/compact`, `tangent` to `/tangent`,
+ * `model` to `/model <id>` and `enter` to the empty text, each followed by one
+ * Enter (design "Fixed commands"). Throws for anything that is not a Fixed_Command.
+ */
+export function buildKeystrokes(cmd: FixedCommand): Keystrokes {
+  if (!isFixedCommand(cmd)) throw new TypeError("not a fixed command");
+  if (cmd.name === "model") return { text: `/model ${cmd.id}`, enter: true };
+  return { text: FIXED_TEXT[cmd.name], enter: true };
 }

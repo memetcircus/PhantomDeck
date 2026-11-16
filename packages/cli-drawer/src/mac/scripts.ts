@@ -186,3 +186,149 @@ export const CHOOSE_FOLDER = [
   "  }",
   "}",
 ].join("\n");
+
+/**
+ * argv: `[]`. Reads the System Events frontmost process bundle id. When that
+ * is this script's app, also reads its front tab tty: iTerm2
+ * `currentWindow().currentSession().tty()`, Terminal.app
+ * `windows[0].selectedTab().tty()`. The app is addressed only when it is
+ * frontmost, so it is running. Prints `{"bundleId":<string|null>,"tty":<string|null>}`.
+ * A missing window gives a null tty; an Automation refusal (-1743) is rethrown.
+ */
+export const FRONT_TAB: Readonly<Record<TerminalApp, string>> = {
+  iterm2: [
+    "function run(argv) {",
+    "  if (argv.length !== 0) {",
+    "    return JSON.stringify({ ok: false, error: 'bad-argv' });",
+    "  }",
+    "  var se = Application('System Events');",
+    "  var procs = se.processes.whose({ frontmost: true })();",
+    "  var bundleId = procs.length > 0 ? procs[0].bundleIdentifier() : null;",
+    "  if (typeof bundleId !== 'string' || bundleId.length === 0) bundleId = null;",
+    "  if (bundleId !== 'com.googlecode.iterm2') {",
+    "    return JSON.stringify({ bundleId: bundleId, tty: null });",
+    "  }",
+    "  var tty = null;",
+    "  try {",
+    "    tty = Application('com.googlecode.iterm2').currentWindow().currentSession().tty();",
+    "  } catch (e) {",
+    "    if (e && e.errorNumber === -1743) throw e;",
+    "    tty = null;",
+    "  }",
+    "  if (typeof tty !== 'string' || tty.length === 0) tty = null;",
+    "  return JSON.stringify({ bundleId: bundleId, tty: tty });",
+    "}",
+  ].join("\n"),
+  terminal: [
+    "function run(argv) {",
+    "  if (argv.length !== 0) {",
+    "    return JSON.stringify({ ok: false, error: 'bad-argv' });",
+    "  }",
+    "  var se = Application('System Events');",
+    "  var procs = se.processes.whose({ frontmost: true })();",
+    "  var bundleId = procs.length > 0 ? procs[0].bundleIdentifier() : null;",
+    "  if (typeof bundleId !== 'string' || bundleId.length === 0) bundleId = null;",
+    "  if (bundleId !== 'com.apple.Terminal') {",
+    "    return JSON.stringify({ bundleId: bundleId, tty: null });",
+    "  }",
+    "  var tty = null;",
+    "  try {",
+    "    tty = Application('com.apple.Terminal').windows[0].selectedTab().tty();",
+    "  } catch (e) {",
+    "    if (e && e.errorNumber === -1743) throw e;",
+    "    tty = null;",
+    "  }",
+    "  if (typeof tty !== 'string' || tty.length === 0) tty = null;",
+    "  return JSON.stringify({ bundleId: bundleId, tty: tty });",
+    "}",
+  ].join("\n"),
+};
+
+/**
+ * argv: `[expectedBundleId, expectedTty, text]`. The only script that types
+ * (R17.1). It accepts only this app's bundle id, a `ttysNNN` tty and a text
+ * that is empty or one of `/voice`, `/compact`, `/tangent`, `/model <id>`
+ * (Model_Id pattern); any other argv prints `bad-argv` and touches nothing.
+ *
+ * Right before typing it re-reads the frontmost bundle id and the front tab
+ * tty in this same process (R16.4). A mismatch prints
+ * `{"result":"guard-failed:<reason>"}` (`not-terminal`, `wrong-app` or
+ * `wrong-tab`) and types nothing. Else System Events `keystroke(text)` when the
+ * text is not empty, then one `keyCode(36)` (Enter), and `{"result":"sent"}`.
+ */
+export const SEND_FIXED: Readonly<Record<TerminalApp, string>> = {
+  iterm2: [
+    "function run(argv) {",
+    "  function bare(s) {",
+    "    return s.indexOf('/dev/') === 0 ? s.slice(5) : s;",
+    "  }",
+    "  if (",
+    "    argv.length !== 3 ||",
+    "    typeof argv[0] !== 'string' || typeof argv[1] !== 'string' || typeof argv[2] !== 'string' ||",
+    "    argv[0] !== 'com.googlecode.iterm2' ||",
+    "    !/^ttys[0-9]{1,6}$/.test(bare(argv[1])) ||",
+    "    !/^(?:\\/voice|\\/compact|\\/tangent|\\/model [A-Za-z0-9._:-]{1,64})?$/.test(argv[2])",
+    "  ) {",
+    "    return JSON.stringify({ ok: false, error: 'bad-argv' });",
+    "  }",
+    "  var want = bare(argv[1]);",
+    "  var se = Application('System Events');",
+    "  var procs = se.processes.whose({ frontmost: true })();",
+    "  var front = procs.length > 0 ? procs[0].bundleIdentifier() : null;",
+    "  if (front !== 'com.googlecode.iterm2') {",
+    "    var reason = front === 'com.apple.Terminal' ? 'guard-failed:wrong-app' : 'guard-failed:not-terminal';",
+    "    return JSON.stringify({ result: reason });",
+    "  }",
+    "  var tty = null;",
+    "  try {",
+    "    tty = Application('com.googlecode.iterm2').currentWindow().currentSession().tty();",
+    "  } catch (e) {",
+    "    if (e && e.errorNumber === -1743) throw e;",
+    "    tty = null;",
+    "  }",
+    "  if (typeof tty !== 'string' || bare(tty) !== want) {",
+    "    return JSON.stringify({ result: 'guard-failed:wrong-tab' });",
+    "  }",
+    "  if (argv[2].length > 0) se.keystroke(argv[2]);",
+    "  se.keyCode(36);",
+    "  return JSON.stringify({ result: 'sent' });",
+    "}",
+  ].join("\n"),
+  terminal: [
+    "function run(argv) {",
+    "  function bare(s) {",
+    "    return s.indexOf('/dev/') === 0 ? s.slice(5) : s;",
+    "  }",
+    "  if (",
+    "    argv.length !== 3 ||",
+    "    typeof argv[0] !== 'string' || typeof argv[1] !== 'string' || typeof argv[2] !== 'string' ||",
+    "    argv[0] !== 'com.apple.Terminal' ||",
+    "    !/^ttys[0-9]{1,6}$/.test(bare(argv[1])) ||",
+    "    !/^(?:\\/voice|\\/compact|\\/tangent|\\/model [A-Za-z0-9._:-]{1,64})?$/.test(argv[2])",
+    "  ) {",
+    "    return JSON.stringify({ ok: false, error: 'bad-argv' });",
+    "  }",
+    "  var want = bare(argv[1]);",
+    "  var se = Application('System Events');",
+    "  var procs = se.processes.whose({ frontmost: true })();",
+    "  var front = procs.length > 0 ? procs[0].bundleIdentifier() : null;",
+    "  if (front !== 'com.apple.Terminal') {",
+    "    var reason = front === 'com.googlecode.iterm2' ? 'guard-failed:wrong-app' : 'guard-failed:not-terminal';",
+    "    return JSON.stringify({ result: reason });",
+    "  }",
+    "  var tty = null;",
+    "  try {",
+    "    tty = Application('com.apple.Terminal').windows[0].selectedTab().tty();",
+    "  } catch (e) {",
+    "    if (e && e.errorNumber === -1743) throw e;",
+    "    tty = null;",
+    "  }",
+    "  if (typeof tty !== 'string' || bare(tty) !== want) {",
+    "    return JSON.stringify({ result: 'guard-failed:wrong-tab' });",
+    "  }",
+    "  if (argv[2].length > 0) se.keystroke(argv[2]);",
+    "  se.keyCode(36);",
+    "  return JSON.stringify({ result: 'sent' });",
+    "}",
+  ].join("\n"),
+};

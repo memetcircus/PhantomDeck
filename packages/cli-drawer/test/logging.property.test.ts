@@ -290,6 +290,7 @@ async function runWorld(w: World) {
       if (r === "error") throw new Error(`focus failed for ${tty} ${v0.title} ${v0.sessionId}`);
       return r;
     },
+    frontTab: async () => ({ bundleId: null, tty: null }),
     openWindow: async (_app, command) => {
       if (w.openWindow === "throws") throw new Error(`open failed: ${command}`);
       if (w.openWindow === "permission") throw osaError("permission", "iTerm2");

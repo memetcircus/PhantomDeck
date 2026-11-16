@@ -1,6 +1,6 @@
 /**
  * `TerminalPort` (design: "Terminal adapters", R4.5, R12.1, R14.4, R26.3,
- * R26.4, R27.2). `frontTab` arrives in task 3.2.
+ * R26.4, R27.2).
  *
  * - `running()` reads the process table with `/bin/ps` (no AppleScript).
  * - `installed(app)` checks that the app bundle directory exists.
@@ -13,8 +13,13 @@
  * - `openWindow(app, command)` runs the static `OPEN_WINDOW` constant with the
  *   command as its only argv item.
  *
- * `listTtys` and `focusTty` read `running()` first and send no AppleScript to
- * an app that is not running (R26.3).
+ * - `frontTab()` runs the static `FRONT_TAB` constant of a running app with no
+ *   argv: the frontmost bundle id and, when that app is in front, its front
+ *   tab tty (normalized). When the other running app is in front, its
+ *   constant runs next for the tty.
+ *
+ * `listTtys`, `focusTty` and `frontTab` read `running()` first and send no
+ * AppleScript to an app that is not running (R26.3).
  */
 import { stat } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -24,7 +29,7 @@ import type { ExecPort } from "../io/exec";
 import { normalizeTty } from "../model/process-tree";
 import type { OsaFailure } from "./errors";
 import { OsaPortError, runOsa } from "./osascript";
-import { FOCUS_TTY, LIST_TTYS, OPEN_WINDOW, type TerminalApp } from "./scripts";
+import { FOCUS_TTY, FRONT_TAB, LIST_TTYS, OPEN_WINDOW, TERMINAL_BUNDLE_IDS, type TerminalApp } from "./scripts";
 
 export type { TerminalApp } from "./scripts";
 
@@ -35,7 +40,29 @@ export interface TerminalPort {
   listTtys(app: TerminalApp): Promise<string[]>;
   /** `not-found` when the app is not running or holds no tab with that tty. */
   focusTty(app: TerminalApp, tty: string): Promise<"focused" | "not-found">;
+  /**
+   * Frontmost bundle id and normalized front tab tty. The tty is null unless a
+   * Terminal_App is in front. With no Terminal_App running nothing runs and
+   * both are null.
+   */
+  frontTab(): Promise<FrontTabResult>;
   openWindow(app: TerminalApp, command: string): Promise<void>;
+}
+
+export interface FrontTabResult {
+  readonly bundleId: string | null;
+  readonly tty: string | null;
+}
+
+/** Parse a `FRONT_TAB` result, or null when the shape is wrong. */
+export function parseFrontTab(out: Record<string, unknown>): FrontTabResult | null {
+  const { bundleId, tty } = out;
+  if (bundleId !== null && typeof bundleId !== "string") return null;
+  if (tty !== null && typeof tty !== "string") return null;
+  return {
+    bundleId: typeof bundleId === "string" && bundleId.length > 0 ? bundleId : null,
+    tty: typeof tty === "string" ? normalizeTty(tty) : null,
+  };
 }
 
 /** Tab listing pause for an app after an Automation error (design: "Error handling"). */
@@ -170,6 +197,21 @@ export function createTerminalPort(deps: TerminalPortDeps): TerminalPort {
       const out = await runFor(app, FOCUS_TTY[app], [bare]);
       if (out.result === "focused" || out.result === "not-found") return out.result;
       throw new OsaPortError({ kind: "failed" });
+    },
+    async frontTab() {
+      const apps = await running();
+      const order = (["iterm2", "terminal"] as const).filter((app) => apps.has(app));
+      const first = order[0];
+      if (first === undefined) return { bundleId: null, tty: null };
+      const read = async (app: TerminalApp): Promise<FrontTabResult> => {
+        const front = parseFrontTab(await runOsa(exec, FRONT_TAB[app], [], { addressed: TERMINAL_APP_NAMES[app] }));
+        if (front === null) throw new OsaPortError({ kind: "failed" });
+        return front;
+      };
+      const front = await read(first);
+      const other = order[1];
+      if (other !== undefined && front.bundleId === TERMINAL_BUNDLE_IDS[other]) return read(other);
+      return front;
     },
     async installed(app) {
       for (const path of bundlePaths(app, home)) {

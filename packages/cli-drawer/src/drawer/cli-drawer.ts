@@ -1,10 +1,252 @@
 import type { DrawerContribution, DrawerNav, FlowResult } from "@phantomdeck/core";
+import type { LeaseReader, PidLiveness } from "../io/lease-reader";
+import type { KeystrokePort } from "../mac/keystroke-port";
+import { OsaPortError } from "../mac/osascript";
+import { TERMINAL_BUNDLE_IDS, type TerminalApp } from "../mac/scripts";
+import type { TerminalPort } from "../mac/terminal-port";
+import type { FixedCommand } from "../model/commands";
+import {
+  chooseSendTarget,
+  type FrontTab,
+  type GuardFailure,
+  guardDecision,
+  type LiveView,
+  terminalAppForBundle,
+} from "../model/guard";
 import { CLI_DRAWER, CLI_DRAWER_PAGE, CLI_KEY, SLOT_KEY_IDS } from "./layout";
-import type { CardPressFlow } from "./card-press";
+import { focusOrder, type CardPressFlow } from "./card-press";
+import type { CliLog } from "./logging";
 import type { NewSessionFlow } from "./new-session";
+import { type CliNotice, type CliNotify, notifyCli } from "./notifications";
 import { EMPTY_SLOT_IMAGE, type SlotView } from "./slot-view";
+import type { CliSnapshot } from "./watcher";
+
 const IGNORED: FlowResult = { feedback: "ignored" };
+const OK: FlowResult = { feedback: "ok" };
+const ALERT: FlowResult = { feedback: "alert" };
 const slotIds = new Set(SLOT_KEY_IDS);
+
+/** Settle delay after a focus call, before the Send_Guard reads the front tab (design "Resolved values"). */
+export const FOCUS_SETTLE_MS = 150;
+
+/** Why a send typed nothing. */
+export type SendRefusal =
+  /** No Live_CLI_Session with a Session_TTY (R16.3). */
+  | "no-session"
+  /** Another send of this pipeline is still running. */
+  | "busy"
+  /** The target's tab was not found in any running Terminal_App. */
+  | "tab-not-found"
+  /** A macOS permission is missing (R17.5). */
+  | "permission"
+  /** osascript failed for another reason (timeout, bad output). */
+  | "failed"
+  | GuardFailure;
+
+export type SendOutcome =
+  | { readonly kind: "sent"; readonly sessionId: string }
+  | { readonly kind: "refused"; readonly reason: SendRefusal; readonly sessionId: string | null };
+
+/** The key feedback for a send outcome: `ok` when sent, nothing for `busy`, else `alert` (`showAlert`). */
+export function sendFeedback(outcome: SendOutcome): FlowResult {
+  if (outcome.kind === "sent") return OK;
+  return outcome.reason === "busy" ? IGNORED : ALERT;
+}
+
+/** Live_CLI_Sessions re-read right before the send: a fresh lease scan and liveness (R16.4). */
+export type FreshLive = () => Promise<readonly { readonly sessionId: string; readonly tty: string | null }[]>;
+
+export interface SendPipelineDeps {
+  /** The watcher snapshot; its live list holds Live_CLI_Sessions only (R7.20). */
+  snapshot: () => CliSnapshot;
+  terminal: Pick<TerminalPort, "frontTab" | "running" | "focusTty">;
+  keystroke: KeystrokePort;
+  liveNow: FreshLive;
+  /** Resolves after `ms`; the injected timer in the plugin. */
+  delay: (ms: number) => Promise<void>;
+  notify: CliNotify;
+  log: CliLog;
+}
+
+export interface SendPipeline {
+  /** Choose the Send_Target, run the Send_Guard and type one Fixed_Command (R16, R17). */
+  send(cmd: FixedCommand): Promise<SendOutcome>;
+}
+
+/** The notice for a GuardFailure (design "Notifications"). */
+export function guardNotice(failure: GuardFailure): CliNotice {
+  switch (failure) {
+    case "lease-gone":
+      return { kind: "sessionEnded" };
+    case "ambiguous":
+      return { kind: "ambiguousTty" };
+    case "no-tty":
+      return { kind: "tabNotFound" };
+    default:
+      return { kind: "guardFailed" };
+  }
+}
+
+/** A permission failure, else null. */
+function permissionOf(error: unknown): CliNotice | null {
+  if (error instanceof OsaPortError && error.failure.kind === "permission") {
+    return { kind: "permission", permission: error.failure.permission, app: error.failure.app };
+  }
+  return null;
+}
+
+class Refused extends Error {
+  constructor(readonly outcome: SendOutcome) {
+    super("send refused");
+  }
+}
+
+/**
+ * The command send pipeline (design "Send target and Send_Guard", R16.1 to
+ * R16.7, R17.5): `frontTab`, `chooseSendTarget`, optional `focusTty` plus the
+ * 150 ms settle, a fresh lease scan and liveness, a fresh `frontTab`,
+ * `guardDecision`, then `sendFixed`, which re-checks inside its own script.
+ * Every failure types nothing and shows a notification, except `busy` and an
+ * osascript failure that is not a permission error (no fixed text exists for
+ * it; it logs a warning and shows `alert`). The Send_Target is always a
+ * Live_CLI_Session: a Tangent_Child is never one (R7.20).
+ * Logs carry the command name and the reason only (R28.3, R28.4).
+ */
+export function createSendPipeline(deps: SendPipelineDeps): SendPipeline {
+  const { terminal, log } = deps;
+  let busy = false;
+
+  const refuse = async (
+    cmd: FixedCommand,
+    reason: SendRefusal,
+    sessionId: string | null,
+    notice: CliNotice | null,
+  ): Promise<never> => {
+    log.command(`cli send refused (${reason})`, cmd, reason === "failed" ? "warn" : "info");
+    if (notice !== null) await notifyCli(deps.notify, notice);
+    throw new Refused({ kind: "refused", reason, sessionId });
+  };
+
+  /** `frontTab()`; a permission error refuses, any other failure reads as no front tab. */
+  async function front(cmd: FixedCommand, sessionId: string | null): Promise<FrontTab> {
+    try {
+      return await terminal.frontTab();
+    } catch (error) {
+      const notice = permissionOf(error);
+      if (notice !== null) return refuse(cmd, "permission", sessionId, notice);
+      log.warn("cli send: front tab read failed");
+      return { bundleId: null, tty: null };
+    }
+  }
+
+  /** Focus the target's tab: the cached app first, then the other running app (R16.2, R12.1). */
+  async function focus(cmd: FixedCommand, target: LiveView, tty: string): Promise<TerminalApp> {
+    let running: ReadonlySet<TerminalApp>;
+    try {
+      running = await terminal.running();
+    } catch {
+      running = new Set();
+    }
+    for (const app of focusOrder(target.app, running)) {
+      try {
+        if ((await terminal.focusTty(app, tty)) === "focused") return app;
+      } catch (error) {
+        const notice = permissionOf(error);
+        if (notice !== null) return refuse(cmd, "permission", target.sessionId, notice);
+        log.warn(`cli send: focus failed in ${app}`);
+      }
+    }
+    return refuse(cmd, "tab-not-found", target.sessionId, { kind: "tabNotFound" });
+  }
+
+  async function run(cmd: FixedCommand): Promise<SendOutcome> {
+    const live: LiveView[] = deps.snapshot().live.map((s) => ({
+      sessionId: s.sessionId,
+      tty: s.tty,
+      ambiguous: s.ambiguous,
+      activityMs: s.activityMs,
+      app: s.app,
+    }));
+    const first = await front(cmd, null);
+    const choice = chooseSendTarget(first, live);
+    if (choice.kind === "none") return refuse(cmd, "no-session", null, { kind: "noSession" });
+    const target = choice.target;
+    const tty = target.tty;
+    if (tty === null) return refuse(cmd, "no-tty", target.sessionId, guardNotice("no-tty"));
+    // An Ambiguous_TTY is never focused or typed into (R16.6, R12.2).
+    if (target.ambiguous) return refuse(cmd, "ambiguous", target.sessionId, guardNotice("ambiguous"));
+
+    let app: TerminalApp | null;
+    if (choice.kind === "front") {
+      app = terminalAppForBundle(first.bundleId);
+    } else {
+      app = await focus(cmd, target, tty);
+      await deps.delay(FOCUS_SETTLE_MS);
+    }
+
+    const liveNow = await deps.liveNow();
+    const fresh = await front(cmd, target.sessionId);
+    const decision = guardDecision({
+      frontBundleId: fresh.bundleId,
+      frontTty: fresh.tty,
+      target: { sessionId: target.sessionId, tty, app },
+      liveNow,
+    });
+    if (decision !== "pass") return refuse(cmd, decision, target.sessionId, guardNotice(decision));
+    // `pass` implies a Terminal_App, so `app` is set.
+    const bundleId = TERMINAL_BUNDLE_IDS[app!];
+
+    let result: "sent" | GuardFailure;
+    try {
+      result = await deps.keystroke.sendFixed(cmd, { bundleId, tty });
+    } catch (error) {
+      const notice = permissionOf(error);
+      if (notice !== null) return refuse(cmd, "permission", target.sessionId, notice);
+      return refuse(cmd, "failed", target.sessionId, null);
+    }
+    if (result !== "sent") return refuse(cmd, result, target.sessionId, guardNotice(result));
+    log.command("cli send", cmd);
+    log.debug("cli send: sent", { sessionId: target.sessionId });
+    return { kind: "sent", sessionId: target.sessionId };
+  }
+
+  return {
+    async send(cmd) {
+      if (busy) {
+        log.command("cli send refused (busy)", cmd, "debug");
+        return { kind: "refused", reason: "busy", sessionId: null };
+      }
+      busy = true;
+      try {
+        return await run(cmd);
+      } catch (error) {
+        if (error instanceof Refused) return error.outcome;
+        log.warn("cli send: unexpected failure");
+        return { kind: "refused", reason: "failed", sessionId: null };
+      } finally {
+        busy = false;
+      }
+    },
+  };
+}
+
+/**
+ * The pipeline's fresh live check: a lease scan with liveness, then a
+ * `process.kill(pid, 0)` of each pid now, kept only for the Live_CLI_Sessions
+ * of the snapshot with the same pid. Tangent_Childs are not in the snapshot's
+ * live list, so they never enter the result (R7.20). The ttys come from the
+ * snapshot: a live pid keeps its tty.
+ */
+export function createFreshLive(leases: LeaseReader, snapshot: () => CliSnapshot, isAlive: PidLiveness): FreshLive {
+  return async () => {
+    const scanned = await leases.scan();
+    const pids = new Map(scanned.map((l) => [l.sessionId, l.pid]));
+    return snapshot()
+      .live.filter((s) => pids.get(s.sessionId) === s.pid && isAlive(s.pid))
+      .map((s) => ({ sessionId: s.sessionId, tty: s.tty }));
+  };
+}
+
 export interface CliDrawerHandlers {
   /** New Session flow (task 1.27). Without it the key is ignored. */
   newSession?: NewSessionFlow;
@@ -14,7 +256,13 @@ export interface CliDrawerHandlers {
   slots?: SlotView;
   /** Live card press (task 2.22). Without it every slot press is ignored. */
   cardPress?: CardPressFlow;
+  /**
+   * The command send pipeline (task 4.1). The command keys use it from their
+   * own tasks (Voice 4.2, Compact 5.1, Tangent 6.1, Model 7.2); no key does yet.
+   */
+  send?: SendPipeline;
 }
+
 /**
  * The Kiro_CLI_Drawer contribution. New Session runs its flow and keeps the
  * drawer open; Voice, Model, Compact and Tangent get their handlers in their

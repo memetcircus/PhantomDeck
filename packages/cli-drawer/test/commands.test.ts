@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { MAX_FOLDER_LENGTH, buildNewSessionCommand, isAcceptableFolder } from "../src/model/commands";
+import {
+  type FixedCommand,
+  MAX_FOLDER_LENGTH,
+  type ModelId,
+  buildKeystrokes,
+  buildNewSessionCommand,
+  isAcceptableFolder,
+  isFixedCommand,
+} from "../src/model/commands";
 import { splitPosixWords } from "./helpers/posix-splitter";
 
 const CLI = "/Users/me/.local/bin/kiro-cli";
@@ -46,5 +54,39 @@ describe("buildNewSessionCommand (R15.2, R15.4, R27.5)", () => {
     expect(isAcceptableFolder(undefined)).toBe(false);
     expect(isAcceptableFolder(42)).toBe(false);
     expect(isAcceptableFolder("/ok")).toBe(true);
+  });
+});
+
+describe("buildKeystrokes (R17.1 to R17.3)", () => {
+  const id = (s: string) => s as ModelId;
+
+  it("maps each Fixed_Command to its text and exactly one Enter", () => {
+    expect(buildKeystrokes({ name: "voice" })).toEqual({ text: "/voice", enter: true });
+    expect(buildKeystrokes({ name: "compact" })).toEqual({ text: "/compact", enter: true });
+    expect(buildKeystrokes({ name: "tangent" })).toEqual({ text: "/tangent", enter: true });
+    expect(buildKeystrokes({ name: "model", id: id("claude-sonnet-5.5") })).toEqual({
+      text: "/model claude-sonnet-5.5",
+      enter: true,
+    });
+    expect(buildKeystrokes({ name: "enter" })).toEqual({ text: "", enter: true });
+  });
+
+  it("refuses anything that is not a Fixed_Command", () => {
+    const bad: unknown[] = [
+      null,
+      "/voice",
+      { name: "prompt" },
+      { name: "voice", text: "hi" },
+      { name: "model" },
+      { name: "model", id: "a b" },
+      { name: "model", id: "x'; rm" },
+      { name: "model", id: "a".repeat(65) },
+      { name: "model", id: "ok", extra: 1 },
+    ];
+    for (const value of bad) {
+      expect(isFixedCommand(value), JSON.stringify(value)).toBe(false);
+      expect(() => buildKeystrokes(value as FixedCommand)).toThrow(TypeError);
+    }
+    expect(isFixedCommand({ name: "model", id: "auto" })).toBe(true);
   });
 });

@@ -8,8 +8,10 @@ import {
   CHOOSE_FOLDER,
   CHOOSE_FOLDER_PROMPT,
   FOCUS_TTY,
+  FRONT_TAB,
   LIST_TTYS,
   OPEN_WINDOW,
+  SEND_FIXED,
   TERMINAL_BUNDLE_IDS,
 } from "../src/mac/scripts";
 
@@ -231,4 +233,134 @@ describe("FOCUS_TTY", () => {
       }
     },
   );
+});
+
+/**
+ * Fake System Events plus both Terminal_Apps for FRONT_TAB and SEND_FIXED.
+ * `front` is the frontmost bundle id (null: no frontmost process); `tty` the
+ * front tab tty each app reports, or an Error its tty read throws.
+ */
+function desktop(o: { front: string | null; tty?: string | null | Error }) {
+  return (calls: Call[]) => (name: string) => {
+    const tty = () => {
+      calls.push(["tty", name]);
+      if (o.tty instanceof Error) throw o.tty;
+      return o.tty ?? null;
+    };
+    if (name === "System Events") {
+      return {
+        processes: {
+          whose: (q: unknown) => {
+            calls.push(["whose", q]);
+            return () => (o.front === null ? [] : [{ bundleIdentifier: () => o.front }]);
+          },
+        },
+        keystroke: (text: unknown) => calls.push(["keystroke", text]),
+        keyCode: (code: unknown) => calls.push(["keyCode", code]),
+      };
+    }
+    if (name === TERMINAL_BUNDLE_IDS.iterm2) {
+      return { currentWindow: () => ({ currentSession: () => ({ tty }) }) };
+    }
+    return { windows: [{ selectedTab: () => ({ tty }) }] };
+  };
+}
+
+const typed = (calls: Call[]) => calls.filter((c) => c[0] === "keystroke" || c[0] === "keyCode");
+
+describe("FRONT_TAB", () => {
+  for (const app of ["iterm2", "terminal"] as const) {
+    const own = TERMINAL_BUNDLE_IDS[app];
+    it(`${app}: prints the frontmost bundle id and the front tab tty when the app is in front`, () => {
+      const { out, calls } = runScript(FRONT_TAB[app], [], desktop({ front: own, tty: "/dev/ttys004" }));
+      expect(out).toEqual({ bundleId: own, tty: "/dev/ttys004" });
+      expect(calls.filter((c) => c[0] === "Application")).toEqual([["Application", "System Events"], ["Application", own]]);
+      expect(calls).toContainEqual(["whose", { frontmost: true }]);
+      expect(typed(calls)).toEqual([]);
+    });
+
+    it(`${app}: another app in front is not addressed and gives a null tty`, () => {
+      const { out, calls } = runScript(FRONT_TAB[app], [], desktop({ front: "com.apple.finder", tty: "/dev/ttys004" }));
+      expect(out).toEqual({ bundleId: "com.apple.finder", tty: null });
+      expect(calls.filter((c) => c[0] === "Application")).toEqual([["Application", "System Events"]]);
+    });
+
+    it(`${app}: no frontmost process and a failing tty read give nulls; -1743 is rethrown`, () => {
+      expect(runScript(FRONT_TAB[app], [], desktop({ front: null })).out).toEqual({ bundleId: null, tty: null });
+      expect(runScript(FRONT_TAB[app], [], desktop({ front: own, tty: new Error("no window") })).out).toEqual({
+        bundleId: own,
+        tty: null,
+      });
+      const denied = Object.assign(new Error("Not authorized"), { errorNumber: -1743 });
+      expect(() => runScript(FRONT_TAB[app], [], desktop({ front: own, tty: denied }))).toThrow("Not authorized");
+    });
+
+    it(`${app}: rejects any argv without addressing an app`, () => {
+      const { out, calls } = runScript(FRONT_TAB[app], ["x"], desktop({ front: own }));
+      expect(out).toEqual({ ok: false, error: "bad-argv" });
+      expect(calls).toEqual([]);
+    });
+  }
+});
+
+describe("SEND_FIXED", () => {
+  for (const app of ["iterm2", "terminal"] as const) {
+    const own = TERMINAL_BUNDLE_IDS[app];
+    const other = app === "iterm2" ? TERMINAL_BUNDLE_IDS.terminal : TERMINAL_BUNDLE_IDS.iterm2;
+
+    it.each(["/voice", "/compact", "/tangent", "/model claude-sonnet-5.5"])(
+      `${app}: re-checks front app and tty, then types %s and one Enter`,
+      (text) => {
+        const { out, calls } = runScript(SEND_FIXED[app], [own, "ttys004", text], desktop({ front: own, tty: "/dev/ttys004" }));
+        expect(out).toEqual({ result: "sent" });
+        expect(typed(calls)).toEqual([["keystroke", text], ["keyCode", 36]]);
+        // The re-check runs before the first keystroke.
+        expect(calls.findIndex((c) => c[0] === "tty")).toBeLessThan(calls.findIndex((c) => c[0] === "keystroke"));
+      },
+    );
+
+    it(`${app}: an empty text types only Enter`, () => {
+      const { out, calls } = runScript(SEND_FIXED[app], [own, "/dev/ttys004", ""], desktop({ front: own, tty: "/dev/ttys004" }));
+      expect(out).toEqual({ result: "sent" });
+      expect(typed(calls)).toEqual([["keyCode", 36]]);
+    });
+
+    it(`${app}: a mismatch types nothing and names the reason`, () => {
+      const cases: Array<[{ front: string | null; tty?: string | null | Error }, string]> = [
+        [{ front: "com.apple.finder", tty: "/dev/ttys004" }, "guard-failed:not-terminal"],
+        [{ front: null }, "guard-failed:not-terminal"],
+        [{ front: other, tty: "/dev/ttys004" }, "guard-failed:wrong-app"],
+        [{ front: own, tty: "/dev/ttys005" }, "guard-failed:wrong-tab"],
+        [{ front: own, tty: null }, "guard-failed:wrong-tab"],
+        [{ front: own, tty: new Error("no window") }, "guard-failed:wrong-tab"],
+      ];
+      for (const [world, result] of cases) {
+        const { out, calls } = runScript(SEND_FIXED[app], [own, "ttys004", "/voice"], desktop(world));
+        expect(out, JSON.stringify(world)).toEqual({ result });
+        expect(typed(calls)).toEqual([]);
+      }
+    });
+
+    it(`${app}: rejects argv that is not this app, a tty and a Fixed_Command text, touching nothing`, () => {
+      const bad: unknown[][] = [
+        [],
+        [own, "ttys004"],
+        [own, "ttys004", "/voice", "x"],
+        [other, "ttys004", "/voice"],
+        [own, "??", "/voice"],
+        [own, "ttys004; rm", "/voice"],
+        [own, "ttys004", "hello"],
+        [own, "ttys004", "/voice\n"],
+        [own, "ttys004", "/model a b"],
+        [own, "ttys004", "/model 'x'"],
+        [own, "ttys004", "/compact now"],
+        [own, "ttys004", 7],
+      ];
+      for (const argv of bad) {
+        const { out, calls } = runScript(SEND_FIXED[app], argv, desktop({ front: own, tty: "/dev/ttys004" }));
+        expect(out, JSON.stringify(argv)).toEqual({ ok: false, error: "bad-argv" });
+        expect(calls).toEqual([]);
+      }
+    });
+  }
 });

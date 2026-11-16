@@ -296,12 +296,43 @@ export function scanScriptText(src: string): CliScanViolation[] {
   return out;
 }
 
+/** The script constants allowed to hold `keystroke(` and `keyCode(` (R17.1). Task 4.5 adds `SEND_INTERRUPT`. */
+export const KEYSTROKE_CONSTANTS: ReadonlySet<string> = new Set(["SEND_FIXED"]);
+
+/** 1-based line ranges of the top-level `const` declarations in `names`. */
+function constantLines(f: SourceFile, names: ReadonlySet<string>): Array<[number, number]> {
+  const ranges: Array<[number, number]> = [];
+  for (const stmt of f.ast.statements) {
+    if (!ts.isVariableStatement(stmt)) continue;
+    for (const decl of stmt.declarationList.declarations) {
+      if (ts.isIdentifier(decl.name) && names.has(decl.name.text)) {
+        const start = f.ast.getLineAndCharacterOfPosition(decl.getStart(f.ast)).line + 1;
+        const end = f.ast.getLineAndCharacterOfPosition(decl.getEnd()).line + 1;
+        ranges.push([start, end]);
+      }
+    }
+  }
+  return ranges;
+}
+
 /**
- * R17.1 (until task 3.1): no `keystroke(` or `keyCode(` anywhere in `src`.
- * Task 3.1 narrows this to the `SEND_FIXED` constant.
+ * R17.1: `keystroke(` and `keyCode(` appear only inside the `SEND_FIXED`
+ * constant of `mac/scripts.ts`. Any other place in `src`, including another
+ * constant of that file, is a violation.
  */
 export function scanKeystrokes(src: string): CliScanViolation[] {
-  return textScan(src, [{ rule: "keystroke", re: /\bkeystroke\s*\(|\bkeyCode\s*\(/ }]);
+  const re = /\bkeystroke\s*\(|\bkeyCode\s*\(/;
+  const out: CliScanViolation[] = [];
+  for (const f of load(src)) {
+    const allowed = f.rel === SCRIPTS_MODULE ? constantLines(f, KEYSTROKE_CONSTANTS) : [];
+    f.code.split("\n").forEach((code, i) => {
+      const line = i + 1;
+      if (!re.test(code)) return;
+      if (allowed.some(([a, b]) => line >= a && line <= b)) return;
+      out.push({ file: f.rel, line, rule: "keystroke", text: (f.lines[i] ?? "").trim() });
+    });
+  }
+  return out;
 }
 
 /** Every scan of this module, for the real-tree check. */
