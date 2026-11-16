@@ -9,11 +9,15 @@ import { lstat, open, readdir } from "node:fs/promises";
 export interface CliDirent {
   readonly name: string;
   readonly isFile: boolean;
+  /** True only for a real directory, never for a symlink to one. Absent means false. */
+  readonly isDirectory?: boolean;
 }
 
 /** `lstat` facts. A symlink is never followed, so `isFile` is false for it. */
 export interface CliStat {
   readonly isFile: boolean;
+  /** True only for a real directory (a symlink is not followed). Absent means false. */
+  readonly isDirectory?: boolean;
   readonly size: number;
   readonly mtimeMs: number;
 }
@@ -35,11 +39,11 @@ export function createNodeCliFs(): CliFs {
   return {
     async readDir(path) {
       const entries = await readdir(path, { withFileTypes: true });
-      return entries.map((e) => ({ name: e.name, isFile: e.isFile() }));
+      return entries.map((e) => ({ name: e.name, isFile: e.isFile(), isDirectory: e.isDirectory() }));
     },
     async lstat(path) {
       const st = await lstat(path);
-      return { isFile: st.isFile(), size: st.size, mtimeMs: st.mtimeMs };
+      return { isFile: st.isFile(), isDirectory: st.isDirectory(), size: st.size, mtimeMs: st.mtimeMs };
     },
     async readCapped(path, maxBytes) {
       const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
