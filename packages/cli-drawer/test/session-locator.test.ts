@@ -11,6 +11,7 @@ import {
   parseSessionJson,
 } from "../src/io/session-json";
 import { createSessionLocator, isWorkspaceDirName, sessionsRoot } from "../src/io/session-locator";
+import { linkGroups, toLeaseFacts } from "../src/model/groups";
 
 const HOME = "/Users/someone";
 const ROOT = sessionsRoot(HOME);
@@ -220,6 +221,23 @@ describe("SessionJsonReader (R5.6, R7.16, R26.1, R27.8, R28.3)", () => {
     expect(parent).toMatchObject({ title: "P", parentSessionId: null, hasMarker: true });
     // A Tangent_Dir: valid parentSessionId and no marker. linkGroups (task 2.9) links it to sess_parent.
     expect(child).toMatchObject({ parentSessionId: "sess_parent", hasMarker: false });
+    const linked = linkGroups([
+      toLeaseFacts({ sessionId: "sess_parent", pid: 4242 }, parent),
+      toLeaseFacts({ sessionId: "sess_child", pid: 4242 }, child),
+    ]);
+    expect(Object.fromEntries(linked.groups)).toEqual({ sess_parent: ["sess_child"] });
+    expect(linked.ignored).toEqual([]);
+  });
+
+  it("links a child directory's parseSessionJson facts to its parent through linkGroups", () => {
+    const parent = parseSessionJson(sessionJson({ title: "P", ...MARKER }));
+    const child = parseSessionJson(sessionJson({ parentSessionId: "sess_parent" }));
+    const linked = linkGroups([
+      toLeaseFacts({ sessionId: "sess_child", pid: 77 }, child),
+      toLeaseFacts({ sessionId: "sess_parent", pid: 77 }, parent),
+    ]);
+    expect(Object.fromEntries(linked.groups)).toEqual({ sess_parent: ["sess_child"] });
+    expect(linked.ignored).toEqual([]);
   });
 
   it("gives null for a missing, oversize, malformed or symlinked file", async () => {

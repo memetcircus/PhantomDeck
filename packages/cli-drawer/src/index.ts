@@ -67,6 +67,8 @@ export { createSessionLocator, isWorkspaceDirName, sessionsRoot } from "./io/ses
 export type { SessionLocator, SessionLocatorDeps } from "./io/session-locator";
 export { SESSION_JSON_MAX_BYTES, createSessionJsonReader, parseSessionJson } from "./io/session-json";
 export type { SessionJsonFacts, SessionJsonReader, SessionJsonReaderDeps } from "./io/session-json";
+export { createIgnoredTangentReporter, isTangentDir, linkGroups, toLeaseFacts } from "./model/groups";
+export type { LeaseFacts, LinkedGroups } from "./model/groups";
 export { parseLease } from "./model/lease";
 export type { LiveLease } from "./model/lease";
 export { createSettingsStore } from "./io/settings";
