@@ -4,7 +4,7 @@
 
 `phantomdeck-cli` fills the Kiro CLI drawer that `phantomdeck-core` reserves (core Requirement 27). It turns that drawer into a control panel for the user's own interactive `kiro-cli` sessions in iTerm2 and Terminal.app.
 
-This spec follows **Model A**, the owner's decision recorded in `docs/spikes/phase2-cli-terminal-commands.md` (commit bc2381c, 2026-11-14). The deck watches the user's terminal `kiro-cli` sessions and focuses them. The deck does not run a hidden ACP session to drive them. Approvals are answered in the user's own terminal. The deck types only a fixed set of slash commands and Enter into a verified `kiro-cli` tab. It never types free text and never sends a prompt on its own.
+This spec follows **Model A**, the owner's decision recorded in `docs/spikes/phase2-cli-terminal-commands.md` (commit bc2381c, 2026-11-14). The deck watches the user's terminal `kiro-cli` sessions and focuses them. The deck does not run a hidden ACP session to drive them. Approvals are answered in the user's own terminal. The deck types only a fixed set of slash commands and Enter into a verified `kiro-cli` tab, plus one Ctrl+C when the user holds a working or waiting session card (Requirement 32, owner decision 2026-11-16). It never types free text and never sends a prompt on its own.
 
 Sources:
 
@@ -13,6 +13,7 @@ Sources:
 - `.kiro/specs/phantomdeck-core/requirements.md` and `design.md`: the Layout, Router, drawer engine and the `DrawerRegistry` contribution mechanism (core Requirements 4.9, 4.10 and 27).
 - `docs/spec-deviations.md`, row of 2026-11-14 (commit 29ae31d): the core drops hook events of CLI sessions, so CLI work never drives the working screen, the mood or Stats.
 - `docs/kiro-cli-probe.md` (kiro-cli 3.0.0) for `--resume-id` and `--list-models`.
+- `docs/spikes/cli-acceptance.md`, "CLI step 3", section "Follow-ups" (owner decisions of 2026-11-16): hold a working or waiting card for about 1 s to stop the turn with one Ctrl+C, a short "STOPPED" flash, and the owner check on kiro-cli 3.3.0 that one Ctrl+C at an idle prompt only prints the warning "press Ctrl+C or Ctrl+D again to exit" while a second Ctrl+C exits the CLI (Requirement 32).
 
 Facts that were observed only once or on one version are marked **untested** or listed under "Open questions". The steering files were updated to Model A in commit 56a15a8 (see "Resolved steering conflicts"). This document changes no steering file. Requirement 31 lists the `phantomdeck-core` changes this spec needs. The owner approved them on 2026-11-14. They are implemented in this spec's tasks after design, and each deviation from the core spec is recorded in `docs/spec-deviations.md`.
 
@@ -24,7 +25,7 @@ The Kiro CLI drawer is Phase 2 in `product.md`. This spec delivers it as one inc
 
 In scope: macOS, `kiro-cli` interactive sessions running in iTerm2 or Terminal.app, the classic MK.2 (5x3, DeviceType 0).
 
-Out of scope on purpose: a deck-owned `kiro-cli acp` session (ACP is deferred and may be revisited in a later spec); approve and deny keys; a CLI cancel through the deck; other terminal apps (the owner has not confirmed this, see Open Question 12); Windows; Kiro Crew; MCP as a product feature; listing IDE sessions in the Kiro CLI drawer. The owner rejected these keys: Status, Last Answer, Next Waiting and a separate Sessions sub-drawer.
+Out of scope on purpose: a deck-owned `kiro-cli acp` session (ACP is deferred and may be revisited in a later spec); approve and deny keys; a CLI cancel key and the core Stop key for CLI work (the only CLI stop is the Hold_Gesture on a session card, Requirement 32); other terminal apps (the owner has not confirmed this, see Open Question 12); Windows; Kiro Crew; MCP as a product feature; listing IDE sessions in the Kiro CLI drawer. The owner rejected these keys: Status, Last Answer, Next Waiting and a separate Sessions sub-drawer.
 
 ## Glossary
 
@@ -69,6 +70,13 @@ Out of scope on purpose: a deck-owned `kiro-cli acp` session (ACP is deferred an
 - **Approval_Pulse**: the soft brightness animation of the Kiro CLI key at `(2,3)` (Home_CLI_Key or Working_CLI_Key), 4 to 6 frames per cycle.
 - **Core_Change**: a change to `phantomdeck-core` that this spec needs, approved by the owner on 2026-11-14, implemented in this spec's tasks after design, and recorded as a core spec deviation in `docs/spec-deviations.md`.
 - **Native_Notification**: a user-visible macOS notification sent through the Automation_Layer.
+- **Hold_Threshold**: 1000 ms.
+- **Hold_Gesture**: a press on a live session card whose key stays down for at least the Hold_Threshold, measured from key-down either at key-up or by a timer that fires while the key is still down.
+- **Short_Press**: a press on a session card whose key-up arrives less than the Hold_Threshold after its key-down.
+- **Interrupt_Key**: one Ctrl+C keystroke, with no text and no Enter. It is not a Fixed_Command.
+- **Stop_Cooldown**: 3000 ms, counted per Session_TTY from the last Interrupt_Key the CLI_Package sent to that tty.
+- **Stopped_Flash**: a card animation of about 1000 ms that alternates a white and a red frame with the label `STOPPED`, after which the card shows its Card_State again.
+- **Fresh_Log_Read**: a read of the `messages.jsonl` of every member of a Session_Group started after the Send_Guard passed for an Interrupt_Key, instead of using the state of the last poll.
 
 ## Requirements
 
@@ -93,8 +101,8 @@ Out of scope on purpose: a deck-owned `kiro-cli acp` session (ACP is deferred an
 1. THE CLI_Package SHALL obtain session state only by reading Leases, Session_Dirs, the process table and Terminal_App tab ttys.
 2. THE CLI_Package SHALL start `kiro-cli` child processes for exactly two purposes: `kiro-cli chat --list-models -f json` (Requirement 18) and a `kiro-cli` command run inside a visible Terminal_App window (Requirements 12 and 13).
 3. THE CLI_Package SHALL start no `kiro-cli acp` process and no `kiro-cli serve` process.
-4. THE CLI_Package SHALL contain no approve key, no deny key and no CLI cancel. The user answers approvals and cancels in the terminal.
-5. THE CLI_Package SHALL register no Stop handler for the `cli` work source of core Requirement 24.4 (see "Resolved steering conflicts").
+4. THE CLI_Package SHALL contain no approve key, no deny key and no CLI cancel key. The user answers approvals in the terminal. The only way the deck stops a CLI turn is the Hold_Gesture on a session card (Requirement 32); every other cancel happens in the terminal.
+5. THE CLI_Package SHALL register no Stop handler for the `cli` work source of core Requirement 24.4 (see "Resolved steering conflicts"). The Hold_Gesture of Requirement 32 is a session card gesture inside the Kiro_CLI_Drawer and does not use the core Stop key.
 
 ### Requirement 3: Live CLI session discovery
 
@@ -252,7 +260,7 @@ Kiro_CLI_Drawer layout:
 2. IF the Session_TTY is an Ambiguous_TTY, THEN THE CLI_Package SHALL focus no tab and SHALL show a Native_Notification that names the reason.
 3. IF no Terminal_Tab in iTerm2 or Terminal.app has the Session_TTY, or the session has no Session_TTY, THEN THE CLI_Package SHALL focus no tab and SHALL show a Native_Notification that the tab was not found.
 4. WHEN a session card press has been handled, THE CLI_Package SHALL close the Kiro_CLI_Drawer, whatever the result.
-5. THE CLI_Package SHALL send no keystroke on a session card press.
+5. THE CLI_Package SHALL send no keystroke on a Short_Press of a session card. The Hold_Gesture of Requirement 32 is the only card gesture that sends a keystroke.
 
 ### Requirement 13: Pressing a past session card
 
@@ -309,7 +317,7 @@ Kiro_CLI_Drawer layout:
 
 #### Acceptance Criteria
 
-1. THE CLI_Package SHALL type into a Terminal_Tab only the Fixed_Commands.
+1. THE CLI_Package SHALL type into a Terminal_Tab only the Fixed_Commands and, on a Hold_Gesture under the conditions of Requirement 32, the Interrupt_Key.
 2. THE CLI_Package SHALL type no free text, no clipboard content and no prompt.
 3. THE CLI_Package SHALL send Enter only as the last step of a Fixed_Command or as the Voice stop step of Requirement 18.3.
 4. THE CLI_Package SHALL accept a Model_Id for `/model <model id>` only if the Model_Id is in the current Model_Catalogue and matches a strict pattern set in design (letters, digits, `.`, `-`, `_`, `:`, bounded length).
@@ -468,7 +476,7 @@ The alert is a visual effect on the existing Kiro CLI key position `(2,3)`. It a
 1. THE CLI_Package SHALL log through the Stream Deck logger and SHALL write no log file.
 2. THE CLI_Package SHALL log no prompt text, no `messages.jsonl` content, no Lease `token` and no Lease `instanceId` or `hostId`, at any level.
 3. THE CLI_Package SHALL log session titles, folder paths and Session_Ids only at debug level.
-4. THE CLI_Package SHALL log the text of a typed Fixed_Command only as its command name (`voice`, `compact`, `tangent`, `model`, `enter`).
+4. THE CLI_Package SHALL log the text of a typed Fixed_Command only as its command name (`voice`, `compact`, `tangent`, `model`, `enter`), and an Interrupt_Key only as `interrupt`.
 
 ### Requirement 29: Tests
 
@@ -477,9 +485,9 @@ The alert is a visual effect on the existing Kiro CLI key position `(2,3)`. It a
 #### Acceptance Criteria
 
 1. THE test suite SHALL use vitest and fast-check, SHALL run one-shot, and SHALL send no real keystroke, run no real AppleScript and start no real `kiro-cli`.
-2. THE test suite SHALL have property tests for: the approval count against a simple reference model (Requirement 6), session ordering and slot filling (Requirement 9), the Owning_Process and Ambiguous_TTY rules (Requirement 4), the Card_State rule (Requirement 7.12), the Session_Group Card_State rule (Requirement 7.18), the Tangent_Child linking rule (the Tangent_Child glossary entry and Requirement 7.17), the time badge (Requirement 11), Model_Drawer paging (Requirement 19.11), the Voice and Tangent state machines (Requirements 18 and 22), the Tangent key display (Requirements 22.7 to 22.10), the Send_Guard decision (Requirement 16), and the round trips of Requirements 20.7, 27.4 and 27.6.
+2. THE test suite SHALL have property tests for: the approval count against a simple reference model (Requirement 6), session ordering and slot filling (Requirement 9), the Owning_Process and Ambiguous_TTY rules (Requirement 4), the Card_State rule (Requirement 7.12), the Session_Group Card_State rule (Requirement 7.18), the Tangent_Child linking rule (the Tangent_Child glossary entry and Requirement 7.17), the time badge (Requirement 11), Model_Drawer paging (Requirement 19.11), the Voice and Tangent state machines (Requirements 18 and 22), the Tangent key display (Requirements 22.7 to 22.10), the Send_Guard decision (Requirement 16), hold to stop (Requirement 32.13), and the round trips of Requirements 20.7, 27.4 and 27.6.
 3. THE test suite SHALL have a regression test that reads file A, then file B, then file A, and gets each file's own approval count.
-4. THE test suite SHALL have a test that every keystroke the CLI_Package issues through a mocked Automation_Layer is a Fixed_Command.
+4. THE test suite SHALL have a test that every keystroke the CLI_Package issues through a mocked Automation_Layer is a Fixed_Command, or an Interrupt_Key issued by a Hold_Gesture.
 5. WHEN a property test finds a bug, THE owner SHALL record it in `docs/kiro-usage-journal.md` with the date.
 
 ### Requirement 30: Documentation
@@ -489,8 +497,8 @@ The alert is a visual effect on the existing Kiro CLI key position `(2,3)`. It a
 #### Acceptance Criteria
 
 1. THE README SHALL describe Model A: the deck watches and focuses terminal `kiro-cli` sessions in iTerm2 and Terminal.app, and approvals are answered in the terminal.
-2. THE README SHALL list every Fixed_Command the deck types, and SHALL state that the deck never types free text or sends a prompt.
-3. THE README SHALL state that the deck has no CLI cancel and no approve or deny key.
+2. THE README SHALL list every Fixed_Command the deck types and the Interrupt_Key of Requirement 32, and SHALL state that the deck never types free text or sends a prompt.
+3. THE README SHALL state that the deck has no CLI cancel key and no approve or deny key, that holding a working or waiting session card for about 1 s sends one Ctrl+C to that session's tab, and that the deck never sends a second Ctrl+C within the Stop_Cooldown, because a second Ctrl+C at an idle prompt exits `kiro-cli`.
 4. THE README SHALL describe the Accessibility and Automation permissions that the CLI keys need.
 5. THE README SHALL state that the approval alert depends on the CLI writing an approval record, and does not fire in "approve for me" mode.
 
@@ -509,14 +517,47 @@ Each criterion below is a Core_Change. The owner approved the list on 2026-11-14
 5. WHILE the Working_Screen is shown and the contributor of a drawer requests an alert, THE Core SHALL show that drawer's opener key at the opener's home position, excluded from the scene animation, SHALL let the contributor animate the key, and SHALL open the drawer from the Working_Screen on a press. This adds a conditional third live key to the two `excludeFromAnimation` keys of core Requirement 1.6 and to the live keys in `product.md` "Screens" (Core_Change; used by Requirement 23.5 to 23.8).
 6. WHEN a contributed key handler opens a child drawer, THE Core SHALL show the child drawer with BACK at `(0,0)`, BACK in the child drawer SHALL return to the contributed drawer, and BACK in the contributed drawer SHALL still return to the Screen that opened the contributed drawer. Core Requirement 5.11 limits the parent depth to one, so the mechanism is set in design (Core_Change; used by Requirement 19).
 7. WHEN IDE work starts while a child drawer of criterion 6 is open, THE Core SHALL close the child drawer and its parent drawer and show the Working_Screen (core Requirement 5.5).
-8. THE Core extension points of criteria 1 to 7 SHALL name no CLI concept, and THE core R27.3 scan (`scanCliReferences`) SHALL report no violation for `packages/core/src` after each Core_Change.
-9. WHERE no contributor uses an extension point of criteria 1 to 7, THE Core SHALL behave as specified in `phantomdeck-core` before the Core_Change.
+8. THE Core extension points of criteria 1 to 7 and 10 SHALL name no CLI concept, and THE core R27.3 scan (`scanCliReferences`) SHALL report no violation for `packages/core/src` after each Core_Change.
+9. WHERE no contributor uses an extension point of criteria 1 to 7 and 10, THE Core SHALL behave as specified in `phantomdeck-core` before the Core_Change.
+10. WHERE a contributor declares a hold threshold for a contributed key, THE Core SHALL report to the contributor a release when the key-up of that key arrives before the threshold, and a hold when the key stays down for the threshold, at most one of the two per key-down, and neither after the view in which the key-down happened has ended. Today the Core routes key-down presses only (Core_Change, added 2026-11-16; used by Requirement 32).
+
+### Requirement 32: Hold to stop
+
+**User Story:** As a user, I want to hold a working session card to stop its turn, so that I can stop a runaway CLI turn from the deck without it ever exiting my `kiro-cli`.
+
+Source: owner decisions of 2026-11-16 after the CLI step 3 deck check (`docs/spikes/cli-acceptance.md`, "Follow-ups"). The owner check on kiro-cli 3.3.0 showed that one Ctrl+C at an idle `kiro-cli` prompt only prints the warning "press Ctrl+C or Ctrl+D again to exit", and that a second Ctrl+C exits the CLI. One Ctrl+C during a turn returned the card to `idle` (CLI step 3 deck check, item 3). What one Ctrl+C does while a tool approval waits is untested (Open Question 23).
+
+#### Acceptance Criteria
+
+1. WHEN a Short_Press on a live session card ends, THE CLI_Package SHALL run the live card press of Requirement 12 at the key-up, and the Kiro_CLI_Drawer SHALL stay open (fix 4e9e174, `docs/spec-deviations.md` 2026-11-16).
+2. WHEN a Hold_Gesture on a live session card reaches the Hold_Threshold and the Card_State of that card is `working` or `waiting`, THE CLI_Package SHALL focus the Terminal_Tab of the card's Live_CLI_Session as in Requirement 12.1 and then send one Interrupt_Key to that Live_CLI_Session.
+3. THE CLI_Package SHALL use the Live_CLI_Session of the held card as the Send_Target of the Interrupt_Key, and SHALL use neither the Front_Tab choice of Requirement 16.1 nor the newest session of Requirement 16.2.
+4. WHEN the CLI_Package is about to send an Interrupt_Key, THE CLI_Package SHALL run the Send_Guard of Requirements 16.4, 16.6 and 16.7 for the Send_Target immediately before the keystroke.
+5. IF the Send_Guard fails for an Interrupt_Key, THEN THE CLI_Package SHALL send nothing and SHALL show a Native_Notification that names the reason, as in Requirement 16.5.
+6. WHEN the Send_Guard has passed for an Interrupt_Key, THE CLI_Package SHALL run a Fresh_Log_Read for the Session_Group of the Send_Target immediately before the keystroke.
+7. IF the Fresh_Log_Read finds no Open_Turn in the Send_Target or in any of its Tangent_Childs, THEN THE CLI_Package SHALL send nothing.
+8. IF the CLI_Package sent an Interrupt_Key to the same Session_TTY less than the Stop_Cooldown earlier, THEN THE CLI_Package SHALL send nothing.
+9. THE CLI_Package SHALL send at most one Interrupt_Key per Hold_Gesture, and SHALL send no Enter and no text with an Interrupt_Key.
+10. WHEN an Interrupt_Key has been sent, THE CLI_Package SHALL play the Stopped_Flash on the held card and SHALL then show the card's current Card_State.
+11. IF a Hold_Gesture on a `working` or `waiting` card sends no Interrupt_Key, THEN THE CLI_Package SHALL play no Stopped_Flash and SHALL show the `showAlert` feedback on the held key.
+12. WHEN a Hold_Gesture ends on a card whose Card_State at the Hold_Threshold is `idle` or `past`, or on an empty Session_Slot, THE CLI_Package SHALL send no keystroke and SHALL run the Short_Press behavior of that card at the key-up (Requirements 8.3, 12 and 13).
+13. FOR ALL sequences of key-down and key-up times on session cards, Card_States, Send_Guard outcomes, Fresh_Log_Read results, view changes and clock values, THE CLI_Package SHALL send at most one Interrupt_Key per Hold_Gesture, only to the Session_TTY of the held card after a passing Send_Guard and a Fresh_Log_Read with an Open_Turn, never within the Stop_Cooldown of an earlier Interrupt_Key to the same Session_TTY, and none on a Short_Press (property).
+14. WHEN a Hold_Gesture has been handled, THE Kiro_CLI_Drawer SHALL stay open.
+15. WHEN the view that showed the held card ends before the Hold_Threshold, THE CLI_Package SHALL send no Interrupt_Key for that Hold_Gesture.
 
 ## Open questions
 
 ### Resolved steering conflicts
 
 The conflicts between Model A and the steering files listed in commit d96d797 were resolved in commit 56a15a8 (2026-11-14), which updated `tech.md`, `product.md`, `reference-project.md` and `kiro-gotchas.md` to Model A: no ACP in this spec (ACP is deferred and may be revisited), no Approve, Deny or CLI Stop key, and the narrow keystroke exception for the Fixed_Commands. Core Requirement 24.4 still says `phantomdeck-cli` registers a `cli` Stop handler that sends `session/cancel`. Under Requirement 2.5 no such handler exists; this is recorded as a core spec deviation with this spec's tasks.
+
+Requirement 32 (hold to stop, owner decision 2026-11-16) widens the keystroke exception by the Interrupt_Key. This document changes no steering file. These steering lines no longer match and need an edit by the owner or the orchestrator:
+
+- `tech.md`, "Kiro CLI": "No approve, deny or cancel exists for the CLI" and the keystroke exception list (`/voice`, `/model <validated id>`, `/compact`, `/tangent` and Enter) need the Interrupt_Key: one Ctrl+C, only on a Hold_Gesture of a `working` or `waiting` card, through the Send_Guard, after a Fresh_Log_Read with an Open_Turn, never within the Stop_Cooldown for the same tty.
+- `reference-project.md`, musedeck "Do not reuse", the keystroke exception (owner decision 2026-11-14): add Ctrl+C under the same conditions.
+- `product.md`, "Stop": "The deck has no CLI cancel and no `session/cancel` key; the user cancels in the terminal" needs the hold gesture as the one deck stop for CLI turns. The rest stays true: no core Stop key for CLI work, no `session/cancel`.
+- `product.md`, "Approvals": no change (still no approve or deny key). Whether a Ctrl+C at a waiting approval rejects it is Open Question 23.
+- `kiro-gotchas.md`, "Owner decisions" ("The deck has no CLI cancel, Approve or Deny key (Model A)") and "Kiro CLI terminal commands": add the hold-to-stop rule and the owner check that one Ctrl+C at an idle prompt warns and a second exits (kiro-cli 3.3.0).
 
 ### Remaining open questions
 
@@ -539,6 +580,9 @@ Questions 1 to 4 and 9 were resolved by the owner on 2026-11-14 and removed: ACP
 21. **Open turn with no end.** The earlier draft returned a working card to `idle` after a timeout. Requirement 7 drops that timeout, because a turn can stay open for minutes and a killed process is covered by the dead Lease `pid` (Requirement 7.6). A live process that leaves a turn open without a `turn_end` was not observed. Confirm that no timeout is wanted.
 22. **Tangent drift correction.** A deck press flips both the CLI and the tangent flag. After a hand-typed `/tangent`, one deck press therefore leaves the key still inverted; the flag matches again only after another hand-typed `/tangent`. A disk hint exists: a new `turn_start` in a Tangent_Child shows the user is in that tangent, and a new `turn_start` in the parent shows the user is back. Keep the press-only flag of Requirement 22.5, or let new turns set the flag?
 
+23. **Ctrl+C at a waiting approval.** Requirement 32 allows a Hold_Gesture on a `waiting` card. What one Ctrl+C does at the `kiro-cli` tool approval prompt (reject the tool, cancel the turn, or only print the exit warning) is untested on kiro-cli 3.3.0. The step 4 deck check observes it. If one Ctrl+C there does not end the turn, should holding a `waiting` card be refused?
+24. **Hold timing on the deck.** The Hold_Threshold of 1000 ms and the Stop_Cooldown of 3000 ms are owner values. Whether a Short_Press handled at key-up instead of key-down feels slow on the MK.2 is checked in the step 4 deck check.
+
 ### Values deferred to design
 
-Lease and `session.json` size caps; approval poll interval; drawer refresh interval; the mechanism of the child drawer (a generic second drawer level in the Router, or a page state inside the contributed drawer; Requirement 31.6); how a contributor registers images, animations, handlers and the Working_Screen alert (Requirement 31); Model_Catalogue cache time and command timeout; the Model_Id pattern; the Approval_Pulse frame count (4 to 6) and interval; card blink colors; the folder chooser default location; notification texts; the setting store for the Preferred_Terminal; the CLI_Package name and location.
+Lease and `session.json` size caps; approval poll interval; drawer refresh interval; the mechanism of the child drawer (a generic second drawer level in the Router, or a page state inside the contributed drawer; Requirement 31.6); how a contributor registers images, animations, handlers and the Working_Screen alert (Requirement 31); Model_Catalogue cache time and command timeout; the Model_Id pattern; the Approval_Pulse frame count (4 to 6) and interval; card blink colors; the folder chooser default location; notification texts; the setting store for the Preferred_Terminal; the CLI_Package name and location; the mechanism of the hold extension point (Requirement 31.10); the Stopped_Flash frame count and colors.
