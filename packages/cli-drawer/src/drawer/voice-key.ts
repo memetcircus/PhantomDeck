@@ -19,7 +19,12 @@
  * Separate from the core home Voice key; no macOS Dictation (R18.8).
  * Logs come from the send pipeline and name only the command (R28.4).
  */
-import type { FlowResult, KeySurface } from "@phantomdeck/core";
+import {
+  type FlowResult,
+  type KeySurface,
+  VOICE_NO_MICROPHONE_NOTIFICATION_MESSAGE,
+  VOICE_NO_MICROPHONE_NOTIFICATION_TITLE,
+} from "@phantomdeck/core";
 import { type VoiceEvent, type VoiceState, VOICE_NORMAL, voicePressCommand, voiceStep } from "../model/voice";
 import { type SendPipeline, sendFeedback } from "./cli-drawer";
 import { CLI_KEY } from "./layout";
@@ -42,6 +47,10 @@ export interface VoiceKeyOptions {
   pendingImage: () => string;
   /** The normal image (data URI) the key gets back while the drawer is shown. */
   normalImage: () => string;
+  /** Checked before the press that starts a recording. Absent means available. A throw counts as available. */
+  hasAudioInput?: () => Promise<boolean>;
+  /** Shows the no-microphone notification. */
+  notify?: (title: string, message: string) => Promise<void>;
 }
 
 export interface VoiceKey {
@@ -111,6 +120,14 @@ export function createVoiceKey(opts: VoiceKeyOptions): VoiceKey {
         const now = opts.now();
         apply({ type: "tick", now }, now);
         const start = state;
+        if (start.kind === "normal" && opts.hasAudioInput !== undefined) {
+          // Only a confirmed absence blocks; a failed check counts as available (same rule as the IDE Voice key).
+          const present = await opts.hasAudioInput().catch(() => true);
+          if (!present) {
+            await opts.notify?.(VOICE_NO_MICROPHONE_NOTIFICATION_TITLE, VOICE_NO_MICROPHONE_NOTIFICATION_MESSAGE);
+            return { feedback: "alert" };
+          }
+        }
         const cmd = voicePressCommand(start, now);
         const outcome = await opts.send.send(cmd, start.kind !== "normal" ? { target: start.sessionId } : {});
         if (outcome.kind === "refused" && outcome.reason === "busy") return IGNORED;

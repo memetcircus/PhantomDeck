@@ -3,7 +3,7 @@
  * and the key over the real send pipeline with fake ports. Nothing is typed.
  */
 import { describe, expect, it, vi } from "vitest";
-import { createSilentLogger, type DrawerNav, type KeySurface } from "@phantomdeck/core";
+import { createSilentLogger, VOICE_NO_MICROPHONE_NOTIFICATION_MESSAGE, VOICE_NO_MICROPHONE_NOTIFICATION_TITLE, type DrawerNav, type KeySurface } from "@phantomdeck/core";
 import { voicePendingSvg, voiceRecSvg, REC_LABEL, SEND_LABEL } from "../src/drawer/card-renderer";
 import { createCliDrawer, createSendPipeline } from "../src/drawer/cli-drawer";
 import { CLI_KEY } from "../src/drawer/layout";
@@ -167,7 +167,7 @@ function live(o: Partial<LiveSession> = {}): LiveSession {
   };
 }
 
-function setup() {
+function setup(mic: { has: () => Promise<boolean> } = { has: async () => true }) {
   const world = {
     sessions: [live()] as LiveSession[],
     front: { bundleId: ITERM, tty: "ttys003" } as FrontTabResult,
@@ -213,6 +213,8 @@ function setup() {
     recImage: () => "REC-IMAGE",
     pendingImage: () => "SEND-IMAGE",
     normalImage: () => "VOICE-IMAGE",
+    hasAudioInput: mic.has,
+    notify,
   });
   const drawer = createCliDrawer({ send: pipeline, voice });
   const images: string[] = [];
@@ -377,5 +379,30 @@ describe("Voice key over the send pipeline (R18, R25.3)", () => {
     await t.press();
     expect(t.images).toEqual([]);
     expect(t.drawer.imageFor?.(CLI_KEY.voice)).toBe("REC-IMAGE");
+  });
+});
+
+describe("Voice key microphone check", () => {
+  it("no microphone: sends nothing, stays idle, notifies and alerts", async () => {
+    const t = setup({ has: async () => false });
+    const r = await t.press();
+    expect(r).toEqual({ feedback: "alert" });
+    expect(t.sendFixed).not.toHaveBeenCalled();
+    expect(t.voice.state()).toEqual(VOICE_NORMAL);
+    expect(t.notify).toHaveBeenCalledWith(VOICE_NO_MICROPHONE_NOTIFICATION_TITLE, VOICE_NO_MICROPHONE_NOTIFICATION_MESSAGE);
+  });
+  it("a failed check counts as available", async () => {
+    const t = setup({ has: async () => { throw new Error("x"); } });
+    await t.press();
+    expect(t.voice.state().kind).toBe("rec");
+    expect(t.notify).not.toHaveBeenCalled();
+  });
+  it("the stop and send presses do not check the microphone", async () => {
+    let calls = 0;
+    const t = setup({ has: async () => (calls++, true) });
+    await t.press();
+    await t.press();
+    await t.press();
+    expect(calls).toBe(1);
   });
 });

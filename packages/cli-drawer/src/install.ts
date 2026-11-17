@@ -165,7 +165,7 @@ export function installCliDrawer(deps: CliDrawerDeps): CliDrawerHandle {
   const voice: VoiceKey | undefined =
     send === undefined || watcher === undefined
       ? undefined
-      : createVoiceKey({ send, now: deps.now, watcher, ...voiceImages(deps.voiceArtUri ?? (() => undefined), frameUri) });
+      : createVoiceKey({ send, now: deps.now, watcher, notify: deps.notify, ...(deps.hasAudioInput === undefined ? {} : { hasAudioInput: deps.hasAudioInput }), ...voiceImages(deps.voiceArtUri ?? (() => undefined), frameUri) });
   deps.registry.contributeDrawer(
     createCliDrawer({
       ...(newSession === undefined ? {} : { newSession }),

@@ -164,6 +164,8 @@ export {
   createVoiceFlow,
   VOICE_SETUP_NOTIFICATION_TITLE,
   VOICE_SETUP_NOTIFICATION_MESSAGE,
+  VOICE_NO_MICROPHONE_NOTIFICATION_TITLE,
+  VOICE_NO_MICROPHONE_NOTIFICATION_MESSAGE,
 } from "./flows/voice";
 export type { VoiceAutomation, VoiceFlowOptions } from "./flows/voice";
 export { createTermToChatFlow, TERM_TO_CHAT_SHORTCUT } from "./flows/term-to-chat";

@@ -108,6 +108,7 @@ const cliDrawer = installPluginCliDrawer({
   registry: drawers,
   host: contributions,
   notify: (title, message) => automation.notify(title, message),
+  hasAudioInput: () => automation.hasAudioInput(),
   resolveTool: (name, options) => toolResolver.resolveTool(name, options),
   logger,
   timer: nodeTimer,

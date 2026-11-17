@@ -29,6 +29,8 @@ export interface CliDrawerDeps {
   host: ContributionHost;
   /** Core `AutomationPort.notify`. */
   notify: (title: string, message: string) => Promise<void>;
+  /** Core `AutomationPort.hasAudioInput`. Absent means a microphone is assumed. */
+  hasAudioInput?: () => Promise<boolean>;
   resolveTool: CliResolveTool;
   logger: Logger;
   /** Core injected timer. */
