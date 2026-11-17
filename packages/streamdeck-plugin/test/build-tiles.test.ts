@@ -9,6 +9,7 @@ import { createKeyImageResolver, LAYOUT, keyTileFileName } from "@phantomdeck/co
 import type { Layout } from "@phantomdeck/core";
 import { action, empty } from "@phantomdeck/core";
 import { buildPlaceholderTiles, requiredTiles } from "../scripts/build-assets";
+import { pluginLayout } from "../src/cli-wiring";
 
 const iconsDir = path.join(path.resolve(__dirname, "../../.."), "assets", "icons");
 const tmpDirs: string[] = [];
@@ -35,6 +36,11 @@ describe("pre-rendered placeholder tiles (the app does not draw SVG text)", () =
     expect(names).not.toContain(keyTileFileName("placeholder", "Voice"));
     expect(names).toContain("tile-empty.png");
     expect(new Set(names).size).toBe(names.length);
+  });
+
+  it("lists the placeholders of a contributed sub-page (the Model_Drawer keys)", () => {
+    const names = requiredTiles(pluginLayout(iconsDir).layout).map((t) => t.fileName);
+    for (const label of ["Up", "Down", "Model 1", "Model 12"]) expect(names).toContain(keyTileFileName("placeholder", label));
   });
 
   it("writes 144x144 PNGs that are not a flat colour (the label is drawn)", async () => {

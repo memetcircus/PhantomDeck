@@ -19,6 +19,8 @@ import { createSessionJsonReader } from "./io/session-json";
 import { createSessionLocator, type SessionLocator } from "./io/session-locator";
 import { createHoldStopFlow, type HoldStopDeps } from "./drawer/hold-stop";
 import { EMPTY_LOG_STATE } from "./model/log-records";
+import { createModelDrawer, type ModelDrawer, peekSendTarget } from "./drawer/model-drawer";
+import { createCatalogueLoader } from "./io/model-catalogue";
 
 /** Build the `CliWatcher` over the watch ports. */
 export function createWatcherFromPorts(
@@ -204,6 +206,26 @@ export function installCliDrawer(deps: CliDrawerDeps): CliDrawerHandle {
     send === undefined || watcher === undefined
       ? undefined
       : createTangentKey({ send, now: deps.now, watcher, frames: tangentImages(deps.tangentArtUri ?? (() => undefined), frameUri) });
+  // Model_Drawer (R19, R20): the catalogue through the watch exec port, the current model read fresh.
+  const modelJson = watch === undefined ? undefined : createSessionJsonReader({ fs: watch.fs, log });
+  const model: ModelDrawer | undefined =
+    ports === undefined ||
+    send === undefined ||
+    watcher === undefined ||
+    watch === undefined ||
+    locator === undefined ||
+    modelJson === undefined
+      ? undefined
+      : createModelDrawer({
+          loader: createCatalogueLoader({ exec: watch.exec, resolveTool: deps.resolveTool, home, now: deps.now, notify: deps.notify, log }),
+          send,
+          target: peekSendTarget(ports.terminal, () => watcher.snapshot()),
+          readModelId: async (sessionId) => {
+            const dir = await locator.locate(sessionId);
+            return dir === null ? null : ((await modelJson.readSessionJson(dir))?.modelId ?? null);
+          },
+          frameUri,
+        });
   deps.registry.contributeDrawer(
     createCliDrawer({
       ...(newSession === undefined ? {} : { newSession }),
@@ -214,6 +236,7 @@ export function installCliDrawer(deps: CliDrawerDeps): CliDrawerHandle {
       ...(send === undefined ? {} : { send }),
       ...(voice === undefined ? {} : { voice }),
       ...(tangent === undefined ? {} : { tangent }),
+      ...(model === undefined ? {} : { model }),
     }),
   );
   return {

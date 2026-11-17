@@ -12,9 +12,12 @@
  * the Voice key, so a `pending` Voice cycle refuses it for that session.
  * Tangent (task 6.1) is a real key too, with the same Voice refusal; its
  * flag flips only for the session a passing send went to.
- * Later tasks add their keys: Model cards and paging (7.2), past
- * cards (9.1). Until then the `send` actions stand for the command sends
- * those keys will make.
+ * Model (task 7.2) is real too: the Model press opens the sub-page and the
+ * real Model_Drawer loads a catalogue over a fake exec port; Up, Down and
+ * card presses go through the drawer with the Voice refusal, and a card sends
+ * only `/model <id>` of its own catalogue item.
+ * Past cards (9.1) add their key later. Until then the `send` actions stand
+ * for the command sends that key will make.
  */
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
@@ -27,6 +30,10 @@ import { createCliLog } from "../src/drawer/logging";
 import { createNewSessionFlow } from "../src/drawer/new-session";
 import { createVoiceKey } from "../src/drawer/voice-key";
 import { createTangentKey } from "../src/drawer/tangent-key";
+import { createModelDrawer, peekSendTarget } from "../src/drawer/model-drawer";
+import { createCatalogueLoader } from "../src/io/model-catalogue";
+import { MODEL_CARD_KEY_IDS, MODEL_KEY, MODEL_SUB } from "../src/drawer/layout";
+import { pageSlots } from "../src/model/paging";
 import type { CliSnapshot, CliWatcherChange, LiveSession } from "../src/drawer/watcher";
 import type { CliSettings } from "../src/io/settings";
 import type { SendExpectation } from "../src/mac/keystroke-port";
@@ -42,6 +49,11 @@ const ID = (n: number) => `sess_0000000${n}-0000-4000-8000-000000000000`;
 const TTYS = ["ttys001", "ttys002", "ttys003"];
 const APPS: TerminalApp[] = ["iterm2", "terminal"];
 const KEY_IDS = CLI_DRAWER_PAGE.map((k) => k.id);
+/** The Model_Drawer keys the drawer handles: Up, Down and the 12 cards. */
+const MODEL_KEY_IDS = [MODEL_KEY.up, MODEL_KEY.down, ...MODEL_CARD_KEY_IDS];
+/** A 14-model catalogue (two pages); the ids include the observed `auto` and `claude-sonnet-5.5`. */
+const MODEL_IDS = ["auto", "claude-sonnet-5.5", ...Array.from({ length: 12 }, (_, i) => `m-${i}`)];
+const CATALOGUE_JSON = JSON.stringify({ models: MODEL_IDS.map((id) => ({ model_id: id, model_name: id, rate_multiplier: 1 })) });
 /** The slot cards in fillSlots order (live sessions only; past cards arrive with task 9.1). */
 const fillSlotsOf = (sessions: readonly LiveSession[]) => fillSlots<LiveSession>([...sessions]);
 
@@ -65,6 +77,8 @@ type Action =
   | { kind: "send"; cmd: FixedCommand; world: World }
   /** A Hold_Gesture on a slot key: `onHold`, then `onRelease` with `held: true`. */
   | { kind: "hold"; keyId: string; world: World }
+  /** The Model key press, then the core shows the `model` sub-page (onShow). */
+  | { kind: "modelOpen"; world: World }
   /** A watcher poll: the clock moves on, the sessions not in the next world end. */
   | { kind: "poll"; advanceMs: number; world: World };
 
@@ -130,6 +144,25 @@ const verifiedHoldWorldArb: fc.Arbitrary<World> = worldArb.map((w) => {
   };
 });
 
+/**
+ * A world in which a command send can pass the Send_Guard: the first session
+ * owns `ttys001` in iTerm2, the front tab is that tab, and its lease is live.
+ * The send result and the other sessions stay random.
+ */
+const verifiedSendWorldArb: fc.Arbitrary<World> = worldArb.map((w) => {
+  const [first, ...rest] = w.sessions;
+  if (first === undefined) return w;
+  return {
+    ...w,
+    sessions: [
+      { ...first, tty: "ttys001", ambiguous: false, app: "iterm2" as const },
+      ...rest.map((s) => (s.tty === "ttys001" ? { ...s, tty: null } : s)),
+    ],
+    fronts: [{ bundleId: TERMINAL_BUNDLE_IDS.iterm2, tty: "ttys001" }],
+    liveNowDrop: [false, false, false, false],
+    liveNowExtra: [],
+  };
+});
 const cmdArb: fc.Arbitrary<FixedCommand> = fc.oneof(
   fc.constantFrom<FixedCommand>({ name: "voice" }, { name: "compact" }, { name: "tangent" }, { name: "enter" }),
   fc.constantFrom("auto", "claude-sonnet-5.5", "a:b_c-1").map((id) => ({ name: "model" as const, id: id as ModelId })),
@@ -143,6 +176,10 @@ const actionArb: fc.Arbitrary<Action> = fc.oneof(
   fc.record({ kind: fc.constant("press" as const), keyId: fc.constant(CLI_KEY.compact), world: worldArb }),
   // Tangent presses, also during a Voice cycle (task 6.1).
   fc.record({ kind: fc.constant("press" as const), keyId: fc.constant(CLI_KEY.tangent), world: worldArb }),
+  // Model key opens the sub-page; Up, Down and model cards are pressed there (task 7.2).
+  fc.record({ kind: fc.constant("modelOpen" as const), world: worldArb }),
+  fc.record({ kind: fc.constant("press" as const), keyId: fc.constantFrom(...MODEL_KEY_IDS), world: worldArb }),
+  fc.record({ kind: fc.constant("press" as const), keyId: fc.constantFrom(...MODEL_CARD_KEY_IDS.slice(0, 3)), world: verifiedSendWorldArb }),
   fc.record({ kind: fc.constant("poll" as const), advanceMs: fc.constantFrom(0, 2000, 60_000, 120_000), world: worldArb }),
   fc.record({ kind: fc.constant("send" as const), cmd: cmdArb, world: worldArb }),
   fc.record({ kind: fc.constant("hold" as const), keyId: fc.constantFrom(...SLOT_KEY_IDS.slice(0, 5)), world: worldArb }),
@@ -174,6 +211,7 @@ describe("Only Fixed_Commands are typed", () => {
   it("every keystroke call carries a Fixed_Command, at most one per action, never from a key press, only after a guard pass", async () => {
     let typedAtAll = 0;
     let interruptsAtAll = 0;
+    let modelTypedAtAll = 0;
     await fc.assert(
       fc.asyncProperty(fc.array(actionArb, { minLength: 1, maxLength: 12 }), async (actions) => {
         let world: World = actions[0]!.world;
@@ -287,14 +325,36 @@ describe("Only Fixed_Commands are typed", () => {
           watcher: { snapshot, subscribe: (l) => (changeListeners.add(l), () => void changeListeners.delete(l)) },
           frames: () => ["tangent"],
         });
+        const model = createModelDrawer({
+          loader: createCatalogueLoader({
+            exec: async () => ({ stdout: CATALOGUE_JSON, stderr: "" }),
+            resolveTool: () => ({ status: "found", path: "/Users/tester/.local/bin/kiro-cli", source: "extra-dir" }),
+            home: "/Users/tester",
+            now: () => clock,
+            notify,
+            log,
+          }),
+          send: recorded,
+          target: peekSendTarget(terminal, snapshot),
+          readModelId: async () => "claude-sonnet-5.5",
+          frameUri: () => undefined,
+        });
         const drawerWithVoice = createCliDrawer({
           cardPress: createCardPressFlow({ snapshot, terminal, notify, log }),
           send: recorded,
           voice,
           tangent,
+          model,
         });
         let closed = 0;
-        const nav: DrawerNav = { close: () => void closed++, openSub: () => {}, closeSub: () => {} };
+        let subClosed = 0;
+        const surface = {
+          isLive: () => true,
+          setImage: () => {},
+          play: () => {},
+          stop: () => {},
+        };
+        const nav: DrawerNav = { close: () => void closed++, openSub: () => {}, closeSub: () => void subClosed++ };
 
         for (const [i, action] of actions.entries()) {
           if (action.kind === "poll") {
@@ -348,7 +408,24 @@ describe("Only Fixed_Commands are typed", () => {
             ).toBe("pass");
             continue;
           }
-          const isCommandKey = (k: string) => k === CLI_KEY.voice || k === CLI_KEY.compact || k === CLI_KEY.tangent;
+          if (action.kind === "modelOpen") {
+            await (drawerWithVoice.onPress(CLI_KEY.model, nav) as Promise<FlowResult> | FlowResult);
+            drawerWithVoice.onShow!({ sub: MODEL_SUB }, surface);
+            // Let the catalogue load and the modelId read settle.
+            await new Promise((r) => setImmediate(r));
+            expect(model.state().phase).toBe("ready");
+            // Opening and loading the Model_Drawer types nothing.
+            expect(calls.length).toBe(before);
+            continue;
+          }
+          if (action.kind === "press" && (action.keyId === MODEL_KEY.up || action.keyId === MODEL_KEY.down)) {
+            await (drawerWithVoice.onPress(action.keyId, nav) as Promise<FlowResult> | FlowResult);
+            // Paging types nothing (R19.3).
+            expect(calls.length).toBe(before);
+            continue;
+          }
+          const isCommandKey = (k: string) =>
+            k === CLI_KEY.voice || k === CLI_KEY.compact || k === CLI_KEY.tangent || MODEL_CARD_KEY_IDS.includes(k);
           if (action.kind === "press" && !isCommandKey(action.keyId)) {
             await (drawer.onPress(action.keyId, nav) as Promise<FlowResult> | FlowResult);
             // Slot keys act at key-up: the Short_Press (R32.1).
@@ -358,7 +435,33 @@ describe("Only Fixed_Commands are typed", () => {
             continue;
           }
           let pendingFor: string | null = null;
-          if (action.kind === "press" && action.keyId === CLI_KEY.tangent) {
+          if (action.kind === "press" && MODEL_CARD_KEY_IDS.includes(action.keyId)) {
+            const state = voice.state();
+            pendingFor = state.kind === "pending" ? state.sessionId : null;
+            const m = model.state();
+            const item = m.phase === "ready" ? pageSlots(m.items, m.page)[MODEL_CARD_KEY_IDS.indexOf(action.keyId)] ?? null : null;
+            lastOutcome = null;
+            const closedBefore = closed;
+            const subBefore = subClosed;
+            await (drawerWithVoice.onPress(action.keyId, nav) as Promise<FlowResult> | FlowResult);
+            // The Kiro_CLI_Drawer never closes from a model card (R19.8, R19.9).
+            expect(closed).toBe(closedBefore);
+            if (item === null) {
+              // A loading, failed or empty card ignores the press and types nothing (R20.6).
+              expect(lastOutcome).toBeNull();
+              expect(calls.length).toBe(before);
+              continue;
+            }
+            // Only an id of the loaded catalogue (R17.4).
+            expect(MODEL_IDS).toContain(item.model_id);
+            expectedCmd = { name: "model", id: item.model_id as ModelId };
+            expect(lastOutcome).not.toBeNull();
+            outcome = lastOutcome!;
+            // Back to the drawer page only on a passing send (R19.8, R19.9).
+            expect(subClosed - subBefore).toBe(outcome.kind === "sent" ? 1 : 0);
+            if (outcome.kind === "sent") modelTypedAtAll++;
+            if (pendingFor !== null) expect(outcome.kind === "sent" && outcome.sessionId === pendingFor).toBe(false);
+          } else if (action.kind === "press" && action.keyId === CLI_KEY.tangent) {
             const state = voice.state();
             pendingFor = state.kind === "pending" ? state.sessionId : null;
             expectedCmd = { name: "tangent" };
@@ -474,5 +577,7 @@ describe("Only Fixed_Commands are typed", () => {
     // The generators reach the keystroke port, so the property is not vacuous.
     expect(typedAtAll).toBeGreaterThan(0);
     expect(interruptsAtAll).toBeGreaterThan(0);
+    // Model cards reach the keystroke port too.
+    expect(modelTypedAtAll).toBeGreaterThan(0);
   });
 });

@@ -182,6 +182,72 @@ export function buildCardFrames(spec: CardSpec, frameUri: string | undefined): C
   return { frames, animated: new Set(frames).size > 1 };
 }
 
+/** Current-model outline (R19.6, design "Card rendering"): lavender, inside the frame's inner area. */
+export const CURRENT_OUTLINE = { x: 20, y: 20, size: 104, r: 14, stroke: "#c9a7ff", width: 4 } as const;
+/** Rate line of a model card: the status line position. */
+export const RATE_Y = STATUS_Y;
+export const RATE_FONT_SIZE = STATUS_FONT_SIZE;
+
+/** What a model card shows: its short name, the rate text and whether it is the current model. */
+export interface ModelCardSpec {
+  readonly name: string;
+  /** `formatRate(rate_multiplier)`; empty draws no rate line. */
+  readonly rate: string;
+  readonly current: boolean;
+}
+
+const currentOutline = (): string => {
+  const o = CURRENT_OUTLINE;
+  return `<rect x="${o.x}" y="${o.y}" width="${o.size}" height="${o.size}" rx="${o.r}" ry="${o.r}" fill="none" stroke="${o.stroke}" stroke-width="${o.width}"/>`;
+};
+
+/**
+ * Frames of one model card (R19.5, R19.6): the name line (static when it
+ * fits the window x 24 to 120, else the core marquee layers), the rate line,
+ * the lavender outline when current, then the bone frame on top. One
+ * `<text>` per line, bold white, no `<tspan>`, no `clip-path`.
+ */
+export function buildModelCardFrames(spec: ModelCardSpec, frameUri: string | undefined): CardFrames {
+  const rate = spec.rate === "" ? "" : valueLine(spec.rate, RATE_FONT_SIZE, 72, RATE_Y);
+  const outline = spec.current ? currentOutline() : "";
+  const bySvg = new Map<string, string>();
+  const frames = nameLayers(spec.name).map((name) => {
+    const body = name + rate + outline;
+    let svg = bySvg.get(body);
+    if (svg === undefined) {
+      svg = normalTileSvg(body, frameUri);
+      bySvg.set(body, svg);
+    }
+    return svg;
+  });
+  return { frames, animated: new Set(frames).size > 1 };
+}
+
+/** Dark overlay of a dimmed Up or Down key (R19.4), drawn under the bone frame. */
+export const DIM_OVERLAY = { fill: "#000000", opacity: 0.6 } as const;
+/** Label line of the Up and Down keys. */
+export const PAGER_FONT_SIZE = 22;
+export const PAGER_LABEL_Y = 104;
+
+/** Arrow of the Up (`up`) or Down (`down`) key, as a filled path inside x 48 to 96, y 32 to 76. */
+function pagerArrow(dir: "up" | "down"): string {
+  const d = dir === "up" ? "M72 32 L96 76 L48 76 Z" : "M48 32 L96 32 L72 76 Z";
+  return `<path d="${d}" fill="#ffffff"/>`;
+}
+
+/**
+ * The Up or Down key of the Model_Drawer: an arrow, a bold white `Up` or
+ * `Down` line, and when `dimmed` (first or last page, R19.4) a dark overlay
+ * over both. The bone frame is drawn last.
+ */
+export function pagerSvg(dir: "up" | "down", dimmed: boolean, frameUri: string | undefined): string {
+  const label = valueLine(dir === "up" ? "Up" : "Down", PAGER_FONT_SIZE, 72, PAGER_LABEL_Y);
+  const overlay = dimmed
+    ? `<rect x="0" y="0" width="144" height="144" fill="${DIM_OVERLAY.fill}" fill-opacity="${DIM_OVERLAY.opacity}"/>`
+    : "";
+  return normalTileSvg(pagerArrow(dir) + label + overlay, frameUri);
+}
+
 /** Label of the Voice key while it records (R8.5, design "Card rendering"). */
 export const REC_LABEL = "REC";
 export const REC_FONT_SIZE = 24;

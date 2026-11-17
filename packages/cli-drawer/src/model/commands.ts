@@ -1,3 +1,4 @@
+import type { CatalogueItem } from "./catalogue";
 import { isModelId } from "./ids";
 import { shellQuote } from "./quoting";
 
@@ -45,6 +46,14 @@ export function buildNewSessionCommand(folder: string, kiroCliPath: string): str
  */
 export type ModelId = string & { readonly __brand: "ModelId" };
 
+/**
+ * A Model_Id for `/model <id>` (R17.4): `raw` must match the Model_Id pattern
+ * and equal the `model_id` of a catalogue item. Anything else gives null.
+ */
+export function toModelId(raw: unknown, catalogue: readonly CatalogueItem[]): ModelId | null {
+  if (!isModelId(raw)) return null;
+  return catalogue.some((item) => item.model_id === raw) ? (raw as ModelId) : null;
+}
 /** The Fixed_Commands, the only things the deck types into a terminal tab (R17.1, R17.2). */
 export type FixedCommand =
   | { readonly name: "voice" }

@@ -96,7 +96,33 @@ export interface CliDrawerHandle {
 }
 
 export { installCliDrawer } from "./install";
-export { CLI_DRAWER, CLI_DRAWER_PAGE, CLI_KEY, SESSION_SLOT_COUNT, SLOT_KEY_IDS, slotKeyId } from "./drawer/layout";
+export {
+  CLI_DRAWER,
+  CLI_DRAWER_PAGE,
+  CLI_KEY,
+  MODEL_CARD_COUNT,
+  MODEL_CARD_KEY_IDS,
+  MODEL_KEY,
+  MODEL_SUB,
+  MODEL_SUB_PAGE,
+  SESSION_SLOT_COUNT,
+  SLOT_KEY_IDS,
+  modelCardKeyId,
+  slotKeyId,
+} from "./drawer/layout";
+export { createModelDrawer, peekSendTarget } from "./drawer/model-drawer";
+export type { ModelDrawer, ModelDrawerDeps, ModelDrawerPhase, ModelDrawerState } from "./drawer/model-drawer";
+export {
+  CATALOGUE_TTL_MS,
+  LIST_MODELS_ARGS,
+  LIST_MODELS_MAX_BUFFER,
+  LIST_MODELS_TIMEOUT_MS,
+  createCatalogueLoader,
+} from "./io/model-catalogue";
+export type { CatalogueLoader, CatalogueLoaderDeps } from "./io/model-catalogue";
+export { formatCatalogue, formatRate, modelShortName, parseCatalogue } from "./model/catalogue";
+export type { CatalogueItem } from "./model/catalogue";
+export { MODEL_PAGE_SIZE, canStep, clampPage, modelPages, pageOfModel, pageSlots, stepPage } from "./model/paging";
 export { FOCUS_SETTLE_MS, createCliDrawer, createFreshLive, createSendPipeline, sendFeedback } from "./drawer/cli-drawer";
 export type { FreshLive, SendOptions, SendOutcome, SendPipeline, SendPipelineDeps, SendRefusal } from "./drawer/cli-drawer";
 export { createCliLog } from "./drawer/logging";
@@ -154,7 +180,7 @@ export { AUTOMATION_PAUSE_MS, createListTabs, createTerminalPort } from "./mac/t
 export type { FrontTabResult, TerminalPort } from "./mac/terminal-port";
 export { createKeystrokePort } from "./mac/keystroke-port";
 export type { KeystrokePort, SendExpectation } from "./mac/keystroke-port";
-export { buildKeystrokes, isFixedCommand } from "./model/commands";
+export { buildKeystrokes, isFixedCommand, toModelId } from "./model/commands";
 export type { FixedCommand, Keystrokes, ModelId } from "./model/commands";
 export { chooseSendTarget, forcedSendTarget, guardDecision } from "./model/guard";
 export type { GuardFailure, LiveView } from "./model/guard";

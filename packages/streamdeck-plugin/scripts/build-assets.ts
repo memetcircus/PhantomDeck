@@ -31,7 +31,7 @@ import {
   tileSvg,
 } from "@phantomdeck/core";
 import type { SceneEntry, TileKind } from "@phantomdeck/core";
-import type { Layout } from "@phantomdeck/core";
+import type { Layout, Page } from "@phantomdeck/core";
 import { generatedKeysDir, generatedScenesDir, PLUGIN_FOLDER_NAME } from "../src/generated-dir";
 import { pluginLayout } from "../src/cli-wiring";
 import { LIGHT_ARTIFACT_MAX_BY_MOOD, trimBorders } from "./scenes/trim";
@@ -69,11 +69,16 @@ export interface BuildKeyIconsResult {
   unreferenced: string[];
 }
 
+/** Home, every drawer page and every sub-page of a contributed drawer (phantomdeck-cli X6). */
+function allPages(layout: Layout): Page[] {
+  const subs = Object.values(layout.subPages ?? {}).flatMap((pages) => (pages === undefined ? [] : Object.values(pages)));
+  return [layout.home, ...Object.values(layout.drawers), ...subs];
+}
+
 /** Names of all icons the layout references, sorted and unique. */
 export function referencedIcons(layout: Layout): string[] {
   const names = new Set<string>();
-  const pages = [layout.home, ...Object.values(layout.drawers)];
-  for (const page of pages) {
+  for (const page of allPages(layout)) {
     for (const key of page) {
       if (key.art !== undefined) names.add(key.art);
     }
@@ -170,7 +175,7 @@ export function requiredTiles(layout: Layout): TileSpec[] {
     byName.set(fileName, art === undefined ? { kind, label, fileName } : { kind, label, fileName, art });
   };
   add("empty", "");
-  for (const page of [layout.home, ...Object.values(layout.drawers)]) {
+  for (const page of allPages(layout)) {
     for (const key of page) {
       if (key.kind === "empty" && key.label === "") continue;
       if (key.art === undefined || key.kind === "stat") add("placeholder", key.label);

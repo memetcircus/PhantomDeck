@@ -14,7 +14,8 @@ import {
   type LiveView,
   terminalAppForBundle,
 } from "../model/guard";
-import { CLI_DRAWER, CLI_DRAWER_PAGE, CLI_KEY, SLOT_KEY_IDS } from "./layout";
+import { CLI_DRAWER, CLI_DRAWER_PAGE, CLI_KEY, MODEL_SUB, MODEL_SUB_PAGE, SLOT_KEY_IDS } from "./layout";
+import type { ModelDrawer } from "./model-drawer";
 import { focusOrder, type CardPressFlow } from "./card-press";
 import type { CliLog } from "./logging";
 import type { NewSessionFlow } from "./new-session";
@@ -312,6 +313,11 @@ export interface CliDrawerHandlers {
   voice?: VoiceKey;
   /** The Tangent key over the send pipeline (task 6.1). Without it the key is ignored. */
   tangent?: TangentKey;
+  /**
+   * The Model key and the Model_Drawer sub-page (task 7.2). Without it the
+   * Model key is ignored and the sub-page keys show their placeholders.
+   */
+  model?: ModelDrawer;
 }
 
 /**
@@ -319,14 +325,15 @@ export interface CliDrawerHandlers {
  * drawer open; Voice toggles `/voice` and keeps the drawer open (task 4.2);
  * Compact sends `/compact` and keeps the drawer open (task 5.1); Tangent
  * sends `/tangent`, flips the session's tangent flag and keeps the drawer
- * open (task 6.1); Model gets its handler in its own step. The
+ * open (task 6.1); Model opens the `model` sub-page, whose cards send
+ * `/model <id>` and return to the drawer page (task 7.2). The
  * Session_Slots show the watcher's cards and use the core hold gesture
  * (decision 10): a Short_Press acts at key-up and focuses the card's tab
  * (task 2.22), a hold of `HOLD_MS` on a `working` or `waiting` card stops its
  * turn (task 4.5). The drawer stays open after both.
  */
 export function createCliDrawer(handlers: CliDrawerHandlers = {}): DrawerContribution {
-  const { slots, voice, tangent } = handlers;
+  const { slots, voice, tangent, model } = handlers;
   /** The session with dictated text waiting in its input (Voice `pending`), else null. */
   const pendingSession = (): string | null => {
     const s = voice?.state();
@@ -342,12 +349,16 @@ export function createCliDrawer(handlers: CliDrawerHandlers = {}): DrawerContrib
   return {
     drawer: CLI_DRAWER,
     page: CLI_DRAWER_PAGE,
+    subPages: { [MODEL_SUB]: MODEL_SUB_PAGE },
     onPress(keyId: string, nav: DrawerNav): Promise<FlowResult> | FlowResult {
       if (keyId === CLI_KEY.newSession && handlers.newSession !== undefined) return handlers.newSession.press();
       if (keyId === CLI_KEY.voice && voice !== undefined) return voice.press();
       if (keyId === CLI_KEY.compact && handlers.send !== undefined) return pressCompact(handlers.send);
       // Tangent is a slash command too: refused while dictated text waits in the target's input.
       if (keyId === CLI_KEY.tangent && tangent !== undefined) return tangent.press({ dictationPending: pendingSession });
+      if (keyId === CLI_KEY.model && model !== undefined) return model.open(nav);
+      // Model cards send `/model <id>`, a slash command: refused while dictated text waits too.
+      if (model?.handles(keyId) === true) return model.press(keyId, nav, { dictationPending: pendingSession });
       // Slots have a hold threshold, so the core never calls onPress for them.
       return IGNORED;
     },
@@ -368,10 +379,16 @@ export function createCliDrawer(handlers: CliDrawerHandlers = {}): DrawerContrib
       // every other key falls through to its art or placeholder.
       if (keyId === CLI_KEY.voice) return voice?.imageFor();
       if (keyId === CLI_KEY.tangent) return tangent?.imageFor();
+      if (model?.handles(keyId) === true) return model.imageFor(keyId);
       if (!slotIds.has(keyId)) return undefined;
       return slots === undefined ? EMPTY_SLOT_IMAGE : slots.imageFor(keyId);
     },
-    onShow(_view, surface): void {
+    onShow(view, surface): void {
+      if (view.sub === MODEL_SUB) {
+        model?.show(surface);
+        handlers.onDrawerOpen?.(true);
+        return;
+      }
       slots?.show(surface);
       voice?.show(surface);
       tangent?.show(surface);
@@ -380,6 +397,7 @@ export function createCliDrawer(handlers: CliDrawerHandlers = {}): DrawerContrib
     onHide(): void {
       // Every key animation stops here, before the core restores the parent Screen (R22.11).
       tangent?.hide();
+      model?.hide();
       slots?.hide();
       voice?.hide();
       handlers.onDrawerOpen?.(false);
