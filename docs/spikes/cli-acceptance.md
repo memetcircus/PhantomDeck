@@ -119,3 +119,74 @@ Follow-ups (owner decisions, need a spec change made separately):
 - Owner check: in an idle `kiro-cli`, one Ctrl+C only shows the warning
   "press Ctrl+C or Ctrl+D again to exit", and a second Ctrl+C exits. The
   deck must therefore send only one Ctrl+C per hold.
+
+## CLI step 4: Voice key and hold to stop
+
+- Date: 2026-11-17
+- Kiro IDE: 1.4.178
+- kiro-cli: 3.4.0 (read on 2026-11-17 when this result was recorded)
+- iTerm2: 3.7.7
+- Stream Deck app: 7.6.1
+- Keyboard layout: Turkish-QWERTY-PC
+- Plugin commits: `9bcc04e`, `16ae9a1`, `3b4bee4`, `97201d5`, then fixes
+  `bdf4e58` and `72acb3a`
+- Device: Stream Deck MK.2, classic 15 keys
+- Setup: the Kiro CLI drawer open during every check. This run is also
+  check C9 and check C11 (`docs/spikes/phase2-cli-checks.md`).
+
+First run finding (bug):
+
+- (a) The original two-state Voice toggle sent `/voice` and Enter on the
+  third press while the dictated text was still in the input. `/voice`
+  was appended to the text, the line was submitted as a prompt, and the
+  key wrongly showed `REC`.
+- Owner checks: `/voice` only works on an empty input. Holding Space does
+  not start recording when text is present.
+- Owner decision: a three-press cycle. Press 1 shows `REC`, press 2 shows
+  `SEND`, press 3 sends Enter, which submits the user's own dictated text.
+  Fixed in `bdf4e58`.
+
+Voice re-test after `bdf4e58`, owner results:
+
+1. PASS. Press 1 started recording and the key showed `REC`.
+2. PASS. Press 2 stopped recording, the text stayed in the input and the
+   key showed `SEND`.
+3. PASS. Press 3 submitted the prompt with no trailing `/voice`. The key
+   returned to normal and the card showed `WORKING`.
+4. PASS. Pressing Enter on the keyboard instead of press 3 cleared `SEND`
+   within seconds.
+5. PASS. No wrong characters were typed with the Turkish-QWERTY-PC layout
+   (check C9).
+
+Owner request:
+
+- (b) Warn when no microphone is available. Added in `72acb3a`, with the
+  same English text as the IDE Voice key. Not tested on the deck, because
+  the Mac has a built-in microphone.
+
+Hold to stop (check C11), owner results:
+
+1. PASS. Holding a `WORKING` card for about 1 s showed `STOPPED` and
+   stopped the turn.
+2. PASS. Holding an idle card only focused the tab.
+3. PASS. Two quick holds during a turn did not exit `kiro-cli`.
+4. PASS. A short press still focuses the tab.
+5. PASS. The `APPROVE?` label shows correctly on a waiting card (re-check
+   of `f3a1bff`). Holding the waiting card behaved acceptably for the
+   owner. The owner did not describe the exact effect of one Ctrl+C at the
+   approval prompt, so Open Question 23 stays open.
+
+Not covered by this run (listed in task 4.3, no owner result recorded):
+
+- With another iTerm2 tab in front, the deck focuses the newest live
+  session's tab before it types.
+- With another app in front and no way to focus a CLI tab, nothing is
+  typed and a notification names the reason.
+- With no live session, a notification says no Kiro CLI session was found.
+- `REC` resets after two minutes without a second press.
+- Ending the session resets the Voice key.
+- Holding a card whose turn has just ended sends nothing and shows the
+  alert.
+- Inside `/tangent`, holding the parent card during a tangent turn stops
+  that turn.
+- C9 for `/model <id>`: the Model key is not built yet (CLI step 8).

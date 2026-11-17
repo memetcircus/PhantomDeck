@@ -2,7 +2,7 @@
 
 Created: 2026-11-14.
 
-This file records the manual checks C1 to C10 from
+This file records the manual checks C1 to C11 from
 `.kiro/specs/phantomdeck-cli/design.md`, section "Manual and check tasks".
 The open question numbers refer to the phantomdeck-cli `requirements.md`.
 
@@ -280,17 +280,22 @@ Rules for each entry:
 
 ## C9: keyboard layout
 
-- Status: pending
+- Status: done
 - Open question: none (new risk)
 - Check: confirm that `/model claude-sonnet-5.5`, `/voice` and Enter are
   typed correctly with the owner's active input source, including a
   non-US layout.
-- Date:
-- Kiro IDE version:
-- kiro-cli version:
-- Terminal version:
-- Steps:
-- Result:
+- Date: 2026-11-17
+- Kiro IDE version: 1.4.178
+- kiro-cli version: 3.4.0
+- Terminal version: iTerm2 3.7.7
+- Steps: during the CLI step 4 deck check
+  (`docs/spikes/cli-acceptance.md`), the owner used the Voice key on the
+  MK.2 with the Turkish-QWERTY-PC input source active. The deck typed
+  `/voice` and Enter into a verified `kiro-cli` tab.
+- Result: no wrong characters were typed. `/voice` and Enter arrived as
+  sent. `/model <id>` was not part of this run, because the Model key is
+  not built yet (CLI step 8).
 
 ## C10: hardware
 
@@ -304,3 +309,29 @@ Rules for each entry:
 - Terminal version:
 - Steps:
 - Result:
+
+## C11: hold to stop
+
+- Status: done (Open Question 23 detail still open)
+- Open questions: 23, 24
+- Check: on the MK.2, a hold during `working` stops the turn and flashes
+  `STOPPED`; record what one Ctrl+C does at a held tool approval prompt
+  (`waiting`); two quick holds never exit `kiro-cli`; a short press acting
+  at key-up still feels direct.
+- Date: 2026-11-17
+- Kiro IDE version: 1.4.178
+- kiro-cli version: 3.4.0
+- Terminal version: iTerm2 3.7.7
+- Steps: during the CLI step 4 deck check
+  (`docs/spikes/cli-acceptance.md`), the owner held and pressed session
+  cards in the Kiro CLI drawer (plugin commits `3b4bee4` and `97201d5`).
+- Result:
+  - PASS. Holding a `WORKING` card for about 1 s showed `STOPPED` and
+    stopped the turn.
+  - PASS. Holding an idle card only focused the tab.
+  - PASS. Two quick holds during a turn did not exit `kiro-cli`.
+  - PASS. A short press still focuses the tab.
+  - The `APPROVE?` label shows correctly on a waiting card, and holding it
+    behaved acceptably for the owner. The owner did not describe the exact
+    effect of one Ctrl+C at the approval prompt (reject the tool, cancel
+    the turn, or only the exit warning). Open Question 23 stays open.
