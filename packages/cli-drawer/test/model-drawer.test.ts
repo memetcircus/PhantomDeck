@@ -230,7 +230,7 @@ function fakeSurface() {
   return { surface, images, playing, end: () => void (live = false) };
 }
 
-function setup(opts: { catalogue?: CatalogueItem[] | "fail"; modelId?: string | null } = {}) {
+function setup(opts: { catalogue?: CatalogueItem[] | "fail"; modelId?: string | null; hidden?: () => ReadonlySet<string> } = {}) {
   const world = {
     sessions: [
       {
@@ -285,6 +285,7 @@ function setup(opts: { catalogue?: CatalogueItem[] | "fail"; modelId?: string | 
     send,
     target: peekSendTarget(terminal, snapshot),
     readModelId,
+    ...(opts.hidden === undefined ? {} : { hiddenModels: async () => opts.hidden!() }),
     frameUri: () => FRAME_URI,
   });
   const voice = createVoiceKey({
@@ -334,6 +335,26 @@ describe("Model key and Model_Drawer flows (R19, R20)", () => {
     expect(decode(s.images.get(MODEL_KEY.up)!)).not.toContain('fill-opacity="0.6"');
   });
 
+  it("drops hidden models, keeps the hidden current model highlighted, pages the filtered list", async () => {
+    const hidden = new Set(["m-0", "m-1", "m-2", "m-3", "m-4", "m-5", "m-6", "m-7", "m-8", "m-9", "m-14"]);
+    const t = setup({ modelId: "m-14", hidden: () => hidden });
+    const s = await t.open();
+    // 23 models, 11 hidden, current m-14 kept: 13 remain, so 2 pages.
+    const state = t.model.state();
+    expect(state.items.map((i) => i.model_id)).toEqual(["m-10", "m-11", "m-12", "m-13", "m-14", "m-15", "m-16", "m-17", "m-18", "m-19", "m-20", "m-21", "m-22"]);
+    expect(state.page).toBe(0);
+    expect(decode(s.images.get(card(5))!)).toContain(CURRENT_OUTLINE.stroke);
+    expect(decode(s.images.get(MODEL_KEY.down)!)).not.toContain('fill-opacity="0.6"');
+  });
+  it("re-reads the hidden list on every open", async () => {
+    let hidden = new Set<string>();
+    const t = setup({ modelId: null, hidden: () => hidden });
+    await t.open();
+    expect(t.model.state().items).toHaveLength(23);
+    hidden = new Set(["m-0"]);
+    await t.open();
+    expect(t.model.state().items).toHaveLength(22);
+  });
   it("an id not in the list opens page 0 with no highlight", async () => {
     const t = setup({ modelId: "gone" });
     const s = await t.open();

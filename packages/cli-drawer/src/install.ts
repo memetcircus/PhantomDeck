@@ -20,6 +20,7 @@ import { createSessionLocator, type SessionLocator } from "./io/session-locator"
 import { createHoldStopFlow, type HoldStopDeps } from "./drawer/hold-stop";
 import { EMPTY_LOG_STATE } from "./model/log-records";
 import { createModelDrawer, type ModelDrawer, peekSendTarget } from "./drawer/model-drawer";
+import { createHiddenModelsReader } from "./io/hidden-models";
 import { createCatalogueLoader } from "./io/model-catalogue";
 
 /** Build the `CliWatcher` over the watch ports. */
@@ -219,6 +220,7 @@ export function installCliDrawer(deps: CliDrawerDeps): CliDrawerHandle {
       : createModelDrawer({
           loader: createCatalogueLoader({ exec: watch.exec, resolveTool: deps.resolveTool, home, now: deps.now, notify: deps.notify, log }),
           send,
+          hiddenModels: createHiddenModelsReader({ fs: watch.fs, home, log }),
           target: peekSendTarget(ports.terminal, () => watcher.snapshot()),
           readModelId: async (sessionId) => {
             const dir = await locator.locate(sessionId);

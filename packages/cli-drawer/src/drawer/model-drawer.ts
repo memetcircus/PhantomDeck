@@ -14,6 +14,9 @@
  *   an id not in the list opens page 0 with no outline (R19.6, R19.7).
  * - Up and Down move one page and are dimmed and inert at the first and last
  *   page (R19.3, R19.4). A wide name scrolls (R19.5).
+ * - Models hidden in the CLI picker (`/model edit`) are dropped from the
+ *   cards, except the Send_Target's current model. The hidden list is read
+ *   again on every open (`hiddenModels`), apart from the catalogue cache.
  * - A card press sends `/model <id>` through the send pipeline, only for an id
  *   of the loaded catalogue (`toModelId`, R17.4). On `sent` the drawer returns
  *   to the Kiro_CLI_Drawer with `nav.closeSub()` (R19.8); a refusal stays
@@ -27,7 +30,7 @@
 import type { DrawerNav, FlowResult, KeySurface } from "@phantomdeck/core";
 import type { CatalogueLoader } from "../io/model-catalogue";
 import type { TerminalPort } from "../mac/terminal-port";
-import { type CatalogueItem, formatRate, modelShortName } from "../model/catalogue";
+import { type CatalogueItem, dropHidden, formatRate, modelShortName } from "../model/catalogue";
 import { toModelId } from "../model/commands";
 import { chooseSendTarget, type FrontTab } from "../model/guard";
 import { canStep, clampPage, pageOfModel, pageSlots, stepPage } from "../model/paging";
@@ -60,6 +63,8 @@ export interface ModelDrawerDeps {
   target: () => Promise<string | null>;
   /** The `modelId` of that session's `session.json`, read now. */
   readModelId: (sessionId: string) => Promise<string | null>;
+  /** Ids hidden in the CLI picker, re-read on every open. Absent: nothing is hidden. */
+  hiddenModels?: () => Promise<ReadonlySet<string>>;
   frameUri: () => string | undefined;
   intervalMs?: number;
 }
@@ -194,7 +199,11 @@ export function createModelDrawer(deps: ModelDrawerDeps): ModelDrawer {
   }
 
   async function load(gen: number): Promise<void> {
-    const [loaded, modelId] = await Promise.all([deps.loader.load().catch(() => null), readCurrent()]);
+    const [loaded, modelId, hidden] = await Promise.all([
+      deps.loader.load().catch(() => null),
+      readCurrent(),
+      (deps.hiddenModels?.() ?? Promise.resolve(new Set<string>())).catch(() => new Set<string>()),
+    ]);
     if (gen !== openGen) return;
     current = modelId;
     if (loaded === null) {
@@ -203,7 +212,7 @@ export function createModelDrawer(deps: ModelDrawerDeps): ModelDrawer {
       page = 0;
     } else {
       phase = "ready";
-      items = loaded;
+      items = dropHidden(loaded, hidden, modelId);
       page = pageOfModel(items, current);
     }
     draw();

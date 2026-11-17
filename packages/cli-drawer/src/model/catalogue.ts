@@ -59,3 +59,12 @@ export function formatRate(rate: number | null): string {
   if (rate === null || !Number.isFinite(rate)) return "";
   return `${Number(rate.toFixed(2))}x`;
 }
+
+/** `items` without the hidden ids, order kept. The current model stays even when hidden. */
+export function dropHidden(
+  items: readonly CatalogueItem[],
+  hidden: ReadonlySet<string>,
+  current: string | null,
+): CatalogueItem[] {
+  return items.filter((i) => !hidden.has(i.model_id) || i.model_id === current);
+}
