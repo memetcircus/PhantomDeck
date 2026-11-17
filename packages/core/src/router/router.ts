@@ -1,5 +1,5 @@
 import { isKeyAvailable, posIndex, subPageOf } from "../layout/types";
-import type { Layout, Page, Pos } from "../layout/types";
+import type { DrawerId, Layout, Page, Pos } from "../layout/types";
 import type { Effect, RouterEvent, RouterState, SubPageId } from "./types";
 
 /**
@@ -8,6 +8,9 @@ import type { Effect, RouterEvent, RouterState, SubPageId } from "./types";
  *
  * Sub-pages (phantomdeck-cli X6): every rule that clears or changes `drawer`
  * also clears `sub`. With no sub-page open every rule is the old rule.
+ *
+ * Alerts (X5): `ALERT` changes only `alerts`. Every other rule keeps them,
+ * `WORK_START` and `WORK_END` included. With no alert every rule is the old rule.
  */
 export function route(
   state: RouterState,
@@ -18,9 +21,11 @@ export function route(
   switch (event.type) {
     case "WORK_START":
       // Already working: unchanged, so a duplicate hook cannot close Sessions.
-      return state.mode === "working" ? [state, null] : [{ mode: "working", drawer: null }, null];
+      return state.mode === "working" ? [state, null] : [keepAlerts({ mode: "working", drawer: null }, state), null];
     case "WORK_END":
-      return [{ mode: "idle", drawer: null }, null];
+      return [keepAlerts({ mode: "idle", drawer: null }, state), null];
+    case "ALERT":
+      return [setAlert(state, event.drawer, event.on, layout), null];
     case "KEYS_LOST":
       return [state.drawer === null ? state : closeDrawer(state), null];
     case "AUTO_CLOSE":
@@ -39,6 +44,25 @@ export function route(
 }
 
 const currentSub = (state: RouterState): SubPageId | null => state.sub ?? null;
+const currentAlerts = (state: RouterState): readonly DrawerId[] => state.alerts ?? [];
+/** `next` with the alerts of `state`; the field stays absent while no drawer alerts. */
+function keepAlerts(next: RouterState, state: RouterState): RouterState {
+  const alerts = currentAlerts(state);
+  return alerts.length === 0 ? next : { ...next, alerts };
+}
+/** Adds or removes `drawer` in `alerts` (sorted, unique). An unknown drawer or no change returns `state`. */
+function setAlert(state: RouterState, drawer: DrawerId, on: boolean, layout: Layout): RouterState {
+  if (!Object.prototype.hasOwnProperty.call(layout.drawers, drawer)) return state;
+  const alerts = currentAlerts(state);
+  if (alerts.includes(drawer) === on) return state;
+  const next = on ? [...alerts, drawer].sort() : alerts.filter((d) => d !== drawer);
+  const { alerts: _alerts, ...rest } = state;
+  return next.length === 0 ? rest : { ...rest, alerts: next };
+}
+/** True when the home opener `key` is live on the working screen because its drawer alerts (X5). */
+export function isAlertingOpener(state: RouterState, key: { kind: string; opens?: DrawerId }): boolean {
+  return key.kind === "opener" && key.opens !== undefined && currentAlerts(state).includes(key.opens);
+}
 
 /** `drawer` and `sub` cleared, every other field kept. */
 function closeDrawer(state: RouterState): RouterState {
@@ -77,8 +101,9 @@ function press(
     return [currentSub(state) !== null ? closeSub(state) : closeDrawer(state), null];
   }
 
-  // Working screen: only available, animation-excluded (Live) keys act (R5.7).
-  if (state.mode === "working" && state.drawer === null && !key.excludeFromAnimation) {
+  // Working screen: only available, animation-excluded (Live) keys act (R5.7),
+  // and the opener of an alerting drawer (X5).
+  if (state.mode === "working" && state.drawer === null && !key.excludeFromAnimation && !isAlertingOpener(state, key)) {
     return [state, null];
   }
 

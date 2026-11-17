@@ -2,7 +2,7 @@ import { DRAWER_IDS } from "./types";
 import type { DrawerId, Layout, Page } from "./types";
 import { validateLayout } from "./validate";
 import type { LayoutProblem, ValidateOptions } from "./validate";
-import type { DrawerNav, KeySurface } from "../contrib/host";
+import type { DrawerNav, KeySurface, OpenerSurface } from "../contrib/host";
 import type { FlowResult } from "../flows/action-runner";
 import type { SubPageId } from "../router/types";
 
@@ -33,6 +33,13 @@ export interface DrawerContribution {
   onHide?(): void;
   /** Current static image of a custom key, read whenever the core draws the key. */
   imageFor?(keyId: string): string | undefined;
+  /**
+   * Called after a view is drawn in which the drawer's home opener is a visible
+   * key cell: home, and the working screen while the drawer alerts (X3, X5).
+   */
+  onOpenerShow?(surface: OpenerSurface): void;
+  /** Called when that view ends. */
+  onOpenerHide?(): void;
   /**
    * Hold threshold in ms for a custom key, read at key-down (X10, R31.10).
    * Undefined, or anything that is not a positive integer up to 10 000, keeps key-down `onPress`.

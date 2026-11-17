@@ -41,6 +41,13 @@ export interface DeckStoreOptions {
   work?: WorkTrackerOptions;
 }
 
+/** An alert change redraws only the working screen with no drawer open (X5); elsewhere the view is the same. */
+function alertsChangeView(before: RouterState, after: RouterState): boolean {
+  if (after.mode !== "working" || after.drawer !== null) return false;
+  const a = before.alerts ?? [];
+  const b = after.alerts ?? [];
+  return a.length !== b.length || a.some((d, i) => d !== b[i]);
+}
 /**
  * Wires router, work tracker, mood and epoch (R4.6, R4.9, R5.5, R5.6, R7, R8.9).
  * All state changes go through this class; it does no I/O of its own.
@@ -124,6 +131,11 @@ export class DeckStore {
     this.dispatch({ type: "SUB_CLOSE", drawer });
     this.settle();
   }
+  /** A contribution starts or ends a working-screen alert for its drawer (X5). Ignored when nothing changes. */
+  setAlert(drawer: DrawerId, on: boolean): void {
+    this.dispatch({ type: "ALERT", drawer, on });
+    this.settle();
+  }
   hookEvent(event: HookEvent): void {
     if (event.type === "SUBMIT" || event.type === "STOP_HOOK") {
       this.lastHook = event.id;
@@ -183,7 +195,8 @@ export class DeckStore {
     if (
       next.mode !== this.router.mode ||
       next.drawer !== this.router.drawer ||
-      (next.sub ?? null) !== (this.router.sub ?? null)
+      (next.sub ?? null) !== (this.router.sub ?? null) ||
+      alertsChangeView(this.router, next)
     ) {
       this.epoch += 1;
       this.dirty = true;

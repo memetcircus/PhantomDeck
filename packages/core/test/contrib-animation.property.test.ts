@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { ContributionHost } from "../src/contrib/host";
-import type { DrawerNav, KeySurface } from "../src/contrib/host";
+import type { DrawerNav, KeySurface, OpenerSurface } from "../src/contrib/host";
 import { KeyRegistry } from "../src/key-registry";
 import { LAYOUT } from "../src/layout/deck-layout";
 import { DrawerRegistry } from "../src/layout/drawer-registry";
@@ -21,10 +21,15 @@ const PHASE = 2;
 const DRAWER = "kiro-cli" as const;
 /** Contributed custom keys at page indices 1 to 4. */
 const CUSTOM_KEYS = ["kiro-cli.p1", "kiro-cli.p2", "kiro-cli.p3", "kiro-cli.p4"] as const;
-/** Ids the contributor may name: its own keys, a non-custom key of its page and a home key. */
-const NAMED_KEYS = [...CUSTOM_KEYS, `${DRAWER}.back`, `${DRAWER}.empty-7`, "home.stop"] as const;
+const SUB = "sub";
+/** Custom keys of the sub-page `SUB` at indices 1 and 2 (X6). */
+const SUB_KEYS = ["kiro-cli.s1", "kiro-cli.s2"] as const;
+const OPENER_ID = "home.kiro-cli";
+/** Ids the contributor may name: its own keys, a non-custom key of its page, a home key and its opener. */
+const NAMED_KEYS = [...CUSTOM_KEYS, ...SUB_KEYS, `${DRAWER}.back`, `${DRAWER}.empty-7`, "home.stop", OPENER_ID] as const;
 const INTERVALS = [100, 200] as const;
-const OPENER: Pos = posOfIndex(LAYOUT.home.findIndex((k) => k.id === "home.kiro-cli"));
+const OPENER_INDEX = LAYOUT.home.findIndex((k) => k.id === OPENER_ID);
+const OPENER: Pos = posOfIndex(OPENER_INDEX);
 const BACK: Pos = { row: 0, col: 0 };
 const library: SceneLibrary = { frameCount: () => 3, tile: (_m, r, c, f) => `tile:${r}:${c}:${f}`, preload: () => {} };
 
@@ -34,12 +39,21 @@ function page(): KeyDef[] {
   return p;
 }
 
-/** Page position of each contributed custom key. */
-const CUSTOM_POS = new Map<string, number>(CUSTOM_KEYS.map((id, i) => [id, i + 1]));
+function subPage(): KeyDef[] {
+  const p: KeyDef[] = [{ ...back(DRAWER), id: `${DRAWER}.${SUB}.back` }, ...SUB_KEYS.map((id) => custom(id, id, { phase: 2 }))];
+  while (p.length < 15) p.push(empty(`${DRAWER}.${SUB}.empty-${p.length}`));
+  return p;
+}
+
+/** Page position of each contributed custom key, with the page (null = drawer page) it is on. */
+const CUSTOM_POS = new Map<string, { index: number; sub: string | null }>([
+  ...CUSTOM_KEYS.map((id, i): [string, { index: number; sub: string | null }] => [id, { index: i + 1, sub: null }]),
+  ...SUB_KEYS.map((id, i): [string, { index: number; sub: string | null }] => [id, { index: i + 1, sub: SUB }]),
+]);
 
 type Op =
   | { t: "press"; index: number }
-  | { t: "opener" }
+  | { t: "openerPress" }
   | { t: "back" }
   | { t: "lose"; index: number }
   | { t: "appear"; index: number }
@@ -49,11 +63,14 @@ type Op =
   | { t: "resolve"; pick: number; fail: boolean }
   | { t: "flush"; order: number[] }
   | { t: "contrib"; surface: number; call: "setImage" | "play" | "stop" | "stopAll"; key: number; interval: number }
-  | { t: "lateClose"; pick: number };
+  | { t: "lateClose"; pick: number }
+  | { t: "nav"; pick: number; call: "openSub" | "closeSub" }
+  | { t: "alert"; on: boolean }
+  | { t: "opener"; surface: number; call: "play" | "stop" };
 
 const opArb: fc.Arbitrary<Op> = fc.oneof(
   { arbitrary: fc.record({ t: fc.constant("press" as const), index: fc.nat(14) }), weight: 2 },
-  { arbitrary: fc.constant({ t: "opener" as const }), weight: 6 },
+  { arbitrary: fc.constant({ t: "openerPress" as const }), weight: 6 },
   { arbitrary: fc.constant({ t: "back" as const }), weight: 4 },
   { arbitrary: fc.record({ t: fc.constant("lose" as const), index: fc.nat(14) }), weight: 1 },
   { arbitrary: fc.record({ t: fc.constant("appear" as const), index: fc.nat(14) }), weight: 2 },
@@ -77,6 +94,15 @@ const opArb: fc.Arbitrary<Op> = fc.oneof(
     weight: 4,
   },
   { arbitrary: fc.record({ t: fc.constant("lateClose" as const), pick: fc.nat() }), weight: 1 },
+  {
+    arbitrary: fc.record({ t: fc.constant("nav" as const), pick: fc.nat(), call: fc.constantFrom("openSub" as const, "closeSub" as const) }),
+    weight: 3,
+  },
+  { arbitrary: fc.record({ t: fc.constant("alert" as const), on: fc.boolean() }), weight: 3 },
+  {
+    arbitrary: fc.record({ t: fc.constant("opener" as const), surface: fc.nat(), call: fc.constantFrom("play" as const, "stop" as const) }),
+    weight: 3,
+  },
 );
 
 /** One write the recording deck received, with what was true at the moment it was issued. */
@@ -88,16 +114,28 @@ interface Write {
 }
 
 /** Runs one op sequence against the real store, renderer, key animator and host. Returns the violations. */
-async function run(initiallyMissing: number[], ops: Op[], holds: boolean[] = [true]): Promise<{ violations: string[]; contributed: number }> {
+async function run(
+  initiallyMissing: number[],
+  ops: Op[],
+  holds: boolean[] = [true],
+): Promise<{ violations: string[]; contributed: number; subWrites: number; openerWrites: number }> {
   const violations: string[] = [];
   let contributed = 0;
+  let subWrites = 0;
+  let openerWrites = 0;
   const drawers = new DrawerRegistry(LAYOUT, { iconsDir: ICONS_DIR, flowIds: ACTION_IDS });
   const keys = new KeyRegistry();
 
   /** Generation of each onShow; the frames and images a surface issues carry it. */
   const surfaces: { surface: KeySurface; gen: number }[] = [];
   const genEpoch: number[] = [];
+  /** Sub-page each onShow generation showed (null = drawer page). */
+  const genSub: (string | null)[] = [];
   let liveGen: number | null = null;
+  /** Opener surfaces (X3), with the epoch of each onOpenerShow generation. */
+  const openerSurfaces: { surface: OpenerSurface; gen: number }[] = [];
+  const openerEpoch: number[] = [];
+  let liveOpenerGen: number | null = null;
   const navs: DrawerNav[] = [];
 
   // Late binding: the renderer and store are created after the contribution.
@@ -110,23 +148,36 @@ async function run(initiallyMissing: number[], ops: Op[], holds: boolean[] = [tr
   drawers.contributeDrawer({
     drawer: DRAWER,
     page: page(),
+    subPages: { [SUB]: subPage() },
     onPress: (_keyId, nav) => {
       navs.push(nav);
       return { feedback: "ok" };
     },
-    onShow: (_view, surface) => {
+    onShow: (view, surface) => {
       const gen = genEpoch.length;
       genEpoch.push(renderer.epoch);
+      genSub.push(view.sub);
       liveGen = gen;
       surfaces.push({ surface, gen });
       // Each view plays a different subset, so a track that outlived its view would sit on a key the next view leaves alone.
-      CUSTOM_KEYS.forEach((id, i) => {
+      const shownKeys: readonly string[] = view.sub === null ? CUSTOM_KEYS : SUB_KEYS;
+      shownKeys.forEach((id, i) => {
         if ((gen + i) % 2 === 1) surface.setImage(id, `C:${gen}:${id}:static`);
         else surface.play(id, { intervalMs: INTERVALS[i % INTERVALS.length]!, frame: frameFor(gen, id, i) });
       });
     },
     onHide: () => {
       liveGen = null;
+    },
+    onOpenerShow: (surface) => {
+      const gen = openerEpoch.length;
+      openerEpoch.push(renderer.epoch);
+      liveOpenerGen = gen;
+      openerSurfaces.push({ surface, gen });
+      if (gen % 2 === 0) surface.play({ intervalMs: INTERVALS[0], frame: (t) => `O:${gen}:${t % 3}` });
+    },
+    onOpenerHide: () => {
+      liveOpenerGen = null;
     },
     imageFor: (id) => `S:${id}`,
   });
@@ -148,7 +199,24 @@ async function run(initiallyMissing: number[], ops: Op[], holds: boolean[] = [tr
       if (liveGen !== gen) violations.push(`contributed write of ended view ${gen} (live ${String(liveGen)}): ${image}`);
       if (router.drawer !== DRAWER) violations.push(`contributed write while ${String(router.drawer)} / ${router.mode} is shown: ${image}`);
       if (genEpoch[gen] !== w.epoch) violations.push(`contributed write with epoch ${w.epoch}, view epoch ${genEpoch[gen]}: ${image}`);
-      if (CUSTOM_POS.get(keyId!) !== w.index) violations.push(`contributed write for ${keyId} at index ${w.index}`);
+      const at = CUSTOM_POS.get(keyId!);
+      if (at?.index !== w.index) violations.push(`contributed write for ${keyId} at index ${w.index}`);
+      if (at?.sub !== (router.sub ?? null) || genSub[gen] !== (router.sub ?? null)) {
+        violations.push(`contributed write for ${keyId} while sub-page ${String(router.sub)} is shown: ${image}`);
+      }
+      if (at?.sub !== null) subWrites += 1;
+    }
+    const router = store.getSnapshot().router;
+    const openerShown = router.drawer === null && (router.mode === "idle" || (router.alerts ?? []).includes(DRAWER));
+    if (image.startsWith("O:")) {
+      openerWrites += 1;
+      const gen = Number(image.split(":")[1]);
+      if (liveOpenerGen !== gen) violations.push(`opener write of ended view ${gen} (live ${String(liveOpenerGen)}): ${image}`);
+      if (openerEpoch[gen] !== w.epoch) violations.push(`opener write with epoch ${w.epoch}, view epoch ${openerEpoch[gen]}: ${image}`);
+      if (w.index !== OPENER_INDEX) violations.push(`opener write at index ${w.index}: ${image}`);
+    }
+    if ((image.startsWith("O:") || image.startsWith(`K:${OPENER_ID}:`)) && !openerShown) {
+      violations.push(`opener write while ${String(router.drawer)} / ${router.mode} is shown: ${image}`);
     }
     // A held write waits for a `resolve` or `flush` op; the others settle on the next microtask.
     const held = holds[writes % holds.length]!;
@@ -240,7 +308,7 @@ async function run(initiallyMissing: number[], ops: Op[], holds: boolean[] = [tr
       case "press":
         press(posOfIndex(op.index));
         break;
-      case "opener":
+      case "openerPress":
         press(OPENER);
         break;
       case "back":
@@ -294,12 +362,27 @@ async function run(initiallyMissing: number[], ops: Op[], holds: boolean[] = [tr
       case "lateClose":
         if (navs.length > 0) navs[op.pick % navs.length]!.close();
         break;
+      case "nav":
+        if (navs.length === 0) break;
+        if (op.call === "openSub") navs[op.pick % navs.length]!.openSub(SUB);
+        else navs[op.pick % navs.length]!.closeSub();
+        break;
+      case "alert":
+        host.setAlert(DRAWER, op.on);
+        break;
+      case "opener": {
+        if (openerSurfaces.length === 0) break;
+        const { surface, gen } = openerSurfaces[op.surface % openerSurfaces.length]!;
+        if (op.call === "play") surface.play({ intervalMs: INTERVALS[1], frame: (t) => `O:${gen}:p${t % 2}` });
+        else surface.stop();
+        break;
+      }
     }
     // Let settled writes run their continuations, so the animator sees them before the next op.
     await Promise.resolve();
     await Promise.resolve();
   }
-  return { violations, contributed };
+  return { violations, contributed, subWrites, openerWrites };
 }
 
 /** **Validates: Requirements 10.8, 22.11, 25.4, 31.1, 31.3** */
@@ -320,11 +403,40 @@ describe("Property 24: Contributed animations never outlive their view", () => {
   });
 
   it("the harness is not vacuous: an open drawer with ticks and settled writes writes contributed frames", async () => {
-    const ops: Op[] = [{ t: "opener" }];
+    const ops: Op[] = [{ t: "openerPress" }];
     for (let i = 0; i < 6; i += 1) ops.push({ t: "resolve", pick: 0, fail: false });
     ops.push({ t: "keyTick", interval: 2 }, { t: "back" }, { t: "keyTick", interval: 2 });
     const { violations, contributed } = await run([], ops);
     expect(violations).toEqual([]);
     expect(contributed).toBeGreaterThan(3);
+  });
+
+  it("the harness is not vacuous for sub-pages, the alerting working screen and opener animations", async () => {
+    const settle = (): Op[] => [{ t: "flush", order: [0] }];
+    const ops: Op[] = [
+      ...settle(),
+      { t: "keyTick", interval: 2 },
+      ...settle(),
+      { t: "work", start: true, session: 0 },
+      { t: "alert", on: true },
+      { t: "opener", surface: 1, call: "play" },
+      ...settle(),
+      { t: "keyTick", interval: 2 },
+      ...settle(),
+      { t: "openerPress" },
+      { t: "press", index: 1 },
+      { t: "nav", pick: 0, call: "openSub" },
+      ...settle(),
+      { t: "keyTick", interval: 2 },
+      ...settle(),
+      { t: "back" },
+      { t: "back" },
+      { t: "alert", on: false },
+      { t: "keyTick", interval: 2 },
+    ];
+    const { violations, subWrites, openerWrites } = await run([], ops);
+    expect(violations).toEqual([]);
+    expect(subWrites).toBeGreaterThan(0);
+    expect(openerWrites).toBeGreaterThan(2);
   });
 });

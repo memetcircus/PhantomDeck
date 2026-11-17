@@ -3,15 +3,17 @@
  * Draws the cells of the current view on the visible keys and starts or stops the
  * scene scheduler from the presence of scene cells. It owns the render epoch.
  *
- * Order on a view change (X7): stop the key animator, `onHide` for the contributed
- * view that ends, scene stop and epoch bump, draw the key cells, start the scene if
- * needed, then `onShow(view, surface)` for a contributed view. A sub-page (X6)
+ * Order on a view change (X7): stop the key animator, `onHide` and `onOpenerHide`
+ * for the views that end, scene stop and epoch bump, draw the key cells, start the
+ * scene if needed, then `onShow(view, surface)` for a contributed view and
+ * `onOpenerShow(surface)` for each contributed drawer whose home opener is a key
+ * cell of the new view (X3: home, and the working screen while it alerts, X5). A sub-page (X6)
  * is its own view: opening or closing one ends the drawer view and starts a new one. Without a
  * contribution the animator is idle and the order equals the pre-X7 order.
  */
 import { createKeyAnimator } from "./contrib/key-animator";
 import type { KeyAnimation, KeyAnimator } from "./contrib/key-animator";
-import type { KeySurface } from "./contrib/host";
+import type { KeySurface, OpenerSurface } from "./contrib/host";
 import type { DrawerContribution } from "./layout/drawer-registry";
 import type { Logger } from "./logger";
 import { createSilentLogger } from "./logger";
@@ -56,11 +58,22 @@ interface ShownContribution {
   epoch: number;
 }
 
+/** A home opener of a contributed drawer that is a key cell of the shown view (X3). */
+interface ShownOpener {
+  drawer: DrawerId;
+  contribution: DrawerContribution;
+  keyId: string;
+  /** Position index of the opener cell. */
+  index: number;
+  epoch: number;
+}
+
 export class Renderer {
   private epochValue = 0;
   private cells: Cell[] = [];
   private scheduler: SceneScheduler | undefined;
   private shown: ShownContribution | undefined;
+  private openers: ShownOpener[] = [];
   private readonly logger: Logger;
   /** Plays frame functions on contributed keys. Stopped first on every view change. */
   readonly keyAnimator: KeyAnimator;
@@ -70,7 +83,7 @@ export class Renderer {
     this.logger = opts.logger ?? createSilentLogger();
     this.keyAnimator = createKeyAnimator({
       clock: opts.keyClock ?? GLOBAL_CLOCK,
-      write: (keyId, image) => this.writeContributed(this.shown?.epoch, keyId, image),
+      write: (keyId, image) => this.writeAnimated(keyId, image),
       logger: this.logger,
     });
   }
@@ -106,6 +119,9 @@ export class Renderer {
     const ended = this.shown;
     this.shown = undefined;
     if (ended !== undefined) this.callHook(ended.drawer, "onHide", () => ended.contribution.onHide?.());
+    const endedOpeners = this.openers;
+    this.openers = [];
+    for (const o of endedOpeners) this.callHook(o.drawer, "onOpenerHide", () => o.contribution.onOpenerHide?.());
 
     if (scheduler !== undefined && !hasScene && scheduler.isRunning()) scheduler.stop();
 
@@ -121,14 +137,33 @@ export class Renderer {
 
     const drawer = state.drawer;
     const contribution = drawer === null ? undefined : this.opts.contribution?.(drawer);
-    if (drawer === null || contribution === undefined) return;
-    const shown: ShownContribution = { drawer, contribution, epoch: this.epochValue };
-    this.shown = shown;
-    if (contribution.onShow !== undefined) {
-      const surface = this.surfaceFor(shown);
-      const sub = state.sub ?? null;
-      this.callHook(drawer, "onShow", () => contribution.onShow?.({ sub }, surface));
+    if (drawer !== null && contribution !== undefined) {
+      const shown: ShownContribution = { drawer, contribution, epoch: this.epochValue };
+      this.shown = shown;
+      if (contribution.onShow !== undefined) {
+        const surface = this.surfaceFor(shown);
+        const sub = state.sub ?? null;
+        this.callHook(drawer, "onShow", () => contribution.onShow?.({ sub }, surface));
+      }
     }
+    this.showOpeners();
+  }
+
+  /** Calls `onOpenerShow` for every available home opener of a contributed drawer in the new view (X3). */
+  private showOpeners(): void {
+    const epoch = this.epochValue;
+    this.cells.forEach((cell, index) => {
+      if (cell.kind !== "key" || cell.page !== "home") return;
+      const { key } = cell;
+      if (key.kind !== "opener" || key.opens === undefined || !isKeyAvailable(key, this.opts.phase)) return;
+      const contribution = this.opts.contribution?.(key.opens);
+      if (contribution === undefined || (contribution.onOpenerShow === undefined && contribution.onOpenerHide === undefined)) return;
+      const opener: ShownOpener = { drawer: key.opens, contribution, keyId: key.id, index, epoch };
+      this.openers.push(opener);
+      if (contribution.onOpenerShow === undefined) return;
+      const surface = this.openerSurfaceFor(opener);
+      this.callHook(opener.drawer, "onOpenerShow", () => contribution.onOpenerShow?.(surface));
+    });
   }
 
   /**
@@ -222,6 +257,54 @@ export class Renderer {
     const result = this.opts.deck.setImage(pos, image);
     this.write(result);
     return result;
+  }
+
+  /** A key animator frame: an opener track or a contributed key of the shown page. Key ids are unique, so they never collide. */
+  private writeAnimated(keyId: string, image: string): Promise<void> | void {
+    const opener = this.openers.find((o) => o.keyId === keyId);
+    if (opener !== undefined) return this.writeOpener(opener, image);
+    return this.writeContributed(this.shown?.epoch, keyId, image);
+  }
+
+  private openerLive(opener: ShownOpener): boolean {
+    return this.openers.includes(opener) && this.epochValue === opener.epoch;
+  }
+
+  /** Visible position of the opener cell, or undefined when its key is not on the deck. */
+  private openerPos(opener: ShownOpener): Pos | undefined {
+    return this.opts.registry.positions().find((p) => posIndex(p) === opener.index);
+  }
+
+  /** Writes an opener frame only while its view is shown and its key is visible (checked right before the deck write). */
+  private writeOpener(opener: ShownOpener, image: string): Promise<void> | void {
+    if (!this.openerLive(opener)) return;
+    const pos = this.openerPos(opener);
+    if (pos === undefined) return;
+    const result = this.opts.deck.setImage(pos, image);
+    this.write(result);
+    return result;
+  }
+
+  /** The surface handed to `onOpenerShow`, bound to the epoch of `opener` (X3). */
+  private openerSurfaceFor(opener: ShownOpener): OpenerSurface {
+    let playing = false;
+    const isLive = (): boolean => this.openerLive(opener);
+    return {
+      isLive,
+      play: (anim: KeyAnimation) => {
+        if (!isLive()) return;
+        playing = true;
+        this.keyAnimator.play(opener.keyId, anim);
+      },
+      stop: () => {
+        if (!isLive()) return; // the animator was already stopped when the view ended
+        if (playing) this.keyAnimator.stop(opener.keyId);
+        playing = false;
+        const pos = this.openerPos(opener);
+        const cell = this.cells[opener.index];
+        if (pos !== undefined && cell?.kind === "key") this.drawKey(pos, cell);
+      },
+    };
   }
 
   /** The surface handed to `onShow`, bound to the epoch of `shown`. */

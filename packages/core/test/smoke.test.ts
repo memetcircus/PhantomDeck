@@ -15,6 +15,7 @@ import type {
   KeyEffect,
   KeyFeedback,
   KeySurface,
+  OpenerSurface,
   PressEffect,
   SubPageId,
 } from "../src/index";
@@ -47,6 +48,7 @@ describe("public exports for drawer contributors (phantomdeck-cli X1, X2, X7)", 
       KeyEffect,
       KeyFeedback,
       KeySurface,
+      OpenerSurface,
       PressEffect,
       SubPageId,
     ];
@@ -56,6 +58,10 @@ describe("public exports for drawer contributors (phantomdeck-cli X1, X2, X7)", 
     expect([] as unknown as Exported).toEqual([]);
   });
 
+  it("exports the working-screen alert entry point (X5)", () => {
+    expect(typeof core.ContributionHost.prototype.setAlert).toBe("function");
+    expect(typeof core.DeckStore.prototype.setAlert).toBe("function");
+  });
   it("exports the hold gesture limit (X10)", () => {
     expect(core.MAX_HOLD_MS).toBe(10_000);
   });

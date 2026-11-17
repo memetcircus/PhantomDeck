@@ -50,10 +50,7 @@ const subId = fc.oneof(
   { weight: 1, arbitrary: fc.string({ maxLength: 8 }) },
 );
 
-/**
- * Every router event that exists. ALERT (design X5) is not in the router yet; the
- * task that adds it extends this generator.
- */
+/** Every router event that exists, ALERT (design X5) included. */
 const event: fc.Arbitrary<RouterEvent> = fc.oneof(
   { weight: 6, arbitrary: pos.map((p): RouterEvent => ({ type: "PRESS", pos: p })) },
   { weight: 3, arbitrary: fc.constantFrom<RouterEvent>({ type: "PRESS", pos: OPENER }, { type: "PRESS", pos: { row: 0, col: 0 } }) },
@@ -65,6 +62,7 @@ const event: fc.Arbitrary<RouterEvent> = fc.oneof(
   { weight: 1, arbitrary: drawerId.map((drawer): RouterEvent => ({ type: "CLOSE_DRAWER", drawer })) },
   { weight: 3, arbitrary: fc.tuple(drawerId, subId).map(([drawer, sub]): RouterEvent => ({ type: "SUB_OPEN", drawer, sub })) },
   { weight: 1, arbitrary: drawerId.map((drawer): RouterEvent => ({ type: "SUB_CLOSE", drawer })) },
+  { weight: 2, arbitrary: fc.tuple(drawerId, fc.boolean()).map(([drawer, on]): RouterEvent => ({ type: "ALERT", drawer, on })) },
 );
 
 /** Start states: home, the drawer and its sub-page, idle or working (phase 1 cannot open the drawer by a press). */
@@ -77,6 +75,7 @@ const start: fc.Arbitrary<RouterState> = fc.constantFrom<RouterState>(
 );
 
 const subOf = (s: RouterState): string | null => s.sub ?? null;
+const alertsOf = (s: RouterState): readonly string[] => s.alerts ?? [];
 
 /** Independent page lookup: the open sub-page, else the open drawer, else home. */
 function pageOf(s: RouterState): Page {
@@ -87,6 +86,9 @@ function pageOf(s: RouterState): Page {
 }
 
 function checkInvariant(s: RouterState): void {
+  // Alerts are sorted and unique.
+  const alerts = alertsOf(s);
+  expect([...new Set(alerts)].sort()).toEqual(alerts);
   const sub = subOf(s);
   if (sub === null) return;
   expect(s.drawer).not.toBeNull();
@@ -109,6 +111,17 @@ function checkStep(before: RouterState, e: RouterEvent, after: RouterState, effe
     expect(after.drawer).toBeNull();
     expect(subOf(after)).toBeNull();
   }
+  // Only ALERT changes the alerts, and it changes nothing else.
+  if (e.type === "ALERT") {
+    const expected = new Set(alertsOf(before));
+    if (e.on) expected.add(e.drawer);
+    else expected.delete(e.drawer);
+    expect(alertsOf(after)).toEqual([...expected].sort());
+    expect({ ...after, alerts: undefined }).toEqual({ ...before, alerts: undefined });
+    expect(effect).toBeNull();
+    return;
+  }
+  expect(alertsOf(after)).toEqual(alertsOf(before));
   if (e.type !== "PRESS") {
     if (e.type !== "SUB_OPEN" && e.type !== "SUB_CLOSE") return;
     // Sub-page events never change the drawer.
@@ -122,7 +135,7 @@ function checkStep(before: RouterState, e: RouterEvent, after: RouterState, effe
   if (key.kind === "back" && before.drawer !== null) {
     if (subOf(before) !== null) {
       // BACK in a sub-page clears only `sub`.
-      expect(after).toEqual({ mode: before.mode, drawer: before.drawer });
+      expect(after).toEqual({ mode: before.mode, drawer: before.drawer, ...(alertsOf(before).length > 0 ? { alerts: before.alerts } : {}) });
     } else {
       expect(after.drawer).toBeNull();
       expect(subOf(after)).toBeNull();

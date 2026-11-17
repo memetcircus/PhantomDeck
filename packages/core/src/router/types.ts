@@ -19,6 +19,11 @@ export interface RouterState {
    * omits the field when no sub-page is open; null and absent both mean none.
    */
   sub?: SubPageId | null;
+  /**
+   * Drawers asking for their home opener on the working screen (X5), sorted and
+   * unique. The router omits the field while no drawer alerts; absent and empty both mean none.
+   */
+  alerts?: readonly DrawerId[];
 }
 
 export type RouterEvent =
@@ -34,7 +39,9 @@ export type RouterEvent =
   /** A contributed key handler opened a sub-page of its drawer (X6). */
   | { type: "SUB_OPEN"; drawer: DrawerId; sub: SubPageId }
   /** A contributed key handler closed the sub-page of its drawer (X6). */
-  | { type: "SUB_CLOSE"; drawer: DrawerId };
+  | { type: "SUB_CLOSE"; drawer: DrawerId }
+  /** A contribution starts or ends a working-screen alert for its drawer (X5). */
+  | { type: "ALERT"; drawer: DrawerId; on: boolean };
 export type Effect =
   | { type: "RUN"; action: ActionId }
   /** Press on an available `custom` key of a contributed drawer. */

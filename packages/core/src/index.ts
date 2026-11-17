@@ -19,6 +19,7 @@ export type {
   KeyEffect,
   KeyFeedback,
   KeySurface,
+  OpenerSurface,
 } from "./contrib/host";
 export { createKeyAnimator } from "./contrib/key-animator";
 export type { KeyAnimation, KeyAnimator, KeyAnimatorOptions } from "./contrib/key-animator";

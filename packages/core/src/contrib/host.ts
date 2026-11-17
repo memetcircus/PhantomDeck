@@ -3,6 +3,7 @@
  * Hands a `KEY` effect of a contributed drawer to its `onPress` handler and
  * gives the handler a `DrawerNav` bound to the view the press came from.
  * Keys with a hold threshold (X10, R31.10) are deferred to `onHold` and `onRelease`.
+ * `setAlert` (X5, R31.5) asks for a drawer's home opener on the working screen.
  */
 import type { FlowResult } from "../flows/action-runner";
 import type { PollTimer } from "../health/poller";
@@ -38,6 +39,18 @@ export interface KeySurface {
   stop(keyId?: string): void;
 }
 
+/**
+ * Surface handed to `onOpenerShow` (X3). Animates the home opener of the
+ * contributed drawer while that opener is a visible key cell.
+ */
+export interface OpenerSurface {
+  /** False once the view that showed the opener ended. */
+  isLive(): boolean;
+  play(anim: { intervalMs: number; frame(tick: number): string }): void;
+  /** Stop the animation and redraw the opener's normal image. */
+  stop(): void;
+}
+
 /** The part of the store the host reads and drives. `DeckStore` implements it. */
 export interface ContributionHostStore {
   getSnapshot(): { readonly epoch: number };
@@ -45,6 +58,8 @@ export interface ContributionHostStore {
   /** Sub-page navigation (X6). A store without it ignores `openSub` and `closeSub`. */
   openSub?(drawer: DrawerId, sub: SubPageId): void;
   closeSub?(drawer: DrawerId): void;
+  /** Working-screen alert (X5). A store without it ignores `setAlert`. */
+  setAlert?(drawer: DrawerId, on: boolean): void;
 }
 
 /** One-shot timer port of the hold gesture. `PollTimer` satisfies it. */
@@ -97,6 +112,8 @@ export class ContributionHost {
   private readonly timer: HoldTimer;
   private readonly now: () => number;
   private readonly gestures = new Map<string, Gesture>();
+  /** Last alert value sent per drawer, so a repeated value dispatches nothing. */
+  private readonly alerts = new Map<DrawerId, boolean>();
 
   constructor(private readonly opts: ContributionHostOptions) {
     this.logger = opts.logger ?? createSilentLogger();
@@ -233,6 +250,16 @@ export class ContributionHost {
       this.fail(effect, err);
       return ALERT;
     }
+  }
+
+  /**
+   * Start or end the working-screen alert of `drawer` (X5). Dispatches `ALERT`
+   * only when the value changes; a repeated value does nothing.
+   */
+  setAlert(drawer: DrawerId, on: boolean): void {
+    if ((this.alerts.get(drawer) ?? false) === on) return;
+    this.alerts.set(drawer, on);
+    this.opts.store.setAlert?.(drawer, on);
   }
 
   /** A nav bound to an open token (store epoch). */
