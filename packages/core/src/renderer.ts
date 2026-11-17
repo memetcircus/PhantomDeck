@@ -5,7 +5,8 @@
  *
  * Order on a view change (X7): stop the key animator, `onHide` for the contributed
  * view that ends, scene stop and epoch bump, draw the key cells, start the scene if
- * needed, then `onShow(view, surface)` for a contributed view. Without a
+ * needed, then `onShow(view, surface)` for a contributed view. A sub-page (X6)
+ * is its own view: opening or closing one ends the drawer view and starts a new one. Without a
  * contribution the animator is idle and the order equals the pre-X7 order.
  */
 import { createKeyAnimator } from "./contrib/key-animator";
@@ -125,7 +126,8 @@ export class Renderer {
     this.shown = shown;
     if (contribution.onShow !== undefined) {
       const surface = this.surfaceFor(shown);
-      this.callHook(drawer, "onShow", () => contribution.onShow?.({ sub: null }, surface));
+      const sub = state.sub ?? null;
+      this.callHook(drawer, "onShow", () => contribution.onShow?.({ sub }, surface));
     }
   }
 

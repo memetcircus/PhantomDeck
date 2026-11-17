@@ -227,7 +227,7 @@ function setup(mic: { has: () => Promise<boolean> } = { has: async () => true })
     play: () => {},
     stop: () => {},
   };
-  const nav: DrawerNav = { close: vi.fn() };
+  const nav: DrawerNav = { close: vi.fn(), openSub: () => {}, closeSub: () => {} };
   const press = () => drawer.onPress(CLI_KEY.voice, nav);
   const poll = (advanceMs: number, ended: string[] = []) => {
     clock += advanceMs;

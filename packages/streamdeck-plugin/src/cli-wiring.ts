@@ -6,7 +6,7 @@
  * layout the store routes on and the Renderer draws already holds the drawer.
  */
 import { ACTION_IDS, ContributionHost, DrawerRegistry, LAYOUT, createSilentLogger } from "@phantomdeck/core";
-import type { ContributionHostStore, DrawerId, Layout, Logger } from "@phantomdeck/core";
+import type { ContributionHostStore, DrawerId, Layout, Logger, SubPageId } from "@phantomdeck/core";
 import {
   CLI_DRAWER,
   createCliLog,
@@ -41,6 +41,8 @@ export function lateStore(get: () => ContributionHostStore | undefined): Contrib
   return {
     getSnapshot: () => store().getSnapshot(),
     closeDrawer: (drawer: DrawerId) => store().closeDrawer(drawer),
+    openSub: (drawer: DrawerId, sub: SubPageId) => store().openSub?.(drawer, sub),
+    closeSub: (drawer: DrawerId) => store().closeSub?.(drawer),
   };
 }
 

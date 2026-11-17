@@ -2,7 +2,7 @@ import { posIndex } from "./layout/types";
 import type { DrawerRegistry } from "./layout/drawer-registry";
 import type { DrawerId, Layout, Pos } from "./layout/types";
 import { INITIAL_ROUTER_STATE } from "./router/types";
-import type { Effect, RouterEvent, RouterState } from "./router/types";
+import type { Effect, RouterEvent, RouterState, SubPageId } from "./router/types";
 import { route } from "./router/router";
 import { createWorkState, healthSession, reduceWork, workActive } from "./work/work-tracker";
 import type { SessionId, WorkEvent, WorkState, WorkTrackerOptions } from "./work/work-tracker";
@@ -112,6 +112,18 @@ export class DeckStore {
     this.dispatch({ type: "CLOSE_DRAWER", drawer });
     this.settle();
   }
+
+  /** A contributed key handler opens a sub-page of its drawer (X6). Ignored unless `drawer` is open and has `sub`. */
+  openSub(drawer: DrawerId, sub: SubPageId): void {
+    this.dispatch({ type: "SUB_OPEN", drawer, sub });
+    this.settle();
+  }
+
+  /** A contributed key handler returns from a sub-page to its drawer (X6). Ignored unless `drawer` is open. */
+  closeSub(drawer: DrawerId): void {
+    this.dispatch({ type: "SUB_CLOSE", drawer });
+    this.settle();
+  }
   hookEvent(event: HookEvent): void {
     if (event.type === "SUBMIT" || event.type === "STOP_HOOK") {
       this.lastHook = event.id;
@@ -168,7 +180,11 @@ export class DeckStore {
 
   private dispatch(event: RouterEvent): PressEffect | undefined {
     const [next, effect] = route(this.router, event, this.layout, this.opts.phase);
-    if (next.mode !== this.router.mode || next.drawer !== this.router.drawer) {
+    if (
+      next.mode !== this.router.mode ||
+      next.drawer !== this.router.drawer ||
+      (next.sub ?? null) !== (this.router.sub ?? null)
+    ) {
       this.epoch += 1;
       this.dirty = true;
     }

@@ -1,10 +1,13 @@
-import { isKeyAvailable, posIndex } from "../layout/types";
-import type { Layout, Pos } from "../layout/types";
-import type { Effect, RouterEvent, RouterState } from "./types";
+import { isKeyAvailable, posIndex, subPageOf } from "../layout/types";
+import type { Layout, Page, Pos } from "../layout/types";
+import type { Effect, RouterEvent, RouterState, SubPageId } from "./types";
 
 /**
  * Pure navigation reducer (R5). No I/O, no clock. A press is mapped to exactly
  * one result: navigate, run an action, or ignore (R5.12).
+ *
+ * Sub-pages (phantomdeck-cli X6): every rule that clears or changes `drawer`
+ * also clears `sub`. With no sub-page open every rule is the old rule.
  */
 export function route(
   state: RouterState,
@@ -19,15 +22,41 @@ export function route(
     case "WORK_END":
       return [{ mode: "idle", drawer: null }, null];
     case "KEYS_LOST":
-      return [state.drawer === null ? state : { ...state, drawer: null }, null];
+      return [state.drawer === null ? state : closeDrawer(state), null];
     case "AUTO_CLOSE":
     case "CLOSE_DRAWER":
       // Mode is kept, so the parent Screen is home when idle and the
       // working screen when working (R25.1, R31.4).
-      return [state.drawer === event.drawer ? { ...state, drawer: null } : state, null];
+      return [state.drawer === event.drawer ? closeDrawer(state) : state, null];
+    case "SUB_OPEN":
+      if (state.drawer !== event.drawer || subPageOf(layout, event.drawer, event.sub) === undefined) return [state, null];
+      return [currentSub(state) === event.sub ? state : { ...state, sub: event.sub }, null];
+    case "SUB_CLOSE":
+      return [state.drawer === event.drawer && currentSub(state) !== null ? closeSub(state) : state, null];
     case "PRESS":
       return press(state, event.pos, layout, phase);
   }
+}
+
+const currentSub = (state: RouterState): SubPageId | null => state.sub ?? null;
+
+/** `drawer` and `sub` cleared, every other field kept. */
+function closeDrawer(state: RouterState): RouterState {
+  const { sub: _sub, ...rest } = state;
+  return { ...rest, drawer: null };
+}
+
+/** `sub` cleared, the drawer stays open. */
+function closeSub(state: RouterState): RouterState {
+  const { sub: _sub, ...rest } = state;
+  return rest;
+}
+
+/** The page the deck shows: the open sub-page, else the open drawer, else home. */
+function currentPage(state: RouterState, layout: Layout): Page {
+  if (state.drawer === null) return layout.home;
+  const sub = currentSub(state);
+  return (sub === null ? undefined : subPageOf(layout, state.drawer, sub)) ?? layout.drawers[state.drawer];
 }
 
 function press(
@@ -36,14 +65,16 @@ function press(
   layout: Layout,
   phase: number,
 ): [RouterState, Effect] {
-  const page = state.drawer === null ? layout.home : layout.drawers[state.drawer];
+  const page = currentPage(state, layout);
   const key = page[posIndex(pos)];
   if (key === undefined || key.kind === "empty" || !isKeyAvailable(key, phase)) {
     return [state, null];
   }
 
   if (key.kind === "back") {
-    return state.drawer === null ? [state, null] : [{ ...state, drawer: null }, null];
+    if (state.drawer === null) return [state, null];
+    // BACK in a sub-page returns to its drawer; BACK in a drawer returns to the parent Screen (R31.6).
+    return [currentSub(state) !== null ? closeSub(state) : closeDrawer(state), null];
   }
 
   // Working screen: only available, animation-excluded (Live) keys act (R5.7).
@@ -60,7 +91,7 @@ function press(
   if (key.kind === "custom") {
     // Only a drawer page can hold a custom key; the state does not change.
     if (state.drawer === null) return [state, null];
-    return [state, { type: "KEY", drawer: state.drawer, sub: null, keyId: key.id }];
+    return [state, { type: "KEY", drawer: state.drawer, sub: currentSub(state), keyId: key.id }];
   }
   if ((key.kind === "action" || key.kind === "stat") && key.action !== undefined) {
     return [state, { type: "RUN", action: key.action }];

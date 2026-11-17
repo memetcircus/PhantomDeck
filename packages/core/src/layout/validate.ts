@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { DRAWER_IDS, PAGE_SIZE } from "./types";
+import { DRAWER_IDS, PAGE_SIZE, SUB_PAGE_ID_PATTERN } from "./types";
 import type { DrawerId, KeyDef, Layout, Page } from "./types";
 
 export interface LayoutProblem {
@@ -16,7 +16,8 @@ export interface LayoutProblem {
     | "missing-target"
     | "exclude-count"
     | "bad-phase"
-    | "custom-placement";
+    | "custom-placement"
+    | "sub-page";
   message: string;
 }
 
@@ -24,7 +25,7 @@ export interface ValidateOptions {
   iconsDir: string;
   /** Action ids that have a flow in the catalogue. */
   flowIds: ReadonlySet<string> | readonly string[];
-  /** Drawers whose page was contributed. Only these pages may hold `custom` keys. Default: none. */
+  /** Drawers whose page was contributed. Only these pages (and their sub-pages) may hold `custom` keys. Default: none. */
   contributedDrawers?: ReadonlySet<DrawerId> | readonly DrawerId[];
 }
 
@@ -39,6 +40,23 @@ export function validateLayout(layout: Layout, options: ValidateOptions): Layout
   const pages: Array<[string, Page, boolean, boolean]> = [["home", layout.home, false, false]];
   for (const [drawerId, page] of Object.entries(layout.drawers)) {
     pages.push([`drawer:${drawerId}`, page, true, contributed.has(drawerId)]);
+  }
+  // Sub-pages (phantomdeck-cli X6): drawer rules apply (15 entries, BACK at index 0, unique ids).
+  for (const [drawerId, subs] of Object.entries(layout.subPages ?? {})) {
+    if (subs === undefined) continue;
+    const owner = `drawer:${drawerId}`;
+    if (!known.has(drawerId)) {
+      problems.push({ id: owner, rule: "missing-target", message: `Sub-pages for unknown drawer "${drawerId}"` });
+    } else if (!contributed.has(drawerId)) {
+      problems.push({ id: owner, rule: "sub-page", message: `Drawer "${drawerId}" has sub-pages but is not contributed` });
+    }
+    for (const [subId, page] of Object.entries(subs)) {
+      const name = `sub:${drawerId}/${subId}`;
+      if (!SUB_PAGE_ID_PATTERN.test(subId)) {
+        problems.push({ id: name, rule: "sub-page", message: `Sub-page id "${subId}" does not match ${String(SUB_PAGE_ID_PATTERN)}` });
+      }
+      pages.push([name, page, true, contributed.has(drawerId)]);
+    }
   }
   for (const d of DRAWER_IDS) {
     if (!(d in layout.drawers)) {

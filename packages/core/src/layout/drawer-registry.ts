@@ -24,8 +24,10 @@ export type AutoClosePredicate = (snapshot: AutoCloseSnapshot) => boolean;
 export interface DrawerContribution {
   readonly drawer: DrawerId;
   readonly page: Page;
+  /** Second-level pages of the drawer, by sub-page id (X6). Each one follows the drawer page rules. */
+  readonly subPages?: Readonly<Record<SubPageId, Page>>;
   onPress(keyId: string, nav: DrawerNav): Promise<FlowResult> | FlowResult;
-  /** Called after the drawer's view is drawn. */
+  /** Called after the drawer's view is drawn; `view.sub` names the shown sub-page or is null (X6). */
   onShow?(view: { sub: SubPageId | null }, surface: KeySurface): void;
   /** Called when the drawer's view ends. */
   onHide?(): void;
@@ -75,6 +77,7 @@ export class DrawerRegistry {
   private readonly autoClose = new Map<DrawerId, AutoClosePredicate>();
   private readonly contributed = new Set<DrawerId>();
   private readonly contributions = new Map<DrawerId, DrawerContribution>();
+  private subPages: Partial<Record<DrawerId, Readonly<Record<SubPageId, Page>>>> = {};
   private frozen: Layout | null = null;
 
   constructor(
@@ -82,32 +85,50 @@ export class DrawerRegistry {
     private readonly options: ValidateOptions,
   ) {
     this.drawers = { ...base.drawers };
+    this.subPages = { ...(base.subPages ?? {}) };
   }
 
   /** Replace the page of a drawer. Throws `DrawerContributionError` when the page breaks a layout rule. */
   contribute(id: DrawerId, page: Page): void {
+    this.apply(id, page, undefined);
+  }
+
+  /**
+   * Contribute a drawer with its own key handler (phantomdeck-cli X1, X6). The
+   * page and every sub-page are validated like `contribute`; a later call for
+   * the same drawer replaces both.
+   */
+  contributeDrawer(c: DrawerContribution): void {
+    this.apply(c.drawer, c.page, c.subPages);
+    this.contributions.set(c.drawer, c);
+  }
+
+  private apply(id: DrawerId, page: Page, subPages: Readonly<Record<SubPageId, Page>> | undefined): void {
     this.assertOpen();
     if (!isDrawerId(id)) {
       throw new DrawerContributionError(String(id), [
         { id: String(id), rule: "missing-target", message: `Unknown drawer "${String(id)}"` },
       ]);
     }
-    const candidate: Layout = { home: this.base.home, drawers: { ...this.drawers, [id]: page } };
+    const nextSubs: Partial<Record<DrawerId, Readonly<Record<SubPageId, Page>>>> = { ...this.subPages };
+    delete nextSubs[id];
+    if (subPages !== undefined && Object.keys(subPages).length > 0) nextSubs[id] = subPages;
+    const candidate: Layout = {
+      home: this.base.home,
+      drawers: { ...this.drawers, [id]: page },
+      subPages: nextSubs,
+    };
     const ownIds = new Set<string>([`drawer:${id}`, ...page.map((k) => k.id)]);
+    for (const [subId, subPage] of Object.entries(subPages ?? {})) {
+      ownIds.add(`sub:${id}/${subId}`);
+      for (const k of subPage) ownIds.add(k.id);
+    }
     const contributedDrawers = new Set<DrawerId>([...this.contributed, id]);
     const problems = validateLayout(candidate, { ...this.options, contributedDrawers }).filter((p) => ownIds.has(p.id));
     if (problems.length > 0) throw new DrawerContributionError(id, problems);
     this.drawers[id] = page;
+    this.subPages = nextSubs;
     this.contributed.add(id);
-  }
-
-  /**
-   * Contribute a drawer with its own key handler (phantomdeck-cli X1). The page
-   * is validated like `contribute`; a later call for the same drawer replaces it.
-   */
-  contributeDrawer(c: DrawerContribution): void {
-    this.contribute(c.drawer, c.page);
-    this.contributions.set(c.drawer, c);
   }
 
   /** The contribution registered for `id`, if any. */
@@ -129,10 +150,20 @@ export class DrawerRegistry {
   freeze(): Layout {
     if (this.frozen === null) {
       const drawers = {} as Record<DrawerId, Page>;
-      for (const d of DRAWER_IDS) drawers[d] = Object.freeze(this.drawers[d].map((k) => Object.freeze({ ...k })));
+      const freezePage = (page: Page): Page => Object.freeze(page.map((k) => Object.freeze({ ...k })));
+      for (const d of DRAWER_IDS) drawers[d] = freezePage(this.drawers[d]);
+      const subPages: Partial<Record<DrawerId, Readonly<Record<SubPageId, Page>>>> = {};
+      for (const d of DRAWER_IDS) {
+        const subs = this.subPages[d];
+        if (subs === undefined) continue;
+        const frozenSubs: Record<SubPageId, Page> = {};
+        for (const [subId, page] of Object.entries(subs)) frozenSubs[subId] = freezePage(page);
+        subPages[d] = Object.freeze(frozenSubs);
+      }
       this.frozen = Object.freeze({
-        home: Object.freeze(this.base.home.map((k) => Object.freeze({ ...k }))),
+        home: freezePage(this.base.home),
         drawers: Object.freeze(drawers),
+        subPages: Object.freeze(subPages),
       });
     }
     return this.frozen;

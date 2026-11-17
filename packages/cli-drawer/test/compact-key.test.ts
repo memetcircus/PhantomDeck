@@ -76,7 +76,7 @@ function setup() {
     normalImage: () => "VOICE-IMAGE",
   });
   const drawer = createCliDrawer({ send: pipeline, voice });
-  const nav: DrawerNav = { close: vi.fn() };
+  const nav: DrawerNav = { close: vi.fn(), openSub: () => {}, closeSub: () => {} };
   const compact = () => drawer.onPress(CLI_KEY.compact, nav);
   const voicePress = () => drawer.onPress(CLI_KEY.voice, nav);
   return { world, log, notify, voice, drawer, nav, compact, voicePress, sendFixed };

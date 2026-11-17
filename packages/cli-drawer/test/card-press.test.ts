@@ -53,7 +53,7 @@ function setup(o: {
   const sendFixed = vi.fn();
   const notify = vi.fn(async (_title: string, _message: string) => {});
   const close = vi.fn();
-  const nav: DrawerNav = { close };
+  const nav: DrawerNav = { close, openSub: () => {}, closeSub: () => {} };
   const flow = createCardPressFlow({
     snapshot: () => snapshot,
     terminal: Object.assign({ running, focusTty }, { sendFixed }),
@@ -178,7 +178,7 @@ describe("drawer contribution routes slot presses to the card press", () => {
   it("runs the card press at key-up (Short_Press, R32.1); key-down and other keys do not reach it", async () => {
     const press = vi.fn(async () => ({ feedback: "ok" as const }));
     const drawer = createCliDrawer({ cardPress: { press } });
-    const nav: DrawerNav = { close: vi.fn() };
+    const nav: DrawerNav = { close: vi.fn(), openSub: () => {}, closeSub: () => {} };
     expect(drawer.holdMsFor?.(SLOT0)).toBe(1000);
     expect(drawer.holdMsFor?.(CLI_KEY.newSession)).toBeUndefined();
     expect(await drawer.onPress(SLOT0, nav)).toEqual({ feedback: "ignored" });

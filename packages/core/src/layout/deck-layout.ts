@@ -117,4 +117,6 @@ export const LAYOUT: Layout = {
     // It has no action id, so it is an `empty` key that carries a label.
     "kiro-cli": drawer("kiro-cli", [{ ...empty("kiro-cli.stub"), label: "Kiro CLI", availableFrom: 2 }]),
   },
+  // Sub-pages exist only inside contributed drawers (phantomdeck-cli X6).
+  subPages: {},
 };

@@ -124,9 +124,24 @@ export const isKeyAvailable = (key: KeyDef, phase: number): boolean =>
 /** Always 15 entries; the index is `posIndex`. */
 export type Page = readonly KeyDef[];
 
+/** Pattern of a sub-page id (phantomdeck-cli X6). */
+export const SUB_PAGE_ID_PATTERN = /^[a-z][a-z0-9-]{0,31}$/;
+
 export interface Layout {
   home: Page;
   drawers: Record<DrawerId, Page>;
+  /**
+   * Second-level pages of a contributed drawer, by drawer and sub-page id
+   * (phantomdeck-cli X6). Empty in `LAYOUT`; absent means empty.
+   */
+  subPages?: Partial<Record<DrawerId, Readonly<Record<string, Page>>>>;
+}
+
+/** The sub-page `sub` of `drawer`, or undefined. Own properties only, so `constructor` is never a sub-page. */
+export function subPageOf(layout: Layout, drawer: DrawerId, sub: string): Page | undefined {
+  const pages = layout.subPages?.[drawer];
+  if (pages === undefined || !Object.prototype.hasOwnProperty.call(pages, sub)) return undefined;
+  return pages[sub];
 }
 
 export interface KeyOptions {

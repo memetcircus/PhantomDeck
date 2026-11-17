@@ -221,7 +221,7 @@ describe("Session_Slots on the drawer surface", () => {
 
   it("slot presses are ignored, empty or filled", async () => {
     const { drawer } = setup([live(1, "alpha")]);
-    const nav = { close: vi.fn() };
+    const nav = { close: vi.fn(), openSub: vi.fn(), closeSub: vi.fn() };
     for (const id of SLOT_KEY_IDS) expect(await drawer.onPress(id, nav)).toEqual({ feedback: "ignored" });
     expect(nav.close).not.toHaveBeenCalled();
   });

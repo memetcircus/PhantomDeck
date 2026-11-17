@@ -336,7 +336,7 @@ async function runWorld(w: World) {
     },
     stop: () => {},
   };
-  const nav: DrawerNav = { close: () => {} };
+  const nav: DrawerNav = { close: () => {}, openSub: () => {}, closeSub: () => {} };
 
   handle.start();
   await handle.watcher!.poll();

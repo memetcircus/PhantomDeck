@@ -294,7 +294,7 @@ describe("Only Fixed_Commands are typed", () => {
           tangent,
         });
         let closed = 0;
-        const nav: DrawerNav = { close: () => void closed++ };
+        const nav: DrawerNav = { close: () => void closed++, openSub: () => {}, closeSub: () => {} };
 
         for (const [i, action] of actions.entries()) {
           if (action.kind === "poll") {

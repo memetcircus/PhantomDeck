@@ -113,7 +113,7 @@ function setup(o: Opts = {}) {
     notify,
     log: cliLog,
   });
-  const nav: DrawerNav = { close: vi.fn() };
+  const nav: DrawerNav = { close: vi.fn(), openSub: () => {}, closeSub: () => {} };
   const hold = async (keyId = SLOT0): Promise<{ hold: FlowResult; release: FlowResult }> => {
     const h = await flow.onHold(keyId, nav);
     const r = await flow.onRelease(keyId, nav, { heldMs: 1200, held: true });

@@ -10,14 +10,21 @@ import type { DrawerContribution, DrawerRegistry } from "../layout/drawer-regist
 import type { DrawerId, Pos } from "../layout/types";
 import type { Logger } from "../logger";
 import { createSilentLogger } from "../logger";
-import type { Effect } from "../router/types";
+import type { Effect, SubPageId } from "../router/types";
 
 export type KeyEffect = Extract<NonNullable<Effect>, { type: "KEY" }>;
 
-/** Navigation a contributed key handler may request (X4). Sub-page navigation (X6) is added later. */
+/**
+ * Navigation a contributed key handler may request (X4, X6). Every call is
+ * ignored once the view the press came from has ended.
+ */
 export interface DrawerNav {
-  /** Close the drawer and show the parent screen. Ignored once the view the press came from has ended. */
+  /** Close the drawer and show the parent screen. */
   close(): void;
+  /** Open the sub-page `sub` of the drawer. Ignored when the drawer has no such sub-page. */
+  openSub(sub: SubPageId): void;
+  /** Return from the open sub-page to the drawer page. */
+  closeSub(): void;
 }
 
 /** Key surface handed to `onShow`. Implemented with the renderer order (X2, X7). */
@@ -35,6 +42,9 @@ export interface KeySurface {
 export interface ContributionHostStore {
   getSnapshot(): { readonly epoch: number };
   closeDrawer(drawer: DrawerId): void;
+  /** Sub-page navigation (X6). A store without it ignores `openSub` and `closeSub`. */
+  openSub?(drawer: DrawerId, sub: SubPageId): void;
+  closeSub?(drawer: DrawerId): void;
 }
 
 /** One-shot timer port of the hold gesture. `PollTimer` satisfies it. */
@@ -229,14 +239,19 @@ export class ContributionHost {
   private navFor(drawer: DrawerId, token: number): DrawerNav {
     const { store } = this.opts;
     const live = (): boolean => store.getSnapshot().epoch === token;
-    return {
-      close: () => {
+    const guarded =
+      (name: string, run: () => void) =>
+      (): void => {
         if (!live()) {
-          this.logger.debug(`Stale close for drawer "${drawer}" ignored`);
+          this.logger.debug(`Stale ${name} for drawer "${drawer}" ignored`);
           return;
         }
-        store.closeDrawer(drawer);
-      },
+        run();
+      };
+    return {
+      close: guarded("close", () => store.closeDrawer(drawer)),
+      openSub: (sub) => guarded("openSub", () => store.openSub?.(drawer, sub))(),
+      closeSub: guarded("closeSub", () => store.closeSub?.(drawer)),
     };
   }
 }

@@ -2,14 +2,23 @@ import type { ActionId, DrawerId, Pos } from "../layout/types";
 
 export type Mode = "idle" | "working";
 
+/** Id of a drawer sub-page, matching `^[a-z][a-z0-9-]{0,31}$` (phantomdeck-cli X6). */
+export type SubPageId = string;
+
 /**
  * The whole screen state. The parent of an open drawer is implicit (home when
  * idle, the working screen when working), so depth is at most one (R5.2).
+ * Inside a contributed drawer a sub-page adds a second level (phantomdeck-cli X6).
  */
 export interface RouterState {
   mode: Mode;
   /** null = home (idle) or the working screen (working). */
   drawer: DrawerId | null;
+  /**
+   * Open sub-page of `drawer` (X6). Set only while `drawer` is set. The router
+   * omits the field when no sub-page is open; null and absent both mean none.
+   */
+  sub?: SubPageId | null;
 }
 
 export type RouterEvent =
@@ -21,10 +30,11 @@ export type RouterEvent =
   /** An auto-close condition fired for a drawer (R4.9). */
   | { type: "AUTO_CLOSE"; drawer: DrawerId }
   /** A contributed key handler closed its drawer (design X4, R31.4). */
-  | { type: "CLOSE_DRAWER"; drawer: DrawerId };
-
-/** Id of a drawer sub-page. Sub-pages do not exist yet, so `sub` is always null for now. */
-export type SubPageId = string;
+  | { type: "CLOSE_DRAWER"; drawer: DrawerId }
+  /** A contributed key handler opened a sub-page of its drawer (X6). */
+  | { type: "SUB_OPEN"; drawer: DrawerId; sub: SubPageId }
+  /** A contributed key handler closed the sub-page of its drawer (X6). */
+  | { type: "SUB_CLOSE"; drawer: DrawerId };
 export type Effect =
   | { type: "RUN"; action: ActionId }
   /** Press on an available `custom` key of a contributed drawer. */

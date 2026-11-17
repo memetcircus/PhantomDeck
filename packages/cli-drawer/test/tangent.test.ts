@@ -248,7 +248,7 @@ function setup() {
   const frames = tangentImages(() => ART, () => FRAME);
   const tangent = createTangentKey({ send: pipeline, now: () => clock, watcher, frames });
   const drawer = createCliDrawer({ send: pipeline, voice, tangent });
-  const nav: DrawerNav = { close: vi.fn() };
+  const nav: DrawerNav = { close: vi.fn(), openSub: () => {}, closeSub: () => {} };
   const press = () => drawer.onPress(CLI_KEY.tangent, nav);
   const tick = (ms: number) => (clock += ms);
   return { world, emit, sendFixed, notify, voice, tangent, drawer, nav, press, frames, tick, now: () => clock };

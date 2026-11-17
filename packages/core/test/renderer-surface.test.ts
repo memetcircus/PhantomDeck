@@ -34,6 +34,17 @@ function page(): KeyDef[] {
 interface Hooks {
   imageFor?: DrawerContribution["imageFor"];
   onShow?: (surface: KeySurface) => void;
+  /** Contribute the sub-page `SUB` (X6). */
+  withSub?: boolean;
+}
+
+const SUB = "model";
+const SUB_KEY = "kiro-cli.sub-a";
+/** Sub-page `SUB`: its own BACK, custom key at index 1, empties elsewhere. */
+function subPage(): KeyDef[] {
+  const p: KeyDef[] = [{ ...back(DRAWER), id: `${DRAWER}.${SUB}.back` }, custom(SUB_KEY, "Sub A", { phase: 2 })];
+  while (p.length < 15) p.push(empty(`${DRAWER}.${SUB}.empty-${p.length}`));
+  return p;
 }
 
 /** Store, renderer and scheduler wired the way plugin.ts wires them, with every call logged in order. */
@@ -45,6 +56,7 @@ function setup(hooks: Hooks | null, withLookup = true) {
     drawers.contributeDrawer({
       drawer: DRAWER,
       page: page(),
+      ...(hooks.withSub === true ? { subPages: { [SUB]: subPage() } } : {}),
       onPress: () => ({ feedback: "ok" }),
       onShow: (view, surface) => {
         events.push(`onShow:${String(view.sub)}`);
@@ -275,5 +287,37 @@ describe("Renderer with a contributed drawer", () => {
     expect(withLookup.some((e) => e.startsWith("key.") || e.startsWith("on"))).toBe(false);
     expect(withLookup).toContain("scene.start");
     expect(withLookup).toContain("scene.stop");
+  });
+
+  it("sub-page open and BACK: animator stop, onHide, sub-page keys, then onShow with the sub id (X6)", async () => {
+    const t = setup({ withSub: true, onShow: (s) => s.play(KEY_A, anim), imageFor: (id) => `cli:${id}` });
+    t.store.press(OPENER);
+    const drawerSurface = t.surfaces[0]!;
+    t.events.length = 0;
+    t.store.openSub(DRAWER, SUB);
+    expect(t.events.slice(0, 2)).toEqual(["key.clear", "onHide"]);
+    expect(t.events.filter((e) => e.startsWith("img:"))).toHaveLength(15);
+    expect(t.events).toContain(`img:1:cli:${SUB_KEY}`);
+    expect(t.events.at(-1)).toBe(`onShow:${SUB}`);
+    expect(drawerSurface.isLive()).toBe(false);
+    const subSurface = t.surfaces[1]!;
+    expect(subSurface.isLive()).toBe(true);
+    // The drawer page's key is not on the sub-page: its writes are dropped.
+    t.events.length = 0;
+    subSurface.setImage(KEY_A, "x");
+    drawerSurface.setImage(KEY_A, "late");
+    t.tickKeys();
+    await flush();
+    expect(t.events).toEqual([]);
+    subSurface.setImage(SUB_KEY, "now");
+    expect(t.events).toEqual(["img:1:now"]);
+    // BACK in the sub-page returns to the drawer page: onHide, the drawer keys, then onShow:null.
+    t.events.length = 0;
+    t.store.press(BACK);
+    expect(t.store.getSnapshot().router).toEqual({ mode: "idle", drawer: DRAWER });
+    expect(t.events[0]).toBe("onHide");
+    expect(t.events.indexOf("onShow:null")).toBeGreaterThan(t.events.indexOf(`img:1:cli:${KEY_A}`));
+    expect(t.events.at(-1)).toBe("img:1:frame0"); // the drawer's onShow plays KEY_A again
+    expect(subSurface.isLive()).toBe(false);
   });
 });
