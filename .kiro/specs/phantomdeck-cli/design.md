@@ -485,21 +485,25 @@ function classifySessionJson(text: string, maxBytes: number): Omit<PastEntry, 's
 #### LogTracker (R6, R7)
 
 ```ts
-interface LogState { openApprovals: ReadonlySet<string>; lastTurn: 'turn_start' | 'turn_end' | null }
+interface LogState {
+  openApprovals: ReadonlySet<string>;
+  lastTurn: 'turn_start' | 'turn_end' | null;
+  lastTurnStartAt: number | null;   // epoch ms of the latest dated turn_start (R22.5)
+}
 function parseLine(line: string): LogRecord | null;   // null for blank, malformed or irrelevant lines
 function applyRecord(s: LogState, r: LogRecord): LogState;
 ```
 
-`LogRecord` is one of `{ kind: 'pending'; toolCallId }` (only `payload.type == 'pending_interaction'` and `payload.interactionType == 'tool_approval'` with a string `toolCallId`), `{ kind: 'resolved'; toolCallId }` (`payload.type == 'interaction_resolved'`), or `{ kind: 'turn'; type: 'turn_start' | 'turn_end' }`. `user_input` interactions return null (R6.2). No other field is kept, so prompt text never leaves the parser (R10.9, R28.2).
+`LogRecord` is one of `{ kind: 'pending'; toolCallId }` (only `payload.type == 'pending_interaction'` and `payload.interactionType == 'tool_approval'` with a string `toolCallId`), `{ kind: 'resolved'; toolCallId }` (`payload.type == 'interaction_resolved'`), or `{ kind: 'turn'; type: 'turn_start' | 'turn_end'; at: number | null }`, where `at` is `Date.parse` of the record's top-level `timestamp` string, or null when it is missing or not parseable. `user_input` interactions return null (R6.2). No other field is kept, so prompt text never leaves the parser (R10.9, R28.2).
 
-`applyRecord`: `pending` adds the id, `resolved` deletes the id (R6.3), `turn` sets `lastTurn`. The count is `openApprovals.size`. No rule looks at the type of the last record in the file (R6.4).
+`applyRecord`: `pending` adds the id, `resolved` deletes the id (R6.3), `turn` sets `lastTurn`, and a `turn_start` with a non-null `at` sets `lastTurnStartAt` to the larger of the old value and `at` (R22.5). `lastTurnStartAt` feeds only the tangent flag; the Card_State rules do not read it. The count is `openApprovals.size`. No rule looks at the type of the last record in the file (R6.4).
 
 The tracker keeps per absolute path `{ mtimeMs, size, offset, remainder, state }` (R6.6):
 
 - Unchanged `mtimeMs` and `size`: no read.
 - `size > offset`: read only `[offset, size)` in 256 KiB chunks with a yield between chunks, prepend `remainder`, apply complete lines, keep the last partial line as `remainder` (R6.5). A remainder over 1 MiB is dropped and the reader skips to the next newline.
 - `size < offset`, or the same size with a new `mtimeMs`: discard the entry and read from the start (R6.7).
-- A missing file gives `{ openApprovals: ∅, lastTurn: null }` (R7.5).
+- A missing file gives `{ openApprovals: ∅, lastTurn: null, lastTurnStartAt: null }` (R7.5).
 
 The tracker reads, for each Session_Group, `<located dir of the lease Session_Id>/messages.jsonl` and `<located dir of each Tangent_Child>/messages.jsonl` (R7.9). Check C2 showed that a tangent's turns and approvals are written only to the child file. Each child file has its own cache entry keyed by its absolute path, with the same rules as above (R7.16), so a parent and its children never share an offset or a state. The tracker reads no file of a past session (R6.8) and no file of an ignored Tangent_Dir (R7.17). It runs every watch poll, also while the drawer is closed (R6.9, R7.16). An entry is deleted when its session stops being live or a child leaves its group, so the cache does not grow.
 
@@ -668,14 +672,24 @@ function voiceStep(s: VoiceState, e: VoiceEvent, now: number): [VoiceState, Fixe
 #### Tangent toggle (R22)
 
 ```ts
-function tangentStep(flags: ReadonlySet<string>, e:
-  | { type: 'press'; target: string; guard: 'pass' | 'fail' }
-  | { type: 'ended'; sessionId: string }): [ReadonlySet<string>, FixedCommand[]];
+type TangentFlags = ReadonlyMap<string, { on: boolean; changedAt: number }>;  // keyed by Session_Id
+type TangentEvent =
+  | { type: 'seen'; sessionId: string; now: number }                            // first poll that lists the session
+  | { type: 'press'; target: string; guard: 'pass' | 'fail'; now: number }
+  | { type: 'turnStart'; sessionId: string; source: 'parent' | 'child'; at: number }
+  | { type: 'ended'; sessionId: string };
+function tangentStep(flags: TangentFlags, e: TangentEvent): [TangentFlags, FixedCommand[]];
 ```
 
-A passing press sends `[tangent]` and flips the flag of the target (R22.1). A failing press changes nothing (R22.3). `ended` removes the flag (R22.4). The key shows `TANGENT` when the flag is set for the display target: the last Send_Target if it is still live, else the newest live session with a tty (R22.2). The target is always a Live_CLI_Session, never a Tangent_Child (R7.20).
+- `seen` adds `{ on: false, changedAt: now }` when the session has no entry, and changes nothing otherwise. This is the baseline for "after the last flag change": `turn_start` records written before the deck first listed the session do not set the flag.
+- A passing press sends `[tangent]`, flips `on` and sets `changedAt = now` (R22.1). A session with no entry counts as `{ on: false }` here. A failing press changes nothing and sends nothing (R22.3).
+- `turnStart` with `at > changedAt` sets `on = (source === 'child')` and `changedAt = at`, and sends nothing (R22.5). A `turnStart` with `at <= changedAt`, or for a session with no entry, changes nothing.
+- `ended` removes the entry (R22.4).
+- The key shows `TANGENT` when the flag of the display target is on: the last Send_Target if it is still live, else the newest live session with a tty (R22.2). The target is always a Live_CLI_Session, never a Tangent_Child (R7.20).
 
-The flag changes only on deck presses (R22.5, owner decision 2026-11-15). Check C2 showed that leaving a tangent writes no record and the child lease stays alive, so the deck cannot read from disk whether the CLI is in a tangent. A `/tangent` typed by hand makes the flag drift from the CLI. The README states this (R22.6). Whether new turns should correct the flag is Open Question 22, deferred.
+The watcher builds the `turnStart` events on every poll from the LogTracker states: one event with `source: 'parent'` from the parent's `lastTurnStartAt`, and one with `source: 'child'` from the `lastTurnStartAt` of each Tangent_Child, skipping null values, in ascending `at` order. Because `turnStart` applies only when `at > changedAt`, sending the same values again on the next poll changes nothing, and the result of one poll does not depend on the order of its events. Presses use `Date.now()` and records use the CLI's `timestamp` from the same Mac clock. A `turn_start` written just before a press but read on the next poll is older than the press and is ignored.
+
+The flag follows deck presses and is corrected from disk on the next `turn_start` (R22.5, owner decision 2026-11-17, Open Question 22, option 2). Check C2 showed that entering or leaving a tangent writes no record and the child lease stays alive. A tangent entered or left by hand without a prompt therefore stays invisible, and the flag can be wrong until the next turn starts in the parent or in a child. The README states this (R22.6). After a plugin restart the flag starts off for every session until the next `turn_start` or press.
 
 ```ts
 interface TangentKeyView { on: boolean; activity: 'blink' | 'strip' | 'none' }
@@ -790,14 +804,14 @@ Title `Kiro CLI`. Texts are fixed and contain no session data:
 | `DrawerContribution` (core) | see Components | `packages/core/src/layout/drawer-registry.ts` |
 | `LiveLease` | `{ sessionId; pid; parentPid }` | `model/lease.ts` |
 | `ProcRow` | `{ pid; ppid; tty; comm }` | `model/process-tree.ts` |
-| `LogState` cache entry | per absolute path `{ mtimeMs; size; offset; remainder; state: { openApprovals: Set<toolCallId>; lastTurn } }` | `io/log-tracker.ts` |
+| `LogState` cache entry | per absolute path `{ mtimeMs; size; offset; remainder; state: { openApprovals: Set<toolCallId>; lastTurn; lastTurnStartAt } }` | `io/log-tracker.ts` |
 | `SessionJsonFacts` cache entry | per absolute path `{ mtimeMs; size; title; lastModifiedAt; folder; modelId; parentSessionId: string \| null; hasMarker }` | `io/session-json.ts` |
 | `LeaseFacts` | `{ sessionId; pid; parentSessionId; hasMarker }` | `model/groups.ts` |
 | `LiveSession` | `{ sessionId; pid; tty; ambiguous; app; state; activityMs; title; folder; modelId; children: readonly { sessionId; log: LogState }[] }`; `state` is the group Card_State | `drawer/watcher.ts` |
 | `PastEntry` | `{ sessionId; title; folder; lastModifiedMs; dir }` | `model/past.ts` |
 | `CatalogueItem` | `{ model_id; model_name; rate_multiplier }` | `model/catalogue.ts` |
 | `VoiceState` | `normal` or `{ rec; sessionId; since }` | `model/voice.ts` |
-| Tangent flags | `ReadonlySet<SessionId>` | `model/tangent.ts` |
+| Tangent flags | `ReadonlyMap<SessionId, { on: boolean; changedAt: number }>` | `model/tangent.ts` |
 | `CliSettings` | `{ preferredTerminal; resumeIdForm; pastSessionsFolder?; lastFolder? }` | `io/settings.ts` |
 | Drawer UI state | `{ modelPage: number; lastSendTarget: SessionId \| null; catalogue: { items; at } \| null; loading: boolean }` | `drawer/cli-drawer.ts` |
 | Hold state | `{ consumed: Set<slotKeyId>; lastInterruptAt: Map<tty, number>; flashUntil: Map<slotKeyId, number> }`, in memory only | `drawer/hold-stop.ts` |
@@ -891,7 +905,7 @@ The prework classified each acceptance criterion. Criteria that only describe wi
 
 ### Property 14: Tangent flag state machine
 
-*For any* sequence of Tangent presses (random targets, guard outcomes), session endings and Tangent_Child record changes, the flag of a session SHALL equal the parity of its passing presses since its last ending; each passing press SHALL send exactly `/tangent`; a failing press SHALL send nothing and change no flag; a Tangent_Child record change SHALL change no flag; and an ended session SHALL have no flag.
+*For any* sequence of `seen` events, Tangent presses (random targets, guard outcomes and times), `turnStart` events from the parent and from Tangent_Childs (random times before, equal to and after the last flag change) and session endings, the flags from `tangentStep` SHALL equal those of a reference model in which: a passing press flips the flag of its target, records the press time and sends exactly `/tangent`; a failing press sends nothing and changes no flag; a `turnStart` whose time is later than the session's last flag change sets the flag on for a child source and off for a parent source, records that time and sends nothing; a `turnStart` at or before the last flag change changes nothing; and an ended session has no flag. In addition, *for any* batch of `turnStart` events delivered between two presses, every delivery order and a repeated delivery of the same batch SHALL give the same flags as one delivery in ascending time order.
 
 **Validates: Requirements 22.1, 22.2, 22.3, 22.4, 22.5**
 
@@ -1040,7 +1054,7 @@ vitest one-shot (`npm test`, `npm run test:fast`) and fast-check, as in core. Te
 - Fake-port flows: live card focus, ambiguous and not-found cases, drawer close after each card press (R12); past card resume command, invalid folder, missing `kiro-cli` (R13); preferred terminal fallback and the warning (R14); folder chooser cancel and default location (R15); Compact, Voice and Tangent keep the drawer open (R25.3); model press returns to the drawer, guard failure stays (R19.8, R19.9); catalogue cache and one run per open, loading tiles, failure notification (R20.1, R20.4 to R20.6); permission errors map to the named notification and `showAlert` (R17.5).
 - Ordering of the guard: the mocked port log shows focus, settle delay, fresh lease check, fresh `frontTab`, then `sendFixed` (R16.4).
 - Watcher: poll interval with a fake timer while the drawer is closed (R6.9); past scan and tab list only while open (R26.2); single flight (R26.5); alert on and off calls (R23.1, R23.2, R23.4, R23.8); no store work events (R24.1).
-- Tangent sessions, with a fake disk shaped like check C2 (parent and child leases with one pid, child `parentSessionId`, no child marker): the child gets no card and the parent card shows the child's `working` and `waiting` (R7.11, R7.13, R7.14); a child approval written while the drawer is closed starts the pulse within two polls (R23.11), and resolving it stops the pulse (R23.12); the parent keeps its tty and is not Ambiguous_TTY (R7.19); a Tangent key press sends to the parent tab (R7.20); the Tangent key shows `↯ TANGENT` with a blink or a strip and stops on drawer close (R22.7 to R22.11).
+- Tangent sessions, with a fake disk shaped like check C2 (parent and child leases with one pid, child `parentSessionId`, no child marker): the child gets no card and the parent card shows the child's `working` and `waiting` (R7.11, R7.13, R7.14); a child approval written while the drawer is closed starts the pulse within two polls (R23.11), and resolving it stops the pulse (R23.12); the parent keeps its tty and is not Ambiguous_TTY (R7.19); a Tangent key press sends to the parent tab (R7.20); a new child `turn_start` turns the Tangent flag on and a later parent `turn_start` turns it off, while records dated before the last press change nothing (R22.5); the Tangent key shows `↯ TANGENT` with a blink or a strip and stops on drawer close (R22.7 to R22.11).
 - Cards: bone frame present, blink frames alternate every 5 ticks, working strip moves, idle label, past badge, name fallback, marquee only for wide names (R10).
 - Hold gesture (X10): with a fake timer, a key-up at 999 ms gives one `onRelease` with `held: false` and no `onHold`; a key held to 1000 ms gives `onHold` at 1000 ms and then `onRelease` with `held: true`; a key-up after 1000 ms with a late timer gives `onHold` then `onRelease`; a view change during the hold gives neither; `cancel` drops the gesture; a key without `holdMsFor` still gets `onPress` at key-down and nothing at key-up; the phone gesture still receives its key-up.
 - Hold to stop (R32): fake ports log the order cooldown check, focus, settle delay, fresh lease check, fresh `frontTab`, `guardDecision`, Fresh_Log_Read, `sendInterrupt`; a turn that ended before the Fresh_Log_Read sends nothing; a second hold within 3000 ms sends nothing; an open turn only in a Tangent_Child still sends to the parent tty; a hold on `idle`, `past` and empty slots runs the Short_Press at key-up; the Stopped_Flash frames are valid 144x144 SVG with the bone frame and the escaped `STOPPED` label, and the card returns to its state frames after 10 ticks; the drawer stays open.
@@ -1088,7 +1102,7 @@ These become explicit tasks. Each records the date (from `date`), the Kiro and k
 | 21 | Open turn with no end | Decision: no timeout. A dead lease pid covers a killed process (R7.6). |
 | 23 | Ctrl+C at a waiting approval | Holding a `waiting` card is allowed, as R32.2 requires. Check C11 records what one Ctrl+C does at the approval prompt. If it does not end the turn, ask the owner whether `waiting` holds should be refused; the change would stay inside `stopDecision`. |
 | 24 | Hold timing | 1000 ms threshold and 3000 ms cooldown as constants in `model/stop.ts`. Check C11 judges the key-up Short_Press on the deck. |
-| 22 | Tangent drift correction | Deferred. The design keeps the press-only flag of R22.5. Owner question: should a new `turn_start` in a Tangent_Child set the flag, and a new `turn_start` in the parent clear it? The watcher already tracks both files, so the change would stay inside `tangentStep` and its property. |
+| 22 | Tangent drift correction | Resolved by the owner on 2026-11-17, option 2 (R22.5, R22.6). Deck presses still flip the flag; a `turn_start` later than the last flag change sets it on when it is in a Tangent_Child and off when it is in the parent. `LogState.lastTurnStartAt` carries the record time and `tangentStep` applies it (Property 14). A tangent entered or left by hand without a prompt stays invisible until the next turn. |
 
 ## Deviations to record with the tasks
 
