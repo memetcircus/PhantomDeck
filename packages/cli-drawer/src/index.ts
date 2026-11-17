@@ -56,6 +56,12 @@ export interface CliDrawerDeps {
    */
   tangentArtUri?: () => string | undefined;
   /**
+   * The built `kiro_cli` opener art (144x144 PNG) as a data URI, read once by
+   * the plugin. The Approval_Pulse draws over it. Default: none, so the pulse
+   * is a `Kiro CLI` tile with the bone frame.
+   */
+  kiroCliArtUri?: () => string | undefined;
+  /**
    * The macOS ports and the settings store. Without them (asset build,
    * check-layout) the keys that need them ignore presses.
    */
@@ -129,6 +135,8 @@ export { createCliLog } from "./drawer/logging";
 export { createNewSessionFlow } from "./drawer/new-session";
 export { createVoiceKey } from "./drawer/voice-key";
 export { createTangentKey } from "./drawer/tangent-key";
+export { createApprovalPulse } from "./drawer/approval-pulse";
+export type { ApprovalPulse, ApprovalPulseDeps, PulseWatcher } from "./drawer/approval-pulse";
 export type { TangentKey, TangentKeyOptions, TangentWatcher } from "./drawer/tangent-key";
 export {
   EMPTY_TANGENT_FLAGS,
@@ -190,10 +198,14 @@ export {
   REC_LABEL,
   STOPPED_FLASH_TICKS,
   STOPPED_LABEL,
+  PULSE_FILL,
+  PULSE_FRAME_MS,
+  PULSE_OPACITIES,
   buildCardFrames,
   cardName,
   createCardRenderer,
   nameFits,
+  pulseFrames,
   stoppedSvg,
   voicePendingSvg,
   voiceRecSvg,

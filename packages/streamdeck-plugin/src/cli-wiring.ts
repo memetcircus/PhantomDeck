@@ -43,6 +43,7 @@ export function lateStore(get: () => ContributionHostStore | undefined): Contrib
     closeDrawer: (drawer: DrawerId) => store().closeDrawer(drawer),
     openSub: (drawer: DrawerId, sub: SubPageId) => store().openSub?.(drawer, sub),
     closeSub: (drawer: DrawerId) => store().closeSub?.(drawer),
+    setAlert: (drawer: DrawerId, on: boolean) => store().setAlert?.(drawer, on),
   };
 }
 

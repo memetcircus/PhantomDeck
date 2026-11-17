@@ -118,6 +118,8 @@ const cliDrawer = installPluginCliDrawer({
   voiceArtUri: createStatsFrameLoader((path) => readFileSync(path), join(generatedKeysDir(pluginDir), "voice.png")),
   // The `tanjent` art of the CLI Tangent key's off state, read once.
   tangentArtUri: createStatsFrameLoader((path) => readFileSync(path), join(generatedKeysDir(pluginDir), "tanjent.png")),
+  // The `kiro_cli` opener art under the Approval_Pulse frames, read once.
+  kiroCliArtUri: createStatsFrameLoader((path) => readFileSync(path), join(generatedKeysDir(pluginDir), "kiro_cli.png")),
 });
 
 const readScene = (path: string): Uint8Array => readFileSync(join(generatedScenesDir(pluginDir), path));

@@ -2,9 +2,11 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { normalTileSvg, valueLine } from "@phantomdeck/core";
 import type { CliDrawerDeps, CliDrawerHandle, CliWatchPorts } from "./index";
+import { CLI_DRAWER } from "./drawer/layout";
 import { createCliDrawer, createFreshLive, createSendPipeline, type SendPipeline } from "./drawer/cli-drawer";
 import { createCardPressFlow } from "./drawer/card-press";
-import { createCardRenderer, tangentFrames, voicePendingSvg, voiceRecSvg } from "./drawer/card-renderer";
+import { createApprovalPulse } from "./drawer/approval-pulse";
+import { createCardRenderer, pulseFrames, tangentFrames, voicePendingSvg, voiceRecSvg } from "./drawer/card-renderer";
 import { createTangentKey, type TangentKey } from "./drawer/tangent-key";
 import type { TangentKeyView } from "./model/tangent";
 import { createVoiceKey, type VoiceKey } from "./drawer/voice-key";
@@ -103,6 +105,12 @@ export function tangentImages(
     }
     return hit;
   };
+}
+
+/** The Approval_Pulse frames as data URIs, built once on first use. */
+export function pulseImages(artUri: () => string | undefined, frameUri: () => string | undefined): () => readonly string[] {
+  let frames: readonly string[] | undefined;
+  return () => (frames ??= pulseFrames(artUri(), frameUri()).map(svgUri));
 }
 
 /**
@@ -228,6 +236,15 @@ export function installCliDrawer(deps: CliDrawerDeps): CliDrawerHandle {
           },
           frameUri,
         });
+  // Approval_Pulse (R23): the watcher's waiting flag drives the core alert and the opener pulse.
+  const pulse =
+    watcher === undefined
+      ? undefined
+      : createApprovalPulse({
+          watcher,
+          frames: pulseImages(deps.kiroCliArtUri ?? (() => undefined), frameUri),
+          alert: (on) => deps.host.setAlert(CLI_DRAWER, on),
+        });
   deps.registry.contributeDrawer(
     createCliDrawer({
       ...(newSession === undefined ? {} : { newSession }),
@@ -239,6 +256,7 @@ export function installCliDrawer(deps: CliDrawerDeps): CliDrawerHandle {
       ...(voice === undefined ? {} : { voice }),
       ...(tangent === undefined ? {} : { tangent }),
       ...(model === undefined ? {} : { model }),
+      ...(pulse === undefined ? {} : { pulse }),
     }),
   );
   return {

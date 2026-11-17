@@ -433,3 +433,31 @@ export function tangentFrames(spec: TangentFrameSpec, artUri: string | undefined
   }
   return Array.from({ length: STRIP_FRAMES }, (_, t) => normalTileSvg(label + stripLayer(t), frameUri));
 }
+/** Approval_Pulse (R23, design "Resolved values"): six frames, 150 ms each, a 900 ms cycle. */
+export const PULSE_FILL = "#ff6a00";
+export const PULSE_OPACITIES = [0, 0.12, 0.24, 0.32, 0.24, 0.12] as const;
+export const PULSE_FRAME_MS = 150;
+/** Label of the generated opener tile when the `kiro_cli` art is missing. */
+export const PULSE_FALLBACK_LABEL = "Kiro CLI";
+/**
+ * The Approval_Pulse frames of the Kiro CLI opener (R23.1, R23.5): the
+ * owner's `kiro_cli` art with an orange `PULSE_FILL` overlay over the inner
+ * area at each opacity of `PULSE_OPACITIES` (frame 0 has no overlay). Without
+ * the art the frames are a `Kiro CLI` tile with the bone frame drawn last.
+ * Image overlays and rects only: no `<tspan>`, no `clip-path`.
+ */
+export function pulseFrames(artUri: string | undefined, frameUri: string | undefined): string[] {
+  return PULSE_OPACITIES.map((opacity) => {
+    const overlay =
+      opacity === 0
+        ? ""
+        : `<rect x="${INNER.x}" y="${INNER.y}" width="${INNER.size}" height="${INNER.size}" rx="${INNER.r}" ry="${INNER.r}" fill="${PULSE_FILL}" fill-opacity="${opacity}"/>`;
+    if (artUri === undefined) return normalTileSvg(valueLine(PULSE_FALLBACK_LABEL, 22, 72, 80) + overlay, frameUri);
+    return (
+      `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="144" height="144" viewBox="0 0 144 144">` +
+      `<image x="0" y="0" width="144" height="144" href="${artUri}" xlink:href="${artUri}"/>` +
+      overlay +
+      `</svg>`
+    );
+  });
+}

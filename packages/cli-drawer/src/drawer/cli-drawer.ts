@@ -26,6 +26,7 @@ import type { TangentKey } from "./tangent-key";
 import type { HoldStopFlow } from "./hold-stop";
 import { HOLD_MS } from "../model/stop";
 import type { CliSnapshot } from "./watcher";
+import type { ApprovalPulse } from "./approval-pulse";
 
 const IGNORED: FlowResult = { feedback: "ignored" };
 const OK: FlowResult = { feedback: "ok" };
@@ -318,6 +319,11 @@ export interface CliDrawerHandlers {
    * Model key is ignored and the sub-page keys show their placeholders.
    */
   model?: ModelDrawer;
+  /**
+   * The Approval_Pulse on the home opener (task 8.2, R23). Without it the
+   * opener shows its art only.
+   */
+  pulse?: Pick<ApprovalPulse, "onOpenerShow" | "onOpenerHide">;
 }
 
 /**
@@ -333,7 +339,7 @@ export interface CliDrawerHandlers {
  * turn (task 4.5). The drawer stays open after both.
  */
 export function createCliDrawer(handlers: CliDrawerHandlers = {}): DrawerContribution {
-  const { slots, voice, tangent, model } = handlers;
+  const { slots, voice, tangent, model, pulse } = handlers;
   /** The session with dictated text waiting in its input (Voice `pending`), else null. */
   const pendingSession = (): string | null => {
     const s = voice?.state();
@@ -402,5 +408,11 @@ export function createCliDrawer(handlers: CliDrawerHandlers = {}): DrawerContrib
       voice?.hide();
       handlers.onDrawerOpen?.(false);
     },
+    ...(pulse === undefined
+      ? {}
+      : {
+          onOpenerShow: (surface) => pulse.onOpenerShow(surface),
+          onOpenerHide: () => pulse.onOpenerHide(),
+        }),
   };
 }
