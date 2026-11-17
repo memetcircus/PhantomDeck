@@ -50,6 +50,12 @@ export interface CliDrawerDeps {
    */
   voiceArtUri?: () => string | undefined;
   /**
+   * The built `tanjent` key art (144x144 PNG) as a data URI, read once by the
+   * plugin. The Tangent key shows it in the off state with no activity.
+   * Default: none, so the off state is a `Tangent` tile with the bone frame.
+   */
+  tangentArtUri?: () => string | undefined;
+  /**
    * The macOS ports and the settings store. Without them (asset build,
    * check-layout) the keys that need them ignore presses.
    */
@@ -96,6 +102,17 @@ export type { FreshLive, SendOptions, SendOutcome, SendPipeline, SendPipelineDep
 export { createCliLog } from "./drawer/logging";
 export { createNewSessionFlow } from "./drawer/new-session";
 export { createVoiceKey } from "./drawer/voice-key";
+export { createTangentKey } from "./drawer/tangent-key";
+export type { TangentKey, TangentKeyOptions, TangentWatcher } from "./drawer/tangent-key";
+export {
+  EMPTY_TANGENT_FLAGS,
+  applyTurnStarts,
+  displayTarget,
+  tangentKeyView,
+  tangentStep,
+  turnStartEvents,
+} from "./model/tangent";
+export type { TangentEvent, TangentFlag, TangentFlags, TangentKeyView } from "./model/tangent";
 export { createHoldStopFlow, slotHoldMs } from "./drawer/hold-stop";
 export type { HoldStopDeps, HoldStopFlow, HoldStopOutcome } from "./drawer/hold-stop";
 export { HOLD_MS, STOP_COOLDOWN_MS, hasOpenTurn, inCooldown, stopDecision } from "./model/stop";
@@ -154,6 +171,7 @@ export {
   stoppedSvg,
   voicePendingSvg,
   voiceRecSvg,
+  tangentFrames,
 } from "./drawer/card-renderer";
 export type { CardFrames, CardRenderer, CardRendererOptions, CardSpec } from "./drawer/card-renderer";
 export { CARD_TICK_MS, EMPTY_SLOT_IMAGE, createSlotView } from "./drawer/slot-view";

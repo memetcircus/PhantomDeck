@@ -25,8 +25,23 @@ describe("parseLine (R6.2, R6.5)", () => {
     });
   });
   it("reads turn_start and turn_end, including a cancelled turn_end", () => {
-    expect(parseLine(rec({ type: "turn_start", turnId: "t" }))).toEqual({ kind: "turn", type: "turn_start" });
-    expect(parseLine(rec({ type: "turn_end", stopReason: "cancelled" }))).toEqual({ kind: "turn", type: "turn_end" });
+    const at = Date.parse("2026-11-15T17:16:41Z");
+    expect(parseLine(rec({ type: "turn_start", turnId: "t" }))).toEqual({ kind: "turn", type: "turn_start", at });
+    expect(parseLine(rec({ type: "turn_end", stopReason: "cancelled" }))).toEqual({ kind: "turn", type: "turn_end", at });
+  });
+  it("keeps the newest valid turn_start timestamp as lastTurnStartAt (R22.5)", () => {
+    const line = (type: string, timestamp: unknown) => JSON.stringify({ id: "r", timestamp, payload: { type } });
+    const s = applyLines([
+      line("turn_start", "2026-11-17T10:00:00.000Z"),
+      line("turn_end", "2026-11-17T10:00:05.000Z"),
+      line("turn_start", "2026-11-17T10:01:00.250Z"),
+    ]);
+    expect(s.lastTurnStartAt).toBe(Date.parse("2026-11-17T10:01:00.250Z"));
+    // A turn_start without a valid timestamp keeps the previous time; a turn_end never sets it.
+    expect(applyLines([line("turn_start", "not a date"), line("turn_end", "2026-11-17T11:00:00Z")], s).lastTurnStartAt).toBe(
+      s.lastTurnStartAt,
+    );
+    expect(applyLines([line("turn_start", null)]).lastTurnStartAt).toBeUndefined();
   });
   it("falls back to the top-level type when payload has none", () => {
     expect(parseLine(JSON.stringify({ type: "turn_start" }))).toEqual({ kind: "turn", type: "turn_start" });

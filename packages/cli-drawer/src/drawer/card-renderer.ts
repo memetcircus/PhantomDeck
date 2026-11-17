@@ -312,3 +312,58 @@ export function createCardRenderer(opts: CardRendererOptions): CardRenderer {
     },
   };
 }
+
+/** Tangent key labels (R8.5, R22.2): the off tile and the on state (marked ↯ by a path). */
+export const TANGENT_OFF_LABEL = "Tangent";
+export const TANGENT_ON_LABEL = "TANGENT";
+export const TANGENT_OFF_FONT_SIZE = 22;
+export const TANGENT_OFF_Y = 80;
+export const TANGENT_ON_FONT_SIZE = 20;
+export const TANGENT_ON_Y = 98;
+/**
+ * The ↯ mark (downwards zigzag arrow) as SVG paths, inside x 62 to 83 and
+ * y 26 to 72. A path, not the U+21AF glyph, because the key font may lack it.
+ */
+export const TANGENT_MARK_SVG =
+  `<path d="M62 28 L82 44 L62 52 L71.6 64.8" fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>` +
+  `<path d="M76.4 71.2 L66 69 L77.2 60.6 Z" fill="#ffffff"/>`;
+
+/** What the Tangent key shows; mirrors `TangentKeyView` (model/tangent.ts). */
+export interface TangentFrameSpec {
+  readonly on: boolean;
+  readonly activity: "blink" | "strip" | "none";
+}
+
+/**
+ * The frames of the Tangent key, one per `CARD_TICK_MS` tick (R22.2, R22.7
+ * to R22.10):
+ * - off with no activity: the owner's `tanjent` art (wrapped in an SVG), or a
+ *   tile with a bold white `Tangent` line when the art is missing; one frame.
+ * - on: a tile with the ↯ path and a bold white `TANGENT` line.
+ * - `blink`: the card blink fills (`BLINK_FILLS`), `BLINK_TICKS` ticks each,
+ *   under the label; 10 frames.
+ * - `strip`: the card working strip over the label; `STRIP_FRAMES` frames.
+ * Any activity draws the generated tile (off: `Tangent`, on: ↯ `TANGENT`)
+ * with the bone frame drawn last. One `<text>` per line, no `<tspan>`, no
+ * `clip-path`, text inside x 24 to 120. No session text is drawn.
+ */
+export function tangentFrames(spec: TangentFrameSpec, artUri: string | undefined, frameUri: string | undefined): string[] {
+  const label = spec.on
+    ? TANGENT_MARK_SVG + valueLine(TANGENT_ON_LABEL, TANGENT_ON_FONT_SIZE, 72, TANGENT_ON_Y)
+    : valueLine(TANGENT_OFF_LABEL, TANGENT_OFF_FONT_SIZE, 72, TANGENT_OFF_Y);
+  if (spec.activity === "none") {
+    if (!spec.on && artUri !== undefined) {
+      return [
+        `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="144" height="144" viewBox="0 0 144 144">` +
+          `<image x="0" y="0" width="144" height="144" href="${artUri}" xlink:href="${artUri}"/>` +
+          `</svg>`,
+      ];
+    }
+    return [normalTileSvg(label, frameUri)];
+  }
+  if (spec.activity === "blink") {
+    const phases = [0, 1].map((p) => normalTileSvg(blinkLayer(p) + label, frameUri));
+    return Array.from({ length: 2 * BLINK_TICKS }, (_, t) => phases[Math.floor(t / BLINK_TICKS) % 2]!);
+  }
+  return Array.from({ length: STRIP_FRAMES }, (_, t) => normalTileSvg(label + stripLayer(t), frameUri));
+}

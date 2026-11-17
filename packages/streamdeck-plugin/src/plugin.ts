@@ -116,6 +116,8 @@ const cliDrawer = installPluginCliDrawer({
   frameUri: statsFrameUri,
   // The `voice` art under the CLI Voice key's REC image, read once.
   voiceArtUri: createStatsFrameLoader((path) => readFileSync(path), join(generatedKeysDir(pluginDir), "voice.png")),
+  // The `tanjent` art of the CLI Tangent key's off state, read once.
+  tangentArtUri: createStatsFrameLoader((path) => readFileSync(path), join(generatedKeysDir(pluginDir), "tanjent.png")),
 });
 
 const readScene = (path: string): Uint8Array => readFileSync(join(generatedScenesDir(pluginDir), path));

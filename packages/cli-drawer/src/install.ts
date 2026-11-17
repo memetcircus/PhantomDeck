@@ -4,7 +4,9 @@ import { normalTileSvg, valueLine } from "@phantomdeck/core";
 import type { CliDrawerDeps, CliDrawerHandle, CliWatchPorts } from "./index";
 import { createCliDrawer, createFreshLive, createSendPipeline, type SendPipeline } from "./drawer/cli-drawer";
 import { createCardPressFlow } from "./drawer/card-press";
-import { createCardRenderer, voicePendingSvg, voiceRecSvg } from "./drawer/card-renderer";
+import { createCardRenderer, tangentFrames, voicePendingSvg, voiceRecSvg } from "./drawer/card-renderer";
+import { createTangentKey, type TangentKey } from "./drawer/tangent-key";
+import type { TangentKeyView } from "./model/tangent";
 import { createVoiceKey, type VoiceKey } from "./drawer/voice-key";
 import { type CliLog, createCliLog } from "./drawer/logging";
 import { createNewSessionFlow } from "./drawer/new-session";
@@ -65,6 +67,38 @@ export function voiceImages(
     recImage: () => (rec ??= svgUri(voiceRecSvg(artUri(), frameUri()))),
     pendingImage: () => (pending ??= svgUri(voicePendingSvg(artUri(), frameUri()))),
     normalImage: () => (normal ??= artUri() ?? svgUri(normalTileSvg(valueLine("Voice", 24, 72, 80), frameUri()))),
+  };
+}
+
+/**
+ * The Tangent key frames per view as data URIs, each set built once: the
+ * `tanjent` art when off with no activity, else the generated tiles.
+ */
+export function tangentImages(
+  artUri: () => string | undefined,
+  frameUri: () => string | undefined,
+): (view: TangentKeyView) => readonly string[] {
+  const cache = new Map<string, readonly string[]>();
+  return (view) => {
+    const key = `${view.on ? "on" : "off"}:${view.activity}`;
+    let hit = cache.get(key);
+    if (hit === undefined) {
+      const art = artUri();
+      const svgs = tangentFrames(view, art, frameUri());
+      const byFrame = new Map<string, string>();
+      hit = svgs.map((svg) => {
+        let u = byFrame.get(svg);
+        if (u === undefined) {
+          u = svgUri(svg);
+          byFrame.set(svg, u);
+        }
+        return u;
+      });
+      // Off with no activity is the plain art PNG itself.
+      if (!view.on && view.activity === "none" && art !== undefined) hit = [art];
+      cache.set(key, hit);
+    }
+    return hit;
   };
 }
 
@@ -166,6 +200,10 @@ export function installCliDrawer(deps: CliDrawerDeps): CliDrawerHandle {
     send === undefined || watcher === undefined
       ? undefined
       : createVoiceKey({ send, now: deps.now, watcher, notify: deps.notify, ...(deps.hasAudioInput === undefined ? {} : { hasAudioInput: deps.hasAudioInput }), ...voiceImages(deps.voiceArtUri ?? (() => undefined), frameUri) });
+  const tangent: TangentKey | undefined =
+    send === undefined || watcher === undefined
+      ? undefined
+      : createTangentKey({ send, now: deps.now, watcher, frames: tangentImages(deps.tangentArtUri ?? (() => undefined), frameUri) });
   deps.registry.contributeDrawer(
     createCliDrawer({
       ...(newSession === undefined ? {} : { newSession }),
@@ -175,6 +213,7 @@ export function installCliDrawer(deps: CliDrawerDeps): CliDrawerHandle {
       ...(holdStop === undefined ? {} : { holdStop }),
       ...(send === undefined ? {} : { send }),
       ...(voice === undefined ? {} : { voice }),
+      ...(tangent === undefined ? {} : { tangent }),
     }),
   );
   return {

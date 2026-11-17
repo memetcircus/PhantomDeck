@@ -70,6 +70,12 @@ export interface LiveSession {
   readonly modelId: string | null;
   /** `turn_start` records in the session's own log so far (Voice key: a keyboard Enter after a stop). */
   readonly turnStarts?: number;
+  /**
+   * `timestamp` (ms) of the last `turn_start` in the session's own log; absent
+   * when none. With each child's `log.lastTurnStartAt` it feeds the Tangent
+   * key's `turnStart` events on every poll (R22.5).
+   */
+  readonly lastTurnStartAt?: number;
   /** Tangent_Childs of the group with the state of each child's own `messages.jsonl` (R7.9, R7.16). */
   readonly children: readonly { readonly sessionId: string; readonly log: LogState }[];
 }
@@ -253,6 +259,7 @@ export function createCliWatcher(deps: CliWatcherDeps): CliWatcher {
       const tty = ttys.get(f.sessionId) ?? { tty: null, ambiguous: false };
       const json = open ? (jsons.get(f.sessionId) ?? null) : null;
       const dir = dirs.get(f.sessionId);
+      const own = logOf(f.sessionId);
       sessions.push({
         sessionId: f.sessionId,
         pid: f.pid,
@@ -264,7 +271,8 @@ export function createCliWatcher(deps: CliWatcherDeps): CliWatcher {
         title: json?.title ?? null,
         folder: json?.folder ?? null,
         modelId: json?.modelId ?? null,
-        turnStarts: logOf(f.sessionId).turnStarts ?? 0,
+        turnStarts: own.turnStarts ?? 0,
+        ...(own.lastTurnStartAt === undefined ? {} : { lastTurnStartAt: own.lastTurnStartAt }),
         children,
       });
     }

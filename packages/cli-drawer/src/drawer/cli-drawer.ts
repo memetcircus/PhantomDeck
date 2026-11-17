@@ -21,6 +21,7 @@ import type { NewSessionFlow } from "./new-session";
 import { type CliNotice, type CliNotify, notifyCli } from "./notifications";
 import { EMPTY_SLOT_IMAGE, type SlotView } from "./slot-view";
 import type { VoiceKey } from "./voice-key";
+import type { TangentKey } from "./tangent-key";
 import type { HoldStopFlow } from "./hold-stop";
 import { HOLD_MS } from "../model/stop";
 import type { CliSnapshot } from "./watcher";
@@ -96,6 +97,8 @@ export interface SendOptions {
 export interface SendPipeline {
   /** Choose the Send_Target, run the Send_Guard and type one Fixed_Command (R16, R17). */
   send(cmd: FixedCommand, options?: SendOptions): Promise<SendOutcome>;
+  /** The Session_Id of the last send that passed, or null. The Tangent key's display target reads it (R22.2). */
+  lastSent?(): string | null;
 }
 
 /** The notice for a GuardFailure (design "Notifications"). */
@@ -140,6 +143,7 @@ class Refused extends Error {
 export function createSendPipeline(deps: SendPipelineDeps): SendPipeline {
   const { terminal, log } = deps;
   let busy = false;
+  let lastSent: string | null = null;
 
   const refuse = async (
     cmd: FixedCommand,
@@ -239,10 +243,12 @@ export function createSendPipeline(deps: SendPipelineDeps): SendPipeline {
     if (result !== "sent") return refuse(cmd, result, target.sessionId, guardNotice(result));
     log.command("cli send", cmd);
     log.debug("cli send: sent", { sessionId: target.sessionId });
+    lastSent = target.sessionId;
     return { kind: "sent", sessionId: target.sessionId };
   }
 
   return {
+    lastSent: () => lastSent,
     async send(cmd, options = {}) {
       if (busy) {
         log.command("cli send refused (busy)", cmd, "debug");
@@ -304,20 +310,23 @@ export interface CliDrawerHandlers {
   send?: SendPipeline;
   /** The Voice key over the send pipeline (task 4.2). Without it the key is ignored. */
   voice?: VoiceKey;
+  /** The Tangent key over the send pipeline (task 6.1). Without it the key is ignored. */
+  tangent?: TangentKey;
 }
 
 /**
  * The Kiro_CLI_Drawer contribution. New Session runs its flow and keeps the
  * drawer open; Voice toggles `/voice` and keeps the drawer open (task 4.2);
- * Compact sends `/compact` and keeps the drawer open (task 5.1); Model and
- * Tangent get their handlers in their own steps. The
+ * Compact sends `/compact` and keeps the drawer open (task 5.1); Tangent
+ * sends `/tangent`, flips the session's tangent flag and keeps the drawer
+ * open (task 6.1); Model gets its handler in its own step. The
  * Session_Slots show the watcher's cards and use the core hold gesture
  * (decision 10): a Short_Press acts at key-up and focuses the card's tab
  * (task 2.22), a hold of `HOLD_MS` on a `working` or `waiting` card stops its
  * turn (task 4.5). The drawer stays open after both.
  */
 export function createCliDrawer(handlers: CliDrawerHandlers = {}): DrawerContribution {
-  const { slots, voice } = handlers;
+  const { slots, voice, tangent } = handlers;
   /** The session with dictated text waiting in its input (Voice `pending`), else null. */
   const pendingSession = (): string | null => {
     const s = voice?.state();
@@ -337,6 +346,8 @@ export function createCliDrawer(handlers: CliDrawerHandlers = {}): DrawerContrib
       if (keyId === CLI_KEY.newSession && handlers.newSession !== undefined) return handlers.newSession.press();
       if (keyId === CLI_KEY.voice && voice !== undefined) return voice.press();
       if (keyId === CLI_KEY.compact && handlers.send !== undefined) return pressCompact(handlers.send);
+      // Tangent is a slash command too: refused while dictated text waits in the target's input.
+      if (keyId === CLI_KEY.tangent && tangent !== undefined) return tangent.press({ dictationPending: pendingSession });
       // Slots have a hold threshold, so the core never calls onPress for them.
       return IGNORED;
     },
@@ -356,15 +367,19 @@ export function createCliDrawer(handlers: CliDrawerHandlers = {}): DrawerContrib
       // Slots draw their card or the empty tile; Voice draws REC while recording;
       // every other key falls through to its art or placeholder.
       if (keyId === CLI_KEY.voice) return voice?.imageFor();
+      if (keyId === CLI_KEY.tangent) return tangent?.imageFor();
       if (!slotIds.has(keyId)) return undefined;
       return slots === undefined ? EMPTY_SLOT_IMAGE : slots.imageFor(keyId);
     },
     onShow(_view, surface): void {
       slots?.show(surface);
       voice?.show(surface);
+      tangent?.show(surface);
       handlers.onDrawerOpen?.(true);
     },
     onHide(): void {
+      // Every key animation stops here, before the core restores the parent Screen (R22.11).
+      tangent?.hide();
       slots?.hide();
       voice?.hide();
       handlers.onDrawerOpen?.(false);

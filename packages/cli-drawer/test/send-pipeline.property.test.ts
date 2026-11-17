@@ -10,7 +10,9 @@
  * hold-stop flow, whose `sendInterrupt` is the only other keystroke call.
  * Compact (task 5.1) is a real key: its presses go through the drawer with
  * the Voice key, so a `pending` Voice cycle refuses it for that session.
- * Later tasks add their keys: Tangent (6.1), Model cards and paging (7.2), past
+ * Tangent (task 6.1) is a real key too, with the same Voice refusal; its
+ * flag flips only for the session a passing send went to.
+ * Later tasks add their keys: Model cards and paging (7.2), past
  * cards (9.1). Until then the `send` actions stand for the command sends
  * those keys will make.
  */
@@ -24,6 +26,7 @@ import { createHoldStopFlow } from "../src/drawer/hold-stop";
 import { createCliLog } from "../src/drawer/logging";
 import { createNewSessionFlow } from "../src/drawer/new-session";
 import { createVoiceKey } from "../src/drawer/voice-key";
+import { createTangentKey } from "../src/drawer/tangent-key";
 import type { CliSnapshot, CliWatcherChange, LiveSession } from "../src/drawer/watcher";
 import type { CliSettings } from "../src/io/settings";
 import type { SendExpectation } from "../src/mac/keystroke-port";
@@ -138,6 +141,8 @@ const actionArb: fc.Arbitrary<Action> = fc.oneof(
   fc.record({ kind: fc.constant("press" as const), keyId: fc.constant(CLI_KEY.voice), world: worldArb }),
   // Compact presses, also during a Voice cycle (task 5.1).
   fc.record({ kind: fc.constant("press" as const), keyId: fc.constant(CLI_KEY.compact), world: worldArb }),
+  // Tangent presses, also during a Voice cycle (task 6.1).
+  fc.record({ kind: fc.constant("press" as const), keyId: fc.constant(CLI_KEY.tangent), world: worldArb }),
   fc.record({ kind: fc.constant("poll" as const), advanceMs: fc.constantFrom(0, 2000, 60_000, 120_000), world: worldArb }),
   fc.record({ kind: fc.constant("send" as const), cmd: cmdArb, world: worldArb }),
   fc.record({ kind: fc.constant("hold" as const), keyId: fc.constantFrom(...SLOT_KEY_IDS.slice(0, 5)), world: worldArb }),
@@ -276,10 +281,17 @@ describe("Only Fixed_Commands are typed", () => {
           pendingImage: () => "send",
           normalImage: () => "voice",
         });
+        const tangent = createTangentKey({
+          send: recorded,
+          now: () => clock,
+          watcher: { snapshot, subscribe: (l) => (changeListeners.add(l), () => void changeListeners.delete(l)) },
+          frames: () => ["tangent"],
+        });
         const drawerWithVoice = createCliDrawer({
           cardPress: createCardPressFlow({ snapshot, terminal, notify, log }),
           send: recorded,
           voice,
+          tangent,
         });
         let closed = 0;
         const nav: DrawerNav = { close: () => void closed++ };
@@ -336,7 +348,8 @@ describe("Only Fixed_Commands are typed", () => {
             ).toBe("pass");
             continue;
           }
-          if (action.kind === "press" && action.keyId !== CLI_KEY.voice && action.keyId !== CLI_KEY.compact) {
+          const isCommandKey = (k: string) => k === CLI_KEY.voice || k === CLI_KEY.compact || k === CLI_KEY.tangent;
+          if (action.kind === "press" && !isCommandKey(action.keyId)) {
             await (drawer.onPress(action.keyId, nav) as Promise<FlowResult> | FlowResult);
             // Slot keys act at key-up: the Short_Press (R32.1).
             if (SLOT_KEY_IDS.includes(action.keyId)) await drawer.onRelease!(action.keyId, nav, { heldMs: 200, held: false });
@@ -345,7 +358,30 @@ describe("Only Fixed_Commands are typed", () => {
             continue;
           }
           let pendingFor: string | null = null;
-          if (action.kind === "press" && action.keyId === CLI_KEY.compact) {
+          if (action.kind === "press" && action.keyId === CLI_KEY.tangent) {
+            const state = voice.state();
+            pendingFor = state.kind === "pending" ? state.sessionId : null;
+            expectedCmd = { name: "tangent" };
+            lastOutcome = null;
+            const closedBefore = closed;
+            const flagsBefore = tangent.flags();
+            await (drawerWithVoice.onPress(action.keyId, nav) as Promise<FlowResult> | FlowResult);
+            // The drawer stays open (R25.3); Tangent never changes the Voice state.
+            expect(closed).toBe(closedBefore);
+            expect(voice.state()).toBe(state);
+            expect(lastOutcome).not.toBeNull();
+            outcome = lastOutcome!;
+            if (pendingFor !== null) expect(outcome.kind === "sent" && outcome.sessionId === pendingFor).toBe(false);
+            // The flag flips only for the session a passing send went to (R22.1, R22.3).
+            const flagsAfter = tangent.flags();
+            if (outcome.kind === "sent") {
+              const sid = outcome.sessionId;
+              expect(flagsAfter.get(sid)?.on).toBe(!(flagsBefore.get(sid)?.on ?? false));
+              for (const [id, f] of flagsBefore) if (id !== sid) expect(flagsAfter.get(id)).toEqual(f);
+            } else {
+              expect(flagsAfter).toBe(flagsBefore);
+            }
+          } else if (action.kind === "press" && action.keyId === CLI_KEY.compact) {
             const state = voice.state();
             pendingFor = state.kind === "pending" ? state.sessionId : null;
             expectedCmd = { name: "compact" };
