@@ -3,9 +3,12 @@
  * the real Kiro_CLI_Drawer contribution and the real hold-stop flow, with
  * mocked ports. The keystroke port is a recorder; nothing is typed.
  *
- * Every action settles before the next one (the mocked ports resolve at
- * once), so each callback is attributed to the key-down it belongs to.
+ * Two holds can fire in one timer pass and their flows interleave at every
+ * await. Each callback is therefore attributed to its key-down through an
+ * AsyncLocalStorage context set when the host calls `onHold` or `onRelease`,
+ * and every per-hold fact (snapshot and the fresh reads) lives on that Down.
  */
+import { AsyncLocalStorage } from "node:async_hooks";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { ContributionHost, DrawerRegistry, LAYOUT, createSilentLogger, type DrawerNav } from "@phantomdeck/core";
@@ -153,6 +156,12 @@ interface Down {
   sentResults: number;
   upAt: number | null;
   upLive: boolean;
+  /** The snapshot, fresh reads and front-tab index of this key-down's own hold flow. */
+  snap: CliSnapshot | null;
+  front: FrontTabResult | null;
+  live: { sessionId: string; tty: string | null }[] | null;
+  fresh: readonly LogState[] | null;
+  frontIndex: number;
 }
 
 const settle = () => new Promise<void>((r) => setImmediate(r));
@@ -168,16 +177,11 @@ describe("Hold to stop", () => {
         let world = initial;
         let now = 10_000;
         let epoch = 1;
-        let frontIndex = 0;
+        const als = new AsyncLocalStorage<Down>();
+        const ctx = (): Down => als.getStore()!;
         const downs: Down[] = [];
         /** The key-down whose gesture the host holds for each slot. */
         const current: (Down | null)[] = SLOTS.map(() => null);
-        /** The key-down a running callback belongs to. */
-        let active: Down | null = null;
-        let lastFront: FrontTabResult | null = null;
-        let lastLive: { sessionId: string; tty: string | null }[] | null = null;
-        let lastFresh: readonly LogState[] | null = null;
-        let heldSnapshot: CliSnapshot | null = null;
         const sendsByTty = new Map<string, number[]>();
         /** Broken rules seen inside callbacks; a throw there would be caught by the flow or the host. */
         const violations: string[] = [];
@@ -195,9 +199,10 @@ describe("Hold to stop", () => {
           running: async () => new Set(APPS),
           focusTty: async () => resolve(world.focus),
           frontTab: async () => {
-            lastFront = null;
-            const r = resolve(world.fronts[Math.min(frontIndex++, world.fronts.length - 1)]!);
-            lastFront = r;
+            const d = ctx();
+            d.front = null;
+            const r = resolve(world.fronts[Math.min(d.frontIndex++, world.fronts.length - 1)]!);
+            d.front = r;
             return r;
           },
         };
@@ -209,10 +214,10 @@ describe("Hold to stop", () => {
           terminal,
           keystroke: {
             sendInterrupt: async (target) => {
-              const d = active!;
+              const d = ctx();
               d.interrupts++;
               // Only after a hold of at least 1000 ms on a live working or waiting card (R32.2, R32.12).
-              const snap = heldSnapshot!;
+              const snap = d.snap!;
               const card = fillSlots<unknown>([...snap.live, ...snap.past])[d.slot] ?? null;
               const s = snap.live.find((x) => x === card);
               if (s === undefined) violate("sendInterrupt for a slot that is not a live card");
@@ -222,14 +227,14 @@ describe("Hold to stop", () => {
               if (target.tty !== s.tty) violate("sendInterrupt to another tty");
               // A passing Send_Guard on the fresh reads for that session (R32.4).
               const pass = guardDecision({
-                frontBundleId: lastFront?.bundleId ?? null,
-                frontTty: lastFront?.tty ?? null,
+                frontBundleId: d.front?.bundleId ?? null,
+                frontTty: d.front?.tty ?? null,
                 target: { sessionId: s.sessionId, tty: target.tty, app: terminalAppForBundle(target.bundleId) },
-                liveNow: lastLive ?? [],
+                liveNow: d.live ?? [],
               });
-              if (pass !== "pass" || lastFront === null || lastLive === null) violate("sendInterrupt without a guard pass");
+              if (pass !== "pass" || d.front === null || d.live === null) violate("sendInterrupt without a guard pass");
               // A Fresh_Log_Read with an Open_Turn in a member (R32.6, R32.7).
-              if (lastFresh === null || !lastFresh.some((l) => l.lastTurn === "turn_start")) violate("no Open_Turn");
+              if (d.fresh === null || !d.fresh.some((l) => l.lastTurn === "turn_start")) violate("no Open_Turn");
               // The Stop_Cooldown per tty (R32.8).
               const times = sendsByTty.get(target.tty) ?? [];
               if (times.some((t) => now - t < 3000)) violate("sendInterrupt within the cooldown");
@@ -241,22 +246,22 @@ describe("Hold to stop", () => {
           },
           liveNow: async () => {
             const r = world.dropLive ? [] : world.sessions.map((s) => ({ sessionId: s.sessionId, tty: s.tty }));
-            lastLive = r;
+            ctx().live = r;
             return r;
           },
           freshLogs: async (s) => {
             const r = [s.sessionId, ...s.children.map((c) => c.sessionId)].map((_, i) => (world.fresh[i] ? OPEN : ENDED));
-            lastFresh = r;
+            ctx().fresh = r;
             return r;
           },
           shortPress: {
             press: (keyId, nav) => {
-              active!.shortPresses++;
+              ctx().shortPresses++;
               return cardPress.press(keyId, nav);
             },
           },
           flash: () => {
-            active!.flashes++;
+            ctx().flashes++;
           },
           delay: async () => {},
           now: () => now,
@@ -280,19 +285,13 @@ describe("Hold to stop", () => {
           onHold: (keyId: string, nav: DrawerNav) => {
             const d = owner(keyId);
             d.holds++;
-            active = d;
-            heldSnapshot = snapshot();
-            frontIndex = 0;
-            lastFront = null;
-            lastLive = null;
-            lastFresh = null;
-            return drawer.onHold!(keyId, nav);
+            d.snap = snapshot();
+            return als.run(d, () => drawer.onHold!(keyId, nav));
           },
           onRelease: (keyId, nav, info) => {
             const d = owner(keyId);
             d.releases++;
-            active = d;
-            return drawer.onRelease!(keyId, nav, info);
+            return als.run(d, () => drawer.onRelease!(keyId, nav, info));
           },
         });
         const timers = new Map<number, { fn: () => void; due: number }>();
@@ -338,6 +337,11 @@ describe("Hold to stop", () => {
                   sentResults: 0,
                   upAt: null,
                   upLive: false,
+                  snap: null,
+                  front: null,
+                  live: null,
+                  fresh: null,
+                  frontIndex: 0,
                 };
                 downs.push(d);
                 current[step.slot] = d;
