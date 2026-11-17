@@ -269,6 +269,7 @@ describe("Only Fixed_Commands are typed", () => {
             subscribePolls: (l) => (pollListeners.add(l), () => pollListeners.delete(l)),
           },
           recImage: () => "rec",
+          pendingImage: () => "send",
           normalImage: () => "voice",
         });
         const drawerWithVoice = createCliDrawer({
@@ -341,7 +342,13 @@ describe("Only Fixed_Commands are typed", () => {
           }
           if (action.kind === "press") {
             const state = voice.state();
-            recTarget = state.kind === "rec" && clock - state.since < 120_000 ? state.sessionId : null;
+            recTarget =
+              state.kind === "rec" && clock - state.since < 120_000
+                ? state.sessionId
+                : state.kind === "pending" && clock - state.since < 600_000
+                  ? state.sessionId
+                  : null;
+            const wasRec = state.kind === "rec" && recTarget !== null;
             expectedCmd = recTarget === null ? { name: "voice" } : { name: "enter" };
             lastOutcome = null;
             const closedBefore = closed;
@@ -354,13 +361,17 @@ describe("Only Fixed_Commands are typed", () => {
             // a refusal keeps the state, except a recording session that has ended.
             const after = voice.state();
             if (outcome.kind === "sent") {
-              expect(after).toEqual(
-                recTarget === null ? { kind: "rec", sessionId: outcome.sessionId, since: clock } : { kind: "normal" },
+              expect(wasRec ? { ...after, baseline: 0 } : after).toEqual(
+                recTarget === null
+                  ? { kind: "rec", sessionId: outcome.sessionId, since: clock }
+                  : wasRec
+                    ? { kind: "pending", sessionId: recTarget, since: clock, baseline: 0 }
+                    : { kind: "normal" },
               );
             } else if (recTarget === null) {
               expect(after.kind).toBe("normal");
             } else {
-              expect(after.kind).toBe(outcome.reason === "lease-gone" ? "normal" : "rec");
+              expect(after.kind).toBe(outcome.reason === "lease-gone" ? "normal" : wasRec ? "rec" : "pending");
             }
           } else {
             expectedCmd = action.cmd;

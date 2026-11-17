@@ -19,6 +19,8 @@ export interface LogState {
   /** `toolCallId`s of `tool_approval` records with no later `interaction_resolved`. */
   readonly openApprovals: ReadonlySet<string>;
   readonly lastTurn: LastTurn;
+  /** Count of `turn_start` records read so far; absent means 0. The Voice key uses it to see a keyboard Enter. */
+  readonly turnStarts?: number;
 }
 /** One relevant record. Everything else in the line is dropped. */
 export type LogRecord =
@@ -60,18 +62,21 @@ export function parseLine(line: string): LogRecord | null {
 export function applyRecord(s: LogState, r: LogRecord): LogState {
   switch (r.kind) {
     case "turn":
-      return s.lastTurn === r.type ? s : { openApprovals: s.openApprovals, lastTurn: r.type };
+      if (r.type === "turn_start") {
+        return { openApprovals: s.openApprovals, lastTurn: r.type, turnStarts: (s.turnStarts ?? 0) + 1 };
+      }
+      return s.lastTurn === r.type ? s : { openApprovals: s.openApprovals, lastTurn: r.type, turnStarts: s.turnStarts };
     case "pending": {
       if (s.openApprovals.has(r.toolCallId)) return s;
       const next = new Set(s.openApprovals);
       next.add(r.toolCallId);
-      return { openApprovals: next, lastTurn: s.lastTurn };
+      return { openApprovals: next, lastTurn: s.lastTurn, turnStarts: s.turnStarts };
     }
     case "resolved": {
       if (!s.openApprovals.has(r.toolCallId)) return s;
       const next = new Set(s.openApprovals);
       next.delete(r.toolCallId);
-      return { openApprovals: next, lastTurn: s.lastTurn };
+      return { openApprovals: next, lastTurn: s.lastTurn, turnStarts: s.turnStarts };
     }
   }
 }

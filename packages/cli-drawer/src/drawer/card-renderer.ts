@@ -204,11 +204,28 @@ const INNER = { x: 20, y: 20, size: 104, r: 14 } as const;
  * element, no `<tspan>`, no `clip-path`.
  */
 export function voiceRecSvg(artUri: string | undefined, frameUri: string | undefined): string {
-  const tint = `<rect x="${INNER.x}" y="${INNER.y}" width="${INNER.size}" height="${INNER.size}" rx="${INNER.r}" ry="${INNER.r}" fill="${REC_TINT.fill}" fill-opacity="${REC_TINT.opacity}"/>`;
+  return voiceOverlaySvg(artUri, frameUri, "rec");
+}
+/** Label and colors of the Voice key while the dictated text waits in the input (pending). */
+export const SEND_LABEL = "SEND";
+export const SEND_FONT_SIZE = 24;
+export const SEND_TINT = { fill: "#22c55e", opacity: 0.3 } as const;
+export const SEND_BAND = { y: 96, height: 30, fill: "#052a10", opacity: 0.85 } as const;
+/** The Voice key in its pending state: the voice art with a green tint, a dark band and a bold white `SEND` line (same layout rules as REC, no dot). */
+export function voicePendingSvg(artUri: string | undefined, frameUri: string | undefined): string {
+  return voiceOverlaySvg(artUri, frameUri, "pending");
+}
+function voiceOverlaySvg(artUri: string | undefined, frameUri: string | undefined, mode: "rec" | "pending"): string {
+  const rec = mode === "rec";
+  const tintStyle = rec ? REC_TINT : SEND_TINT;
+  const bandStyle = rec ? REC_BAND : SEND_BAND;
+  const tint = `<rect x="${INNER.x}" y="${INNER.y}" width="${INNER.size}" height="${INNER.size}" rx="${INNER.r}" ry="${INNER.r}" fill="${tintStyle.fill}" fill-opacity="${tintStyle.opacity}"/>`;
   const left = MARQUEE_WINDOW_LEFT;
-  const band = `<rect x="${left}" y="${REC_BAND.y}" width="${WINDOW_WIDTH}" height="${REC_BAND.height}" rx="6" ry="6" fill="${REC_BAND.fill}" fill-opacity="${REC_BAND.opacity}"/>`;
-  const dot = `<circle cx="${REC_DOT.cx}" cy="${REC_DOT.cy}" r="${REC_DOT.r}" fill="${REC_DOT.fill}"/>`;
-  const label = valueLine(REC_LABEL, REC_FONT_SIZE, REC_X, REC_Y, "start");
+  const band = `<rect x="${left}" y="${bandStyle.y}" width="${WINDOW_WIDTH}" height="${bandStyle.height}" rx="6" ry="6" fill="${bandStyle.fill}" fill-opacity="${bandStyle.opacity}"/>`;
+  const dot = !rec ? "" : `<circle cx="${REC_DOT.cx}" cy="${REC_DOT.cy}" r="${REC_DOT.r}" fill="${REC_DOT.fill}"/>`;
+  const label = rec
+    ? valueLine(REC_LABEL, REC_FONT_SIZE, REC_X, REC_Y, "start")
+    : valueLine(SEND_LABEL, SEND_FONT_SIZE, 72, REC_Y, "middle");
   const overlay = tint + band + dot + label;
   if (artUri === undefined) return normalTileSvg(overlay, frameUri);
   return (

@@ -47,6 +47,7 @@ Facts about Kiro IDE and Kiro CLI that PhantomDeck depends on. Check them agains
 Source: `docs/spikes/phase2-cli-terminal-commands.md`. These are what Model A types into a verified tab.
 
 - `/voice` + Enter starts recording. It does not stop on silence and Escape does not stop it. Enter stops it and keeps the text unsent; a second Enter sends.
+  - `/voice` works only on an empty input (owner check, 2026-11-17): with dictated text present it is appended to the text. The Voice key's third press therefore sends Enter to submit the user's own dictated text (only after the deck's own recording cycle); the deck never types prompt text.
 - `/model <id>` + Enter switches the model with no picker. Bare `/model` opens the picker.
 - `/compact` + Enter compacts at once, with no confirmation.
 - `/tangent` + Enter enters `tangent-1` and a second `/tangent` goes back.

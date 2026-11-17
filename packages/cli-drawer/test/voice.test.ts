@@ -4,7 +4,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { createSilentLogger, type DrawerNav, type KeySurface } from "@phantomdeck/core";
-import { voiceRecSvg, REC_LABEL } from "../src/drawer/card-renderer";
+import { voicePendingSvg, voiceRecSvg, REC_LABEL, SEND_LABEL } from "../src/drawer/card-renderer";
 import { createCliDrawer, createSendPipeline } from "../src/drawer/cli-drawer";
 import { CLI_KEY } from "../src/drawer/layout";
 import { createCliLog } from "../src/drawer/logging";
@@ -16,7 +16,7 @@ import type { KeystrokePort } from "../src/mac/keystroke-port";
 import { TERMINAL_BUNDLE_IDS } from "../src/mac/scripts";
 import type { FrontTabResult } from "../src/mac/terminal-port";
 import type { GuardFailure } from "../src/model/guard";
-import { VOICE_NORMAL, VOICE_REC_RESET_MS, voicePressCommand, voiceStep } from "../src/model/voice";
+import { VOICE_NORMAL, VOICE_PENDING_RESET_MS, VOICE_REC_RESET_MS, voicePressCommand, voiceStep } from "../src/model/voice";
 
 const A = "sess_11111111-1111-4111-8111-111111111111";
 const B = "sess_33333333-3333-4333-8333-333333333333";
@@ -34,7 +34,35 @@ describe("voiceStep examples (R18)", () => {
 
   it("stop: a passing press in REC for the recording session sends one Enter", () => {
     const rec = { kind: "rec" as const, sessionId: A, since: 10 };
-    expect(voiceStep(rec, { type: "press", target: A, guard: "pass" }, 20)).toEqual([VOICE_NORMAL, [{ name: "enter" }]]);
+    expect(voiceStep(rec, { type: "press", target: A, guard: "pass", turns: 3 }, 20)).toEqual([
+      { kind: "pending", sessionId: A, since: 20, baseline: 3 },
+      [{ name: "enter" }],
+    ]);
+  });
+  it("submit: a passing press in pending sends one Enter, never /voice, and goes to normal", () => {
+    const pending = { kind: "pending" as const, sessionId: A, since: 20, baseline: 3 };
+    expect(voiceStep(pending, { type: "press", target: A, guard: "pass" }, 30)).toEqual([VOICE_NORMAL, [{ name: "enter" }]]);
+    expect(voiceStep(pending, { type: "press", target: B, guard: "pass" }, 30)).toEqual([pending, []]);
+    expect(voiceStep(pending, { type: "press", target: A, guard: "fail" }, 30)).toEqual([pending, []]);
+    expect(voicePressCommand(pending, 30)).toEqual({ name: "enter" });
+  });
+  it("pending clears without a send on a new turn_start, on session end and after 10 minutes", () => {
+    const pending = { kind: "pending" as const, sessionId: A, since: 20, baseline: 3 };
+    expect(voiceStep(pending, { type: "turns", sessionId: A, count: 3 }, 30)[0]).toBe(pending);
+    expect(voiceStep(pending, { type: "turns", sessionId: B, count: 9 }, 30)[0]).toBe(pending);
+    expect(voiceStep(pending, { type: "turns", sessionId: A, count: 4 }, 30)).toEqual([VOICE_NORMAL, []]);
+    expect(voiceStep(pending, { type: "ended", sessionId: B }, 30)[0]).toBe(pending);
+    expect(voiceStep(pending, { type: "ended", sessionId: A }, 30)).toEqual([VOICE_NORMAL, []]);
+    expect(voiceStep(pending, { type: "tick", now: 20 + VOICE_PENDING_RESET_MS - 1 }, 0)[0]).toBe(pending);
+    expect(voiceStep(pending, { type: "tick", now: 20 + VOICE_PENDING_RESET_MS }, 0)).toEqual([VOICE_NORMAL, []]);
+    // REC keeps its 2 minute reset; pending is not reset by it.
+    expect(voiceStep(pending, { type: "tick", now: 20 + VOICE_REC_RESET_MS }, 0)[0]).toBe(pending);
+  });
+  it("pending with an unknown baseline adopts the first count and then clears on a higher one", () => {
+    const pending = { kind: "pending" as const, sessionId: A, since: 20, baseline: null };
+    const [adopted] = voiceStep(pending, { type: "turns", sessionId: A, count: 5 }, 30);
+    expect(adopted).toEqual({ ...pending, baseline: 5 });
+    expect(voiceStep(adopted, { type: "turns", sessionId: A, count: 6 }, 40)[0]).toEqual(VOICE_NORMAL);
   });
 
   it("a guard failure keeps the state in both states (R18.2, R18.4)", () => {
@@ -66,6 +94,20 @@ describe("voiceStep examples (R18)", () => {
   });
 });
 
+describe("SEND image", () => {
+  it("is the voice art with a band and one bold white SEND line, not red, no dot", () => {
+    const svg = voicePendingSvg(ART, FRAME);
+    expect(svg).toContain(`href="${ART}"`);
+    expect(svg.match(/<text /g)).toHaveLength(1);
+    expect(svg).toContain(`>${SEND_LABEL}</text>`);
+    expect(svg).toMatch(/<text [^>]*font-weight="bold"[^>]*fill="#ffffff"/);
+    expect(svg).not.toContain("<circle");
+    expect(svg).not.toContain("#ff1a1a");
+    expect(svg).not.toContain("<tspan");
+    expect(svg).not.toContain("clip-path");
+    expect(svg).not.toBe(voiceRecSvg(ART, FRAME));
+  });
+});
 describe("REC image (R8.5)", () => {
   const texts = (svg: string) => [...svg.matchAll(/<text x="([\d.]+)"[^>]*>([^<]*)<\/text>/g)].map((m) => ({ x: Number(m[1]), body: m[2] }));
 
@@ -169,6 +211,7 @@ function setup() {
       subscribePolls: (l) => (polls.add(l), () => polls.delete(l)),
     },
     recImage: () => "REC-IMAGE",
+    pendingImage: () => "SEND-IMAGE",
     normalImage: () => "VOICE-IMAGE",
   });
   const drawer = createCliDrawer({ send: pipeline, voice });
@@ -193,7 +236,53 @@ function setup() {
 }
 
 describe("Voice key over the send pipeline (R18, R25.3)", () => {
-  it("first press types /voice and Enter and shows REC; second press sends one Enter and returns to the art", async () => {
+  it("bug: press 3 after a stopped recording sends exactly one bare Enter, never /voice, and the key is not REC", async () => {
+    const t = setup();
+    await t.press();
+    await t.press();
+    expect(t.voice.state().kind).toBe("pending");
+    await t.press();
+    expect(t.sendFixed.mock.calls.map(([cmd]) => cmd.name)).toEqual(["voice", "enter", "enter"]);
+    expect(t.voice.state()).toEqual(VOICE_NORMAL);
+    expect(t.voice.imageFor()).toBeUndefined();
+    // A fourth press starts a new cycle on the now empty input.
+    await t.press();
+    expect(t.sendFixed.mock.calls.at(-1)![0].name).toBe("voice");
+    expect(t.voice.state().kind).toBe("rec");
+  });
+  it("a keyboard Enter (a new turn_start) clears pending without a send; the next press is /voice", async () => {
+    const t = setup();
+    t.drawer.onShow?.({} as never, t.surface);
+    await t.press();
+    await t.press();
+    t.poll(1000);
+    expect(t.voice.state().kind).toBe("pending");
+    t.world.sessions = [live({ turnStarts: 1 })];
+    t.poll(1000);
+    expect(t.voice.state()).toEqual(VOICE_NORMAL);
+    expect(t.images).toEqual(["REC-IMAGE", "SEND-IMAGE", "VOICE-IMAGE"]);
+    expect(t.sendFixed).toHaveBeenCalledTimes(2);
+    await t.press();
+    expect(t.sendFixed.mock.calls.at(-1)![0].name).toBe("voice");
+  });
+  it("pending: session end clears, 10 minute reset clears, a guard failure keeps it", async () => {
+    const t = setup();
+    await t.press();
+    await t.press();
+    t.world.front = { bundleId: "com.apple.finder", tty: null };
+    expect(await t.press()).toEqual({ feedback: "alert" });
+    expect(t.voice.state().kind).toBe("pending");
+    t.poll(VOICE_REC_RESET_MS + 1);
+    expect(t.voice.state().kind).toBe("pending");
+    t.poll(0, [A]);
+    expect(t.voice.state()).toEqual(VOICE_NORMAL);
+    t.world.front = { bundleId: ITERM, tty: "ttys003" };
+    await t.press();
+    await t.press();
+    t.poll(VOICE_PENDING_RESET_MS);
+    expect(t.voice.state()).toEqual(VOICE_NORMAL);
+  });
+  it("first press types /voice and Enter and shows REC; second press sends one Enter and shows SEND; third press sends one Enter and returns to the art", async () => {
     const t = setup();
     t.drawer.onShow?.({} as never, t.surface);
     expect(t.drawer.imageFor?.(CLI_KEY.voice)).toBeUndefined();
@@ -201,10 +290,13 @@ describe("Voice key over the send pipeline (R18, R25.3)", () => {
     expect(t.voice.state()).toMatchObject({ kind: "rec", sessionId: A });
     expect(t.drawer.imageFor?.(CLI_KEY.voice)).toBe("REC-IMAGE");
     expect(await t.press()).toEqual({ feedback: "ok" });
-    expect(t.log).toEqual(["sendFixed:voice:ttys003", "sendFixed:enter:ttys003"]);
-    expect(t.sendFixed.mock.calls.map(([cmd]) => cmd)).toEqual([{ name: "voice" }, { name: "enter" }]);
+    expect(t.voice.state()).toMatchObject({ kind: "pending", sessionId: A });
+    expect(t.drawer.imageFor?.(CLI_KEY.voice)).toBe("SEND-IMAGE");
+    expect(await t.press()).toEqual({ feedback: "ok" });
+    expect(t.log).toEqual(["sendFixed:voice:ttys003", "sendFixed:enter:ttys003", "sendFixed:enter:ttys003"]);
+    expect(t.sendFixed.mock.calls.map(([cmd]) => cmd)).toEqual([{ name: "voice" }, { name: "enter" }, { name: "enter" }]);
     expect(t.voice.state()).toEqual(VOICE_NORMAL);
-    expect(t.images).toEqual(["REC-IMAGE", "VOICE-IMAGE"]);
+    expect(t.images).toEqual(["REC-IMAGE", "SEND-IMAGE", "VOICE-IMAGE"]);
     // The drawer stays open.
     expect(t.nav.close).not.toHaveBeenCalled();
   });
@@ -219,6 +311,11 @@ describe("Voice key over the send pipeline (R18, R25.3)", () => {
     t.world.focused = { bundleId: ITERM, tty: "ttys003" };
     await t.press();
     expect(t.log).toEqual(["sendFixed:voice:ttys003", "focus:ttys003", "sendFixed:enter:ttys003"]);
+    expect(t.voice.state()).toMatchObject({ kind: "pending", sessionId: A });
+    // The submit Enter also goes to A.
+    t.world.front = { bundleId: ITERM, tty: "ttys001" };
+    await t.press();
+    expect(t.log.slice(3)).toEqual(["focus:ttys003", "sendFixed:enter:ttys003"]);
     expect(t.voice.state()).toEqual(VOICE_NORMAL);
   });
 

@@ -5,7 +5,11 @@
  *   when the Send_Guard passes, shows `REC` for the session it went to.
  * - The second press sends one Enter to the recording session (the pipeline
  *   target is forced to it, its tab is focused when it is not in front). The
- *   transcribed text stays unsent; the user sends it with their own Enter.
+ *   transcribed text stays in the input and the key shows `SEND` (pending).
+ * - The third press sends one Enter to the same session and submits the
+ *   user's own dictated text. It never sends `/voice` (the text would be
+ *   appended to it). A new `turn_start` in the session log (the user pressed
+ *   Enter) clears pending without a send.
  * - A refused send keeps the state (R18.2, R18.4). A `lease-gone` refusal is
  *   the recording session ending (design "Error handling").
  * - Watcher polls deliver ticks (the 120 000 ms reset, R18.5) and the ended
@@ -34,13 +38,15 @@ export interface VoiceKeyOptions {
   watcher?: VoiceWatcher;
   /** The `REC` image (data URI). */
   recImage: () => string;
+  /** The `SEND` image (data URI) shown while the dictated text waits in the input. */
+  pendingImage: () => string;
   /** The normal image (data URI) the key gets back while the drawer is shown. */
   normalImage: () => string;
 }
 
 export interface VoiceKey {
   press(): Promise<FlowResult>;
-  /** The `REC` image while recording, else undefined so the core draws the `voice` art. */
+  /** The `REC` or `SEND` image while a cycle is active, else undefined so the core draws the `voice` art. */
   imageFor(): string | undefined;
   show(surface: KeySurface): void;
   hide(): void;
@@ -55,11 +61,20 @@ export function createVoiceKey(opts: VoiceKeyOptions): VoiceKey {
   let state: VoiceState = VOICE_NORMAL;
   let surface: KeySurface | null = null;
   let pressing = false;
+  const lastTurns = new Map<string, number>();
 
+  function currentImage(): string | undefined {
+    if (state.kind === "rec") return opts.recImage();
+    return state.kind === "pending" ? opts.pendingImage() : undefined;
+  }
+  function turnsOf(sessionId: string | null): number | null {
+    if (sessionId === null) return null;
+    return lastTurns.get(sessionId) ?? null;
+  }
   function draw(): void {
     const target = surface;
     if (target === null || !target.isLive()) return;
-    target.setImage(CLI_KEY.voice, state.kind === "rec" ? opts.recImage() : opts.normalImage());
+    target.setImage(CLI_KEY.voice, currentImage() ?? opts.normalImage());
   }
 
   function apply(e: VoiceEvent, now: number): void {
@@ -75,6 +90,11 @@ export function createVoiceKey(opts: VoiceKeyOptions): VoiceKey {
     unsubscribes.push(
       opts.watcher.subscribe((change) => {
         for (const sessionId of change.ended) apply({ type: "ended", sessionId }, opts.now());
+        for (const live of change.snapshot.live) {
+          const count = live.turnStarts ?? 0;
+          lastTurns.set(live.sessionId, count);
+          apply({ type: "turns", sessionId: live.sessionId, count }, opts.now());
+        }
       }),
       opts.watcher.subscribePolls(() => {
         const now = opts.now();
@@ -92,12 +112,12 @@ export function createVoiceKey(opts: VoiceKeyOptions): VoiceKey {
         apply({ type: "tick", now }, now);
         const start = state;
         const cmd = voicePressCommand(start, now);
-        const outcome = await opts.send.send(cmd, start.kind === "rec" ? { target: start.sessionId } : {});
+        const outcome = await opts.send.send(cmd, start.kind !== "normal" ? { target: start.sessionId } : {});
         if (outcome.kind === "refused" && outcome.reason === "busy") return IGNORED;
         // A tick or a session end while the send ran already decided the state.
         if (state === start) {
-          const target = start.kind === "rec" ? start.sessionId : outcome.sessionId;
-          apply({ type: "press", target, guard: outcome.kind === "sent" ? "pass" : "fail" }, now);
+          const target = start.kind !== "normal" ? start.sessionId : outcome.sessionId;
+          apply({ type: "press", target, guard: outcome.kind === "sent" ? "pass" : "fail", turns: turnsOf(target) }, now);
           if (outcome.kind === "refused" && outcome.reason === "lease-gone" && target !== null) {
             apply({ type: "ended", sessionId: target }, now);
           }
@@ -107,9 +127,7 @@ export function createVoiceKey(opts: VoiceKeyOptions): VoiceKey {
         pressing = false;
       }
     },
-    imageFor() {
-      return state.kind === "rec" ? opts.recImage() : undefined;
-    },
+    imageFor: currentImage,
     show(next) {
       surface = next;
       // The core drew `imageFor` already; nothing to write here.

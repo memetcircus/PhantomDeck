@@ -68,6 +68,8 @@ export interface LiveSession {
   readonly title: string | null;
   readonly folder: string | null;
   readonly modelId: string | null;
+  /** `turn_start` records in the session's own log so far (Voice key: a keyboard Enter after a stop). */
+  readonly turnStarts?: number;
   /** Tangent_Childs of the group with the state of each child's own `messages.jsonl` (R7.9, R7.16). */
   readonly children: readonly { readonly sessionId: string; readonly log: LogState }[];
 }
@@ -262,6 +264,7 @@ export function createCliWatcher(deps: CliWatcherDeps): CliWatcher {
         title: json?.title ?? null,
         folder: json?.folder ?? null,
         modelId: json?.modelId ?? null,
+        turnStarts: logOf(f.sessionId).turnStarts ?? 0,
         children,
       });
     }

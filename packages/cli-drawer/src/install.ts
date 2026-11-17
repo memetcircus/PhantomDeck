@@ -4,7 +4,7 @@ import { normalTileSvg, valueLine } from "@phantomdeck/core";
 import type { CliDrawerDeps, CliDrawerHandle, CliWatchPorts } from "./index";
 import { createCliDrawer, createFreshLive, createSendPipeline, type SendPipeline } from "./drawer/cli-drawer";
 import { createCardPressFlow } from "./drawer/card-press";
-import { createCardRenderer, voiceRecSvg } from "./drawer/card-renderer";
+import { createCardRenderer, voicePendingSvg, voiceRecSvg } from "./drawer/card-renderer";
 import { createVoiceKey, type VoiceKey } from "./drawer/voice-key";
 import { type CliLog, createCliLog } from "./drawer/logging";
 import { createNewSessionFlow } from "./drawer/new-session";
@@ -57,11 +57,13 @@ const svgUri = (svg: string): string => `data:image/svg+xml;base64,${Buffer.from
 export function voiceImages(
   artUri: () => string | undefined,
   frameUri: () => string | undefined,
-): { recImage: () => string; normalImage: () => string } {
+): { recImage: () => string; pendingImage: () => string; normalImage: () => string } {
   let rec: string | undefined;
+  let pending: string | undefined;
   let normal: string | undefined;
   return {
     recImage: () => (rec ??= svgUri(voiceRecSvg(artUri(), frameUri()))),
+    pendingImage: () => (pending ??= svgUri(voicePendingSvg(artUri(), frameUri()))),
     normalImage: () => (normal ??= artUri() ?? svgUri(normalTileSvg(valueLine("Voice", 24, 72, 80), frameUri()))),
   };
 }

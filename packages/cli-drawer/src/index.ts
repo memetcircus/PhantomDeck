@@ -150,6 +150,7 @@ export {
   createCardRenderer,
   nameFits,
   stoppedSvg,
+  voicePendingSvg,
   voiceRecSvg,
 } from "./drawer/card-renderer";
 export type { CardFrames, CardRenderer, CardRendererOptions, CardSpec } from "./drawer/card-renderer";

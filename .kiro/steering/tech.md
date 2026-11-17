@@ -33,6 +33,7 @@
 - The deck runs no ACP session. ACP was probed (notes in `docs/kiro-cli-probe.md`) and may be revisited. Phase 2 of the CLI spec does not use it.
 - No approve or deny exists for the CLI, and no ACP cancel. The only deck stop for a CLI turn is the hold gesture (see the keystroke exception). Approvals are answered in the user's terminal; the deck only alerts.
 - Keystroke exception: the deck may type only fixed slash commands (`/voice`, `/model <validated id>`, `/compact`, `/tangent`) and Enter into a terminal tab. Before every send it verifies that the frontmost app and the tab tty match a live `kiro-cli` lease. Hold to stop adds Ctrl+C: one Ctrl+C, only on a hold of about 1 s or more on a `working` or `waiting` session card, after the Send_Guard (the frontmost app and tab tty match a live `kiro-cli` lease; an ambiguous tty refuses), after a fresh log read that finds an Open_Turn, and never within 3 s for the same tty. Never free text, never a prompt. See `docs/spikes/phase2-cli-terminal-commands.md`.
+- The CLI Voice key cycles three presses: `/voice` + Enter, Enter (stop, text stays), Enter. The third press submits the user's own dictated text, only after the deck's own recording cycle, and never sends `/voice` while that text is in the input. The deck never types prompt text.
 - Never use `kiro-cli serve`. It listens on all interfaces without credentials.
 - The CLI engine is v3 (normal since CLI 3.0).
 
