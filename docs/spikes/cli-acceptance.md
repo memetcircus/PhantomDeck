@@ -190,3 +190,43 @@ Not covered by this run (listed in task 4.3, no owner result recorded):
 - Inside `/tangent`, holding the parent card during a tangent turn stops
   that turn.
 - C9 for `/model <id>`: the Model key is not built yet (CLI step 8).
+
+## CLI step 5: Compact key
+
+- Date: 2026-11-17
+- Kiro IDE: 1.4.215
+- kiro-cli: 3.4.0
+- iTerm2: 3.7.7
+- Plugin commit: `51762c3`
+- Device: Stream Deck MK.2, classic 15 keys
+- Setup: the Kiro CLI drawer open during every check.
+
+Owner results:
+
+1. PASS. After a long story turn, Compact focused the `kiro-cli` tab and
+   typed `/compact`. Kiro compacted at once with no confirmation and
+   printed the summary (Overview, Goal, User Intent, Decisions, Technical,
+   Status, Next). The drawer stayed open.
+2. PASS. With another app in front, Compact first brought the `kiro-cli`
+   tab to the front, then compacted.
+3. PASS. With the Voice key in `SEND` (dictated text waiting), Compact
+   typed nothing and showed "Send or clear the dictated text first."
+
+Not tested (owner: not needed):
+
+- Compact while Voice is recording (`REC`).
+
+Not covered by this run (listed in task 5.2, no owner result recorded):
+
+- With another app in front and no way to focus a CLI tab, nothing is
+  typed and a notification names the reason.
+- A separate check that Voice still works after Compact.
+
+Observations:
+
+- While compacting, the terminal briefly redrew parts of the earlier
+  answer. This is a terminal repaint, not a deck issue.
+- `/compact` writes no turn records, so the card does not need to show
+  `WORKING` during compaction. This is expected (Requirement 7.10).
+- The summary again mentions an empty "Output:" / "Exit Code: 0" block in
+  the user message. This is the hook output tracked by check C8.
