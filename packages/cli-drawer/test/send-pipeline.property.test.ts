@@ -8,7 +8,9 @@
  * endings) reach it between presses. Slot keys (task 4.5) act at key-up: a
  * press is a Short_Press through `onRelease`, a hold runs `onHold` of the real
  * hold-stop flow, whose `sendInterrupt` is the only other keystroke call.
- * Later tasks add their keys: Compact (5.1), Tangent (6.1), Model cards and paging (7.2), past
+ * Compact (task 5.1) is a real key: its presses go through the drawer with
+ * the Voice key, so a `pending` Voice cycle refuses it for that session.
+ * Later tasks add their keys: Tangent (6.1), Model cards and paging (7.2), past
  * cards (9.1). Until then the `send` actions stand for the command sends
  * those keys will make.
  */
@@ -16,7 +18,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { createSilentLogger, type DrawerNav, type FlowResult } from "@phantomdeck/core";
 import { createCardPressFlow } from "../src/drawer/card-press";
-import { createCliDrawer, createSendPipeline, type SendOutcome } from "../src/drawer/cli-drawer";
+import { createCliDrawer, createSendPipeline, type SendOptions, type SendOutcome } from "../src/drawer/cli-drawer";
 import { CLI_DRAWER_PAGE, CLI_KEY, SLOT_KEY_IDS } from "../src/drawer/layout";
 import { createHoldStopFlow } from "../src/drawer/hold-stop";
 import { createCliLog } from "../src/drawer/logging";
@@ -134,6 +136,8 @@ const actionArb: fc.Arbitrary<Action> = fc.oneof(
   fc.record({ kind: fc.constant("press" as const), keyId: fc.constantFrom(...KEY_IDS), world: worldArb }),
   // Voice presses get extra weight so REC and the stop Enter are reached often.
   fc.record({ kind: fc.constant("press" as const), keyId: fc.constant(CLI_KEY.voice), world: worldArb }),
+  // Compact presses, also during a Voice cycle (task 5.1).
+  fc.record({ kind: fc.constant("press" as const), keyId: fc.constant(CLI_KEY.compact), world: worldArb }),
   fc.record({ kind: fc.constant("poll" as const), advanceMs: fc.constantFrom(0, 2000, 60_000, 120_000), world: worldArb }),
   fc.record({ kind: fc.constant("send" as const), cmd: cmdArb, world: worldArb }),
   fc.record({ kind: fc.constant("hold" as const), keyId: fc.constantFrom(...SLOT_KEY_IDS.slice(0, 5)), world: worldArb }),
@@ -253,7 +257,7 @@ describe("Only Fixed_Commands are typed", () => {
         });
         let lastOutcome: SendOutcome | null = null;
         const recorded = {
-          send: async (cmd: FixedCommand, o?: { target?: string }) => {
+          send: async (cmd: FixedCommand, o?: SendOptions) => {
             const r = await send.send(cmd, o);
             lastOutcome = r;
             return r;
@@ -274,7 +278,7 @@ describe("Only Fixed_Commands are typed", () => {
         });
         const drawerWithVoice = createCliDrawer({
           cardPress: createCardPressFlow({ snapshot, terminal, notify, log }),
-          send,
+          send: recorded,
           voice,
         });
         let closed = 0;
@@ -332,7 +336,7 @@ describe("Only Fixed_Commands are typed", () => {
             ).toBe("pass");
             continue;
           }
-          if (action.kind === "press" && action.keyId !== CLI_KEY.voice) {
+          if (action.kind === "press" && action.keyId !== CLI_KEY.voice && action.keyId !== CLI_KEY.compact) {
             await (drawer.onPress(action.keyId, nav) as Promise<FlowResult> | FlowResult);
             // Slot keys act at key-up: the Short_Press (R32.1).
             if (SLOT_KEY_IDS.includes(action.keyId)) await drawer.onRelease!(action.keyId, nav, { heldMs: 200, held: false });
@@ -340,7 +344,22 @@ describe("Only Fixed_Commands are typed", () => {
             expect(calls.length).toBe(before);
             continue;
           }
-          if (action.kind === "press") {
+          let pendingFor: string | null = null;
+          if (action.kind === "press" && action.keyId === CLI_KEY.compact) {
+            const state = voice.state();
+            pendingFor = state.kind === "pending" ? state.sessionId : null;
+            expectedCmd = { name: "compact" };
+            lastOutcome = null;
+            const closedBefore = closed;
+            await (drawerWithVoice.onPress(action.keyId, nav) as Promise<FlowResult> | FlowResult);
+            // No confirmation and the drawer stays open (R21.2, R25.3); Compact never changes the Voice state.
+            expect(closed).toBe(closedBefore);
+            expect(voice.state()).toBe(state);
+            expect(lastOutcome).not.toBeNull();
+            outcome = lastOutcome!;
+            // Never typed into the input that holds dictated text.
+            if (pendingFor !== null) expect(outcome.kind === "sent" && outcome.sessionId === pendingFor).toBe(false);
+          } else if (action.kind === "press") {
             const state = voice.state();
             recTarget =
               state.kind === "rec" && clock - state.since < 120_000

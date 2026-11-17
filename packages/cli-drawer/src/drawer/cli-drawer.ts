@@ -29,6 +29,7 @@ const IGNORED: FlowResult = { feedback: "ignored" };
 const OK: FlowResult = { feedback: "ok" };
 const ALERT: FlowResult = { feedback: "alert" };
 const slotIds = new Set(SLOT_KEY_IDS);
+const COMPACT_CMD: FixedCommand = Object.freeze({ name: "compact" });
 
 /** Settle delay after a focus call, before the Send_Guard reads the front tab (design "Resolved values"). */
 export const FOCUS_SETTLE_MS = 150;
@@ -45,6 +46,8 @@ export type SendRefusal =
   | "permission"
   /** osascript failed for another reason (timeout, bad output). */
   | "failed"
+  /** Dictated text waits in the Send_Target's input (Voice `pending`); a slash command would be appended to it. */
+  | "dictation-pending"
   | GuardFailure;
 
 export type SendOutcome =
@@ -81,6 +84,13 @@ export interface SendOptions {
    * `lease-gone`.
    */
   readonly target?: string;
+  /**
+   * The session whose input line holds dictated text (Voice `pending`), or
+   * null. Read once the Send_Target is chosen: when it is that session the
+   * send refuses `dictation-pending` before any focus or typing, because a
+   * slash command only works on an empty input line.
+   */
+  readonly dictationPending?: () => string | null;
 }
 
 export interface SendPipeline {
@@ -194,6 +204,9 @@ export function createSendPipeline(deps: SendPipelineDeps): SendPipeline {
     if (tty === null) return refuse(cmd, "no-tty", target.sessionId, guardNotice("no-tty"));
     // An Ambiguous_TTY is never focused or typed into (R16.6, R12.2).
     if (target.ambiguous) return refuse(cmd, "ambiguous", target.sessionId, guardNotice("ambiguous"));
+    if (options.dictationPending?.() === target.sessionId) {
+      return refuse(cmd, "dictation-pending", target.sessionId, { kind: "dictationPending" });
+    }
 
     let app: TerminalApp | null;
     if (choice.kind === "front") {
@@ -285,7 +298,8 @@ export interface CliDrawerHandlers {
   holdStop?: HoldStopFlow;
   /**
    * The command send pipeline (task 4.1). The command keys use it from their
-   * own tasks (Voice 4.2, Compact 5.1, Tangent 6.1, Model 7.2).
+   * own tasks (Voice 4.2, Compact 5.1, Tangent 6.1, Model 7.2). Without it
+   * Compact is ignored.
    */
   send?: SendPipeline;
   /** The Voice key over the send pipeline (task 4.2). Without it the key is ignored. */
@@ -295,7 +309,8 @@ export interface CliDrawerHandlers {
 /**
  * The Kiro_CLI_Drawer contribution. New Session runs its flow and keeps the
  * drawer open; Voice toggles `/voice` and keeps the drawer open (task 4.2);
- * Model, Compact and Tangent get their handlers in their own steps. The
+ * Compact sends `/compact` and keeps the drawer open (task 5.1); Model and
+ * Tangent get their handlers in their own steps. The
  * Session_Slots show the watcher's cards and use the core hold gesture
  * (decision 10): a Short_Press acts at key-up and focuses the card's tab
  * (task 2.22), a hold of `HOLD_MS` on a `working` or `waiting` card stops its
@@ -303,12 +318,25 @@ export interface CliDrawerHandlers {
  */
 export function createCliDrawer(handlers: CliDrawerHandlers = {}): DrawerContribution {
   const { slots, voice } = handlers;
+  /** The session with dictated text waiting in its input (Voice `pending`), else null. */
+  const pendingSession = (): string | null => {
+    const s = voice?.state();
+    return s?.kind === "pending" ? s.sessionId : null;
+  };
+  /**
+   * Compact (R21.1, R21.2, R25.3): `/compact` and one Enter through the send
+   * pipeline, no confirmation, the drawer stays open. Refused with a
+   * notification when the target's input holds dictated text.
+   */
+  const pressCompact = async (send: SendPipeline): Promise<FlowResult> =>
+    sendFeedback(await send.send(COMPACT_CMD, { dictationPending: pendingSession }));
   return {
     drawer: CLI_DRAWER,
     page: CLI_DRAWER_PAGE,
     onPress(keyId: string, nav: DrawerNav): Promise<FlowResult> | FlowResult {
       if (keyId === CLI_KEY.newSession && handlers.newSession !== undefined) return handlers.newSession.press();
       if (keyId === CLI_KEY.voice && voice !== undefined) return voice.press();
+      if (keyId === CLI_KEY.compact && handlers.send !== undefined) return pressCompact(handlers.send);
       // Slots have a hold threshold, so the core never calls onPress for them.
       return IGNORED;
     },

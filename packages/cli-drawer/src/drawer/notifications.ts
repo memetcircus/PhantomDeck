@@ -20,6 +20,7 @@ export const CLI_MESSAGES = {
   kiroCliMissing: "kiro-cli was not found.",
   modelsFailed: "Could not load the Kiro CLI model list.",
   noTerminal: "No supported terminal found. Supported: iTerm2 and Terminal.app.",
+  dictationPending: "Send or clear the dictated text first.",
 } as const;
 
 export type CliMessageId = keyof typeof CLI_MESSAGES;
