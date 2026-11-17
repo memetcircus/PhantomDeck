@@ -230,3 +230,40 @@ Observations:
   `WORKING` during compaction. This is expected (Requirement 7.10).
 - The summary again mentions an empty "Output:" / "Exit Code: 0" block in
   the user message. This is the hook output tracked by check C8.
+
+## CLI step 6: Tangent key
+
+- Date: 2026-11-17
+- Kiro IDE: 1.4.215
+- kiro-cli: 3.4.0
+- iTerm2: 3.7.7
+- Plugin commit: `8180164` (test fix `351def2`)
+- Device: Stream Deck MK.2, classic 15 keys
+- Setup: the Kiro CLI drawer open during every check.
+
+Owner results:
+
+1. PASS. A Tangent press entered `tangent-1` (status line
+   `↯ tangent-1`) and the key showed `↯ TANGENT`.
+2. PASS. A long prompt inside the tangent showed the purple strip on the
+   Tangent key and `WORKING` on the parent session card.
+3. PASS. A held `sw_vers` approval inside the tangent made the Tangent key
+   and the parent card blink. Approving cleared the blink.
+4. PASS. A second press returned to the main conversation and the key
+   showed the owner's tangent art (`tanjent.png`) again.
+5. PASS. Entering the tangent by typing `/tangent` on the keyboard and
+   sending a prompt turned the key to `↯ TANGENT` within seconds. This is
+   the disk correction from new `turn_start` records (Open Question 22,
+   option 2).
+6. PASS. With the Voice key in `SEND` (dictated text waiting), Tangent
+   typed nothing and showed the dictated-text notification.
+
+Not covered by this run (listed in task 6.2, no owner result recorded):
+
+- The tangent adds no card.
+- The key follows the display target when another session becomes the
+  Send_Target.
+- A refused send leaves the key unchanged.
+- Ending the session clears the key.
+- The drawer stays open after a Tangent press.
+- Closing the drawer leaves no late Tangent image.
