@@ -254,16 +254,28 @@ Rules for each entry:
 
 ## C7: hidden models
 
-- Status: pending
+- Status: done
 - Open question: 8
 - Check: hide models through `/model edit`. Record whether they still
   appear in `kiro-cli chat --list-models -f json`.
-- Date:
-- Kiro IDE version:
-- kiro-cli version:
-- Terminal version:
+- Date: 2026-11-17 (Tue Nov 17 2026, +03)
+- Kiro IDE version: 1.4.215
+- kiro-cli version: 3.4.0
+- Terminal version: iTerm2 3.7.7
 - Steps:
+  1. The owner hid `glm-5` through `/model edit`.
+  2. `kiro-cli chat --list-models -f json` still listed `glm-5`.
+  3. The Model drawer (plugin commit `f4cec73`) showed `glm-5`.
 - Result:
+  - `--list-models` ignores the user's hidden models. The hidden list
+    is the flat key `chat.modelPicker.hiddenModels` in
+    `~/.kiro/settings/cli.json`.
+  - Owner decision (2026-11-17): the deck hides these models in the
+    Model drawer. The current model always stays visible.
+  - Fixed in `5b7ae72`. Re-test PASS: `glm-5` disappeared, and showing
+    it again in `/model edit` brought it back on the next open.
+  - Recorded with the CLI step 7 deck check in
+    `docs/spikes/cli-acceptance.md`.
 
 ## C8: injected hook output
 

@@ -267,3 +267,46 @@ Not covered by this run (listed in task 6.2, no owner result recorded):
 - Ending the session clears the key.
 - The drawer stays open after a Tangent press.
 - Closing the drawer leaves no late Tangent image.
+
+## CLI step 7: Model key and Model drawer
+
+- Date: 2026-11-17
+- Kiro IDE: 1.4.215
+- kiro-cli: 3.4.0
+- iTerm2: 3.7.7
+- Stream Deck app: 7.6.1
+- Plugin commits: `d395dbc` (core sub-pages), `f4cec73` (Model drawer),
+  fix `5b7ae72` (hidden models)
+- Device: Stream Deck MK.2, classic 15 keys
+- Full `npm test` (run when this result was recorded, at `5b7ae72`):
+  passed, 174 files, 1755 tests.
+
+Owner results:
+
+1. PASS. The Model key opened the Model drawer sub-page and the model
+   cards loaded.
+2. PASS. The current model was outlined.
+3. PASS. Down and Up paged across 2 pages. The end keys were dimmed and
+   ignored presses.
+4. PASS. Model names and rate multipliers were readable. Long names
+   scroll.
+5. PASS. A model card press switched the CLI model and returned to the
+   Kiro CLI drawer page. Reopening the Model drawer showed the outline on
+   the new model.
+6. PASS. BACK returned to the Kiro CLI drawer. A second BACK went home.
+7. C7 (hidden models): FAIL at first, then PASS after a fix. A model
+   hidden with `/model edit` (`glm-5`) still appeared in the Model
+   drawer, because `kiro-cli chat --list-models -f json` lists hidden
+   models too. The hidden list is the flat key
+   `chat.modelPicker.hiddenModels` in `~/.kiro/settings/cli.json`. Owner
+   decision: the deck hides these models, and the current model always
+   stays visible. Fixed in `5b7ae72`. Re-test PASS: `glm-5` disappeared,
+   and showing it again in `/model edit` brought it back on the next
+   open.
+
+Not covered by this run (listed in task 7.3, no owner result recorded):
+
+- Dark loading tiles ignore presses until the list arrives.
+- A refused send stays in the Model drawer.
+- Starting IDE work while the Model drawer is open closes it and shows
+  the working screen.
