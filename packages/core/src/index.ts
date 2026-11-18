@@ -37,6 +37,14 @@ export {
 } from "./work/work-tracker";
 export type { WorkState, WorkEvent, WorkTrackerOptions, SessionId } from "./work/work-tracker";
 export { PromptGuard, PROMPT_GUARD_WINDOW_MS } from "./work/prompt-guard";
+export {
+  createTurnWatcher,
+  parseTurnLine,
+  DEFAULT_TURN_ACTIVE_WINDOW_MS,
+  DEFAULT_TURN_POLL_INTERVAL_MS,
+  DEFAULT_TURN_TAIL_BYTES,
+} from "./work/turn-watcher";
+export type { TurnWatcher, TurnWatcherFs, TurnWatcherOptions } from "./work/turn-watcher";
 export type { PromptGuardOptions } from "./work/prompt-guard";
 export { createHookServer, HOOK_BODY_LIMIT_BYTES } from "./hooks/server";
 export { createOriginGate } from "./hooks/origin-gate";

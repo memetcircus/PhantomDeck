@@ -10,6 +10,8 @@ import {
   Renderer,
   createHookServer,
   createOriginGate,
+  createTurnWatcher,
+  DEFAULT_TURN_POLL_INTERVAL_MS,
   createSessionOriginClassifier,
   createPhoneReceiver,
   createPhoneSetupFlow,
@@ -314,6 +316,16 @@ const hookGate = createOriginGate({
     store.hookEvent({ type: "STOP_HOOK", id });
   },
 });
+// Spec sessions send no UserPromptSubmit hook, so open turns in messages.jsonl are a fallback signal.
+// It runs through the same origin gate; a duplicate of a hook event only refreshes the same session.
+const turnWatcher = createTurnWatcher({
+  fs: healthFs,
+  root: defaultSessionsRoot(),
+  now: () => Date.now(),
+  onStart: (id) => void hookGate.onSubmit(id),
+  onEnd: (id) => void hookGate.onStop(id),
+});
+setInterval(() => turnWatcher.poll(), DEFAULT_TURN_POLL_INTERVAL_MS).unref();
 const hookServer = createHookServer({
   port: config.httpPort,
   logger,
