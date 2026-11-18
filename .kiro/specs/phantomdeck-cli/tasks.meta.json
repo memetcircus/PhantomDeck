@@ -1,0 +1,1060 @@
+{
+  "pbtResults": {
+    "1.5 (property test) Unused extension points keep core behavior": {
+      "status": "passed",
+      "lastRunTimestamp": 1794763704889
+    },
+    "1.15 (property test) AppleScript literal round trip": {
+      "status": "passed",
+      "lastRunTimestamp": 1794811600975
+    },
+    "1.16 (property test) POSIX shell quoting round trip": {
+      "status": "passed",
+      "lastRunTimestamp": 1794811693550
+    },
+    "1.24 (property test) New-window commands are built from fixed parts": {
+      "status": "passed",
+      "lastRunTimestamp": 1794815248169
+    },
+    "2.2 (property test) Lease reading keeps exactly the live CLI leases": {
+      "status": "passed",
+      "lastRunTimestamp": 1794818681949
+    },
+    "2.5 (property test) Owning process and ambiguous ttys": {
+      "status": "passed",
+      "lastRunTimestamp": 1794835247051
+    },
+    "2.6 (property test) tty normalization": {
+      "status": "passed",
+      "lastRunTimestamp": 1794835323358
+    },
+    "2.10 (property test) Tangent_Child linking": {
+      "status": "passed",
+      "lastRunTimestamp": 1794835991043
+    },
+    "2.11 (property test) Session id validation and path containment": {
+      "status": "passed",
+      "lastRunTimestamp": 1794836172306
+    },
+    "2.13 (property test) Session ordering and slots": {
+      "status": "passed",
+      "lastRunTimestamp": 1794836375453
+    },
+    "2.21 (property test) Contributed animations never outlive their view": {
+      "status": "passed",
+      "lastRunTimestamp": 1794840719043
+    },
+    "2.23 (property test) Logs carry no session data above debug": {
+      "status": "passed",
+      "lastRunTimestamp": 1794841276779
+    }
+  },
+  "executionHistory": {
+    "1.1 Create the check document": [
+      {
+        "executionId": "0e1b6821-f556-45f7-8b66-3f5690c3f01d",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794684300829
+      },
+      {
+        "executionId": "0e1b6821-f556-45f7-8b66-3f5690c3f01d",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794684370247
+      }
+    ],
+    "1.2 (manual) C1 part 1: live CLI turn on disk": [
+      {
+        "executionId": "2e67925b-0ada-4f85-b4d9-78ed2d0eef37",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794752419893
+      },
+      {
+        "executionId": "2e67925b-0ada-4f85-b4d9-78ed2d0eef37",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794752432872
+      }
+    ],
+    "1.3 (manual) C2: tangent session directory": [
+      {
+        "executionId": "0bb5ff7f-e3c2-47a6-8dc5-6d7a66ce2611",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794754386426
+      },
+      {
+        "executionId": "0bb5ff7f-e3c2-47a6-8dc5-6d7a66ce2611",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794754456287
+      }
+    ],
+    "1.1 Build the Renderer from the frozen registry layout (X9)": [
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794760864176
+      },
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794762015368
+      }
+    ],
+    "1.2 Freeze the pre-change router as a test oracle": [
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794762026415
+      },
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794762145021
+      }
+    ],
+    "1.3 `custom` key kind and the `KEY` effect (X1)": [
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794762154174
+      },
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794762341901
+      }
+    ],
+    "1.4 `CLOSE_DRAWER` event (X4)": [
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794762352767
+      },
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794763646103
+      }
+    ],
+    "1.5 (property test) Unused extension points keep core behavior": [
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794763655065
+      },
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794764124068
+      }
+    ],
+    "1.6 `KeyAnimator`": [
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794764134952
+      },
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794766148548
+      }
+    ],
+    "1.7 `DrawerContribution`, `contributeDrawer` and `ContributionHost.press` (X1, X4)": [
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794766158172
+      },
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794766576432
+      }
+    ],
+    "1.8 Route `KEY` effects from `SlotAction` to the host (X1)": [
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794766586038
+      },
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794810114642
+      }
+    ],
+    "1.9 `KeySurface` and the Renderer order on a view change (X2, X7)": [
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794810124799
+      },
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794810407329
+      }
+    ],
+    "1.10 Public exports and `ContributionHost` wiring": [
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794810417429
+      },
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794810741451
+      }
+    ],
+    "1.11 Add `resolveTool` to the executable resolver (X8)": [
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794810752192
+      },
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794810870828
+      }
+    ],
+    "1.12 Record the core R24.4 deviation": [
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794810880493
+      },
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794810946121
+      }
+    ],
+    "1.13 Create `packages/cli-drawer`": [
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794810956619
+      },
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794811165139
+      }
+    ],
+    "1.14 Ids and quoting helpers": [
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794811175026
+      },
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794811538585
+      }
+    ],
+    "1.15 (property test) AppleScript literal round trip": [
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794811548730
+      },
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794811626716
+      }
+    ],
+    "1.16 (property test) POSIX shell quoting round trip": [
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794811636048
+      },
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794811733764
+      }
+    ],
+    "1.17 Source scans": [
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794811743951
+      },
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794812380650
+      }
+    ],
+    "1.18 Notifications and redacting log helpers": [
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794812391221
+      },
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794813068897
+      }
+    ],
+    "1.19 `exec` wrapper": [
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794813078565
+      },
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794813718990
+      }
+    ],
+    "1.20 Static JXA scripts for new windows and the folder chooser, and osascript error mapping": [
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794813728478
+      },
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794814010750
+      }
+    ],
+    "1.21 `TerminalPort` (new windows) and `FolderPort`": [
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794814020478
+      },
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794814435006
+      }
+    ],
+    "1.22 Settings and terminal choice": [
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794814446422
+      },
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794815008068
+      }
+    ],
+    "1.23 New-session command": [
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794815017858
+      },
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794815185693
+      }
+    ],
+    "1.24 (property test) New-window commands are built from fixed parts": [
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794815196333
+      },
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794815295628
+      }
+    ],
+    "1.25 Drawer page and contribution": [
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794815306710
+      },
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794815921031
+      }
+    ],
+    "1.26 Wire `installCliDrawer` into the plugin": [
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794815931765
+      },
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794816353181
+      }
+    ],
+    "1.27 New Session key": [
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794816366400
+      },
+      {
+        "executionId": "603e2d90-e285-4f75-88b7-6bacc4e69d31",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794816710753
+      }
+    ],
+    "1.28 (manual) Deck check: drawer layout, BACK and New Session": [
+      {
+        "executionId": "5bb4d60d-88d2-4a39-a7de-64f9f2db5fd0",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794818198992
+      },
+      {
+        "executionId": "5bb4d60d-88d2-4a39-a7de-64f9f2db5fd0",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794818331606
+      }
+    ],
+    "1. CLI step 1: Drawer layout, BACK and New Session": [
+      {
+        "executionId": "5bb4d60d-88d2-4a39-a7de-64f9f2db5fd0",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794818331638
+      }
+    ],
+    "2.1 Lease parsing and `LeaseReader`": [
+      {
+        "executionId": "5bb4d60d-88d2-4a39-a7de-64f9f2db5fd0",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794818343703
+      },
+      {
+        "executionId": "5bb4d60d-88d2-4a39-a7de-64f9f2db5fd0",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794818568245
+      }
+    ],
+    "2.2 (property test) Lease reading keeps exactly the live CLI leases": [
+      {
+        "executionId": "5bb4d60d-88d2-4a39-a7de-64f9f2db5fd0",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794818577884
+      },
+      {
+        "executionId": "5bb4d60d-88d2-4a39-a7de-64f9f2db5fd0",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794818716776
+      }
+    ],
+    "2.3 (manual) C6: two kiro-cli processes on one tty": [
+      {
+        "executionId": "c7373f82-79f5-4b06-ba46-3e812b1e2b7e",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794834949450
+      },
+      {
+        "executionId": "c7373f82-79f5-4b06-ba46-3e812b1e2b7e",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794835007503
+      }
+    ],
+    "2.4 Process tree and tty resolution (pure)": [
+      {
+        "executionId": "c7373f82-79f5-4b06-ba46-3e812b1e2b7e",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794835018614
+      },
+      {
+        "executionId": "c7373f82-79f5-4b06-ba46-3e812b1e2b7e",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794835140487
+      }
+    ],
+    "2.5 (property test) Owning process and ambiguous ttys": [
+      {
+        "executionId": "c7373f82-79f5-4b06-ba46-3e812b1e2b7e",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794835150937
+      },
+      {
+        "executionId": "c7373f82-79f5-4b06-ba46-3e812b1e2b7e",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794835274287
+      }
+    ],
+    "2.6 (property test) tty normalization": [
+      {
+        "executionId": "c7373f82-79f5-4b06-ba46-3e812b1e2b7e",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794835283703
+      },
+      {
+        "executionId": "c7373f82-79f5-4b06-ba46-3e812b1e2b7e",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794835359818
+      }
+    ],
+    "2.7 `ProcessResolver`": [
+      {
+        "executionId": "c7373f82-79f5-4b06-ba46-3e812b1e2b7e",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794835369567
+      },
+      {
+        "executionId": "c7373f82-79f5-4b06-ba46-3e812b1e2b7e",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794835516578
+      }
+    ],
+    "2.8 `SessionLocator` and `session.json` reader": [
+      {
+        "executionId": "c7373f82-79f5-4b06-ba46-3e812b1e2b7e",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794835527871
+      },
+      {
+        "executionId": "c7373f82-79f5-4b06-ba46-3e812b1e2b7e",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794835744335
+      }
+    ],
+    "2.9 Tangent linking": [
+      {
+        "executionId": "c7373f82-79f5-4b06-ba46-3e812b1e2b7e",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794835754824
+      },
+      {
+        "executionId": "c7373f82-79f5-4b06-ba46-3e812b1e2b7e",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794835883804
+      }
+    ],
+    "2.10 (property test) Tangent_Child linking": [
+      {
+        "executionId": "c7373f82-79f5-4b06-ba46-3e812b1e2b7e",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794835896251
+      },
+      {
+        "executionId": "c7373f82-79f5-4b06-ba46-3e812b1e2b7e",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794836009098
+      }
+    ],
+    "2.11 (property test) Session id validation and path containment": [
+      {
+        "executionId": "c7373f82-79f5-4b06-ba46-3e812b1e2b7e",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794836019391
+      },
+      {
+        "executionId": "c7373f82-79f5-4b06-ba46-3e812b1e2b7e",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794836200611
+      }
+    ],
+    "2.12 Ordering and slots": [
+      {
+        "executionId": "c7373f82-79f5-4b06-ba46-3e812b1e2b7e",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794836210709
+      },
+      {
+        "executionId": "c7373f82-79f5-4b06-ba46-3e812b1e2b7e",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794836314122
+      }
+    ],
+    "2.13 (property test) Session ordering and slots": [
+      {
+        "executionId": "c7373f82-79f5-4b06-ba46-3e812b1e2b7e",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794836324512
+      },
+      {
+        "executionId": "c7373f82-79f5-4b06-ba46-3e812b1e2b7e",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794836410694
+      }
+    ],
+    "2.14 `CliWatcher`: discovery": [
+      {
+        "executionId": "c7373f82-79f5-4b06-ba46-3e812b1e2b7e",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794836421585
+      },
+      {
+        "executionId": "c7373f82-79f5-4b06-ba46-3e812b1e2b7e",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794836740884
+      }
+    ],
+    "2.15 Static JXA scripts for tab listing and focus": [
+      {
+        "executionId": "c7373f82-79f5-4b06-ba46-3e812b1e2b7e",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794836753986
+      },
+      {
+        "executionId": "c7373f82-79f5-4b06-ba46-3e812b1e2b7e",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794836905731
+      }
+    ],
+    "2.16 `TerminalPort` tab listing and focus": [
+      {
+        "executionId": "c7373f82-79f5-4b06-ba46-3e812b1e2b7e",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794836916869
+      },
+      {
+        "executionId": "c7373f82-79f5-4b06-ba46-3e812b1e2b7e",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794837193598
+      }
+    ],
+    "2.17 Development check script: terminal and folder methods": [
+      {
+        "executionId": "c7373f82-79f5-4b06-ba46-3e812b1e2b7e",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794837203886
+      },
+      {
+        "executionId": "c7373f82-79f5-4b06-ba46-3e812b1e2b7e",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794837436048
+      }
+    ],
+    "2.18 (manual) C5: focus by tty on real windows": [
+      {
+        "executionId": "1dd51635-ed46-4e44-8727-2eea9c114dfa",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794839744599
+      },
+      {
+        "executionId": "1dd51635-ed46-4e44-8727-2eea9c114dfa",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794839799891
+      }
+    ],
+    "2.19 Card renderer: idle cards": [
+      {
+        "executionId": "1dd51635-ed46-4e44-8727-2eea9c114dfa",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794839810266
+      },
+      {
+        "executionId": "1dd51635-ed46-4e44-8727-2eea9c114dfa",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794840049683
+      }
+    ],
+    "2.20 Slots on the drawer surface": [
+      {
+        "executionId": "1dd51635-ed46-4e44-8727-2eea9c114dfa",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794840060623
+      },
+      {
+        "executionId": "1dd51635-ed46-4e44-8727-2eea9c114dfa",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794840348989
+      }
+    ],
+    "2.21 (property test) Contributed animations never outlive their view": [
+      {
+        "executionId": "1dd51635-ed46-4e44-8727-2eea9c114dfa",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794840359551
+      },
+      {
+        "executionId": "1dd51635-ed46-4e44-8727-2eea9c114dfa",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794840755090
+      }
+    ],
+    "2.22 Live card press": [
+      {
+        "executionId": "1dd51635-ed46-4e44-8727-2eea9c114dfa",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794840765550
+      },
+      {
+        "executionId": "1dd51635-ed46-4e44-8727-2eea9c114dfa",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794840987468
+      }
+    ],
+    "2.23 (property test) Logs carry no session data above debug": [
+      {
+        "executionId": "1dd51635-ed46-4e44-8727-2eea9c114dfa",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794840999905
+      },
+      {
+        "executionId": "1dd51635-ed46-4e44-8727-2eea9c114dfa",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794841341558
+      }
+    ],
+    "2.24 (manual) Deck check: live session cards": [
+      {
+        "executionId": "b0b9d46e-4185-40e6-bb37-c2053d9e1a62",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794843337134
+      },
+      {
+        "executionId": "b0b9d46e-4185-40e6-bb37-c2053d9e1a62",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794843385868
+      }
+    ],
+    "2. CLI step 2: Live session cards": [
+      {
+        "executionId": "b0b9d46e-4185-40e6-bb37-c2053d9e1a62",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794843385914
+      }
+    ],
+    "3.1 Log records, `LogTracker`, card state and `groupCardState`": [
+      {
+        "executionId": "b9e0c909-fe80-4926-beab-aae6bc2edf5d",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794848263558
+      },
+      {
+        "executionId": "b9e0c909-fe80-4926-beab-aae6bc2edf5d",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794848701392
+      }
+    ],
+    "3.2 Watcher log state, `waiting` blink and `WORKING` strip frames": [
+      {
+        "executionId": "b9e0c909-fe80-4926-beab-aae6bc2edf5d",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794848713392
+      },
+      {
+        "executionId": "b9e0c909-fe80-4926-beab-aae6bc2edf5d",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794849147047
+      }
+    ],
+    "3.3 (manual) Deck check: card states and animation": [
+      {
+        "executionId": "02c1eea5-7723-4125-8fcc-8f4127cfda6d",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794851019724
+      },
+      {
+        "executionId": "02c1eea5-7723-4125-8fcc-8f4127cfda6d",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794851308186
+      }
+    ],
+    "3. CLI step 3: Card states and animation": [
+      {
+        "executionId": "02c1eea5-7723-4125-8fcc-8f4127cfda6d",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794851308235
+      }
+    ],
+    "4.1 Front tab, send guard, fixed commands, `KeystrokePort` and the send pipeline": [
+      {
+        "executionId": "9ec3c1fd-5208-4e17-b137-b8cabe51e58b",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794852766282
+      },
+      {
+        "executionId": "9ec3c1fd-5208-4e17-b137-b8cabe51e58b",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794853647216
+      }
+    ],
+    "4.2 Voice state machine, `REC` image and Voice key": [
+      {
+        "executionId": "9ec3c1fd-5208-4e17-b137-b8cabe51e58b",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794853660298
+      },
+      {
+        "executionId": "9ec3c1fd-5208-4e17-b137-b8cabe51e58b",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794854212603
+      }
+    ],
+    "4.4 Core hold gesture for contributed keys (X10)": [
+      {
+        "executionId": "9ec3c1fd-5208-4e17-b137-b8cabe51e58b",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794854225715
+      },
+      {
+        "executionId": "9ec3c1fd-5208-4e17-b137-b8cabe51e58b",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794854560599
+      }
+    ],
+    "4.5 Hold to stop: stop flow, `SEND_INTERRUPT`, Fresh_Log_Read and the `STOPPED` flash": [
+      {
+        "executionId": "9ec3c1fd-5208-4e17-b137-b8cabe51e58b",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794854573699
+      },
+      {
+        "executionId": "9ec3c1fd-5208-4e17-b137-b8cabe51e58b",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794855666090
+      }
+    ],
+    "4.3 (manual) Deck check: Voice key and hold to stop, with C9 keyboard layout and C11": [
+      {
+        "executionId": "f9d17577-fd35-4c9c-b937-d8d79a8245c7",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794907153973
+      },
+      {
+        "executionId": "f9d17577-fd35-4c9c-b937-d8d79a8245c7",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794907278889
+      }
+    ],
+    "4. CLI step 4: Voice key and hold to stop": [
+      {
+        "executionId": "f9d17577-fd35-4c9c-b937-d8d79a8245c7",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794907278920
+      }
+    ],
+    "5.1 Compact key": [
+      {
+        "executionId": "83e8b80d-d8b8-491f-be00-bfaef95b8de1",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794922500235
+      },
+      {
+        "executionId": "83e8b80d-d8b8-491f-be00-bfaef95b8de1",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794922763697
+      }
+    ],
+    "5.2 (manual) Deck check: Compact key": [
+      {
+        "executionId": "4e81d20a-9eea-42a7-8c5a-160df4325732",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794927379977
+      },
+      {
+        "executionId": "4e81d20a-9eea-42a7-8c5a-160df4325732",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794927433674
+      }
+    ],
+    "5. CLI step 5: Compact key": [
+      {
+        "executionId": "4e81d20a-9eea-42a7-8c5a-160df4325732",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794927433722
+      }
+    ],
+    "6.1 Tangent state machine, Tangent key, frames and Tangent_Child activity": [
+      {
+        "executionId": "33055952-84ac-4b4b-8124-f2a43b984cb2",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794927832078
+      },
+      {
+        "executionId": "33055952-84ac-4b4b-8124-f2a43b984cb2",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794928668761
+      }
+    ],
+    "6.2 (manual) Deck check: Tangent key": [
+      {
+        "executionId": "eabf11a8-524f-48bb-8205-4747a01a1726",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794929133262
+      },
+      {
+        "executionId": "eabf11a8-524f-48bb-8205-4747a01a1726",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794929213214
+      }
+    ],
+    "6. CLI step 6: Tangent key": [
+      {
+        "executionId": "eabf11a8-524f-48bb-8205-4747a01a1726",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794929213252
+      }
+    ],
+    "7.1 Core sub-pages and host sub-page navigation (X6)": [
+      {
+        "executionId": "2f539136-4779-43cd-a3b6-e8a113ee57e6",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794929423896
+      },
+      {
+        "executionId": "2f539136-4779-43cd-a3b6-e8a113ee57e6",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794929909318
+      }
+    ],
+    "7.2 Model drawer: commands, catalogue, paging, model cards and the Model key": [
+      {
+        "executionId": "2f539136-4779-43cd-a3b6-e8a113ee57e6",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794929922184
+      },
+      {
+        "executionId": "2f539136-4779-43cd-a3b6-e8a113ee57e6",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794930927821
+      }
+    ],
+    "7.3 (manual) Deck check: Model key and Model drawer, with C7 hidden models": [
+      {
+        "executionId": "fc06f648-057d-490c-92c3-9516896222e5",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794932232010
+      },
+      {
+        "executionId": "fc06f648-057d-490c-92c3-9516896222e5",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794932413460
+      }
+    ],
+    "7. CLI step 7: Model key and Model drawer": [
+      {
+        "executionId": "fc06f648-057d-490c-92c3-9516896222e5",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794932413506
+      }
+    ],
+    "8.1 Core working-screen alerts (X5), `OpenerSurface` (X3) and `setAlert`": [
+      {
+        "executionId": "fd37d13b-4b7f-41cb-8ea8-c8bd79476ecf",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794936193041
+      },
+      {
+        "executionId": "fd37d13b-4b7f-41cb-8ea8-c8bd79476ecf",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794936732948
+      }
+    ],
+    "8.2 Pulse frames, opener hooks and watcher alert wiring": [
+      {
+        "executionId": "fd37d13b-4b7f-41cb-8ea8-c8bd79476ecf",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794936745565
+      },
+      {
+        "executionId": "fd37d13b-4b7f-41cb-8ea8-c8bd79476ecf",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794937113564
+      }
+    ],
+    "8.3 (manual) Deck check: approval pulse and the key at (2,3)": [
+      {
+        "executionId": "449b9e86-4e14-4ef3-8a22-a4c89d2e46c5",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794996947419
+      },
+      {
+        "executionId": "449b9e86-4e14-4ef3-8a22-a4c89d2e46c5",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794997111413
+      }
+    ],
+    "8. CLI step 8: Approval pulse on the home and working-screen key at (2,3)": [
+      {
+        "executionId": "449b9e86-4e14-4ef3-8a22-a4c89d2e46c5",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794997111458
+      }
+    ],
+    "9.1 Past scanner, time badge, past cards, resume settings and command, past card press": [
+      {
+        "executionId": "65ef2b98-5e27-49c9-b0ae-36111c14ea37",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794997193908
+      },
+      {
+        "executionId": "65ef2b98-5e27-49c9-b0ae-36111c14ea37",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794998123439
+      }
+    ],
+    "9.2 (manual) Deck check: past session cards and resume, with C3 and C4": [
+      {
+        "executionId": "f2a99663-b534-464c-8895-e2606c6cd729",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1795002262992
+      },
+      {
+        "executionId": "f2a99663-b534-464c-8895-e2606c6cd729",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1795002351860
+      }
+    ],
+    "9. CLI step 9: Past session cards and resume": [
+      {
+        "executionId": "f2a99663-b534-464c-8895-e2606c6cd729",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1795002351902
+      }
+    ],
+    "10.1 README and steering, with the C8 hook output note": [
+      {
+        "executionId": "1d883ea1-a439-451f-ba78-76c11511813a",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1795002806617
+      },
+      {
+        "executionId": "bc1b32e0-7a43-4bc5-9b3a-55fa5e74a8c5",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1795004562360
+      }
+    ],
+    "10.2 Full verification and security review": [
+      {
+        "executionId": "bc1b32e0-7a43-4bc5-9b3a-55fa5e74a8c5",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1795004798984
+      },
+      {
+        "executionId": "bc1b32e0-7a43-4bc5-9b3a-55fa5e74a8c5",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1795005351813
+      }
+    ],
+    "10.3 (manual) Deck check: owner end-to-end test on the Stream Deck MK.2, with C1 deck part and C10": [
+      {
+        "executionId": "a308e982-ec8f-4f5d-82b0-4b59c6a17f5f",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1795006057211
+      },
+      {
+        "executionId": "a308e982-ec8f-4f5d-82b0-4b59c6a17f5f",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1795006410127
+      }
+    ],
+    "10. CLI step 10: Docs and final checkpoint": [
+      {
+        "executionId": "a308e982-ec8f-4f5d-82b0-4b59c6a17f5f",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1795006410180
+      }
+    ]
+  }
+}

@@ -679,12 +679,12 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - Tests: opener opens the stub; BACK closes it; a contribution replaces the stub and is validated; no source file in core references ACP, `kiro-cli` or approval.
     - _Requirements: 27.1, 27.2, 27.3, 27.4_
 
-- [ ] 29. Phase 2 documentation and checkpoint
-  - [ ] 29.1 Documentation update
+- [x] 29. Phase 2 documentation and checkpoint
+  - [x] 29.1 Documentation update
     - Update the README and setup guide for the Sessions and Stats drawers, the verified shortcuts and the Stats data sources; update steering files with the verified facts.
     - Tests: docs check script passes; owner approves the steering diff.
     - _Requirements: 31.1, 31.2_
-  - [ ] 29.2 Phase 2 acceptance
+  - [x] 29.2 Phase 2 acceptance
     - Run the full suite, typecheck, `check-layout`, builds. Owner runs the end-to-end list: Sessions key during work, each verified shortcut, Stats values, CLI stub, two parallel sessions.
     - Tests: all green; owner confirms the list; record in `docs/spikes/phase2-acceptance.md`.
     - _Requirements: 9.5, 10.2, 25.1, 26.1, 27.2, 30.1_

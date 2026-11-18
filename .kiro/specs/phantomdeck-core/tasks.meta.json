@@ -1405,6 +1405,257 @@
         "chatSessionId": "sess_df64c2b3-c15d-4966-92d3-9937b67eef32",
         "timestamp": 1794465287146
       }
+    ],
+    "24.1 Enable the Sessions opener": [
+      {
+        "executionId": "75376da3-30c3-4957-bd5d-78b22b278aad",
+        "chatSessionId": "sess_6ca62a7c-13f0-4ebe-b137-4591f1ed2d76",
+        "timestamp": 1794562759788
+      },
+      {
+        "executionId": "75376da3-30c3-4957-bd5d-78b22b278aad",
+        "chatSessionId": "sess_6ca62a7c-13f0-4ebe-b137-4591f1ed2d76",
+        "timestamp": 1794563122210
+      }
+    ],
+    "24.2 Phase 2 scenario test": [
+      {
+        "executionId": "75376da3-30c3-4957-bd5d-78b22b278aad",
+        "chatSessionId": "sess_6ca62a7c-13f0-4ebe-b137-4591f1ed2d76",
+        "timestamp": 1794563122322
+      },
+      {
+        "executionId": "75376da3-30c3-4957-bd5d-78b22b278aad",
+        "chatSessionId": "sess_6ca62a7c-13f0-4ebe-b137-4591f1ed2d76",
+        "timestamp": 1794563302029
+      }
+    ],
+    "24. Live Sessions key and working-screen completion": [
+      {
+        "executionId": "75376da3-30c3-4957-bd5d-78b22b278aad",
+        "chatSessionId": "sess_6ca62a7c-13f0-4ebe-b137-4591f1ed2d76",
+        "timestamp": 1794563302085
+      }
+    ],
+    "25.1 Multi-session integration test": [
+      {
+        "executionId": "5f2a1ce5-bcfc-40a5-a9d9-06416a28a61c",
+        "chatSessionId": "sess_6ca62a7c-13f0-4ebe-b137-4591f1ed2d76",
+        "timestamp": 1794563425332
+      },
+      {
+        "executionId": "19951142-3531-4072-b1a0-f1e2c289dbde",
+        "chatSessionId": "sess_6ca62a7c-13f0-4ebe-b137-4591f1ed2d76",
+        "timestamp": 1794563712438
+      },
+      {
+        "executionId": "19951142-3531-4072-b1a0-f1e2c289dbde",
+        "chatSessionId": "sess_6ca62a7c-13f0-4ebe-b137-4591f1ed2d76",
+        "timestamp": 1794563951449
+      }
+    ],
+    "25.2 Several workspaces and sessions at once (later task)": [
+      {
+        "executionId": "2c2247f4-25f5-4727-aeb5-3f7458fc20b7",
+        "chatSessionId": "sess_88c74efd-b13b-4ac4-90aa-57102d342354",
+        "timestamp": 1794564057261
+      },
+      {
+        "executionId": "2c2247f4-25f5-4727-aeb5-3f7458fc20b7",
+        "chatSessionId": "sess_88c74efd-b13b-4ac4-90aa-57102d342354",
+        "timestamp": 1794564266441
+      }
+    ],
+    "25. Multiple sessions": [
+      {
+        "executionId": "2c2247f4-25f5-4727-aeb5-3f7458fc20b7",
+        "chatSessionId": "sess_88c74efd-b13b-4ac4-90aa-57102d342354",
+        "timestamp": 1794564266573
+      }
+    ],
+    "26.1 Verification document and inert keys": [
+      {
+        "executionId": "2383af3b-2a05-4407-8c70-1d9cc2885f1c",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794564297807
+      },
+      {
+        "executionId": "2383af3b-2a05-4407-8c70-1d9cc2885f1c",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794564491633
+      }
+    ],
+    "26.2 (manual) Verify and implement Previous Tab": [
+      {
+        "executionId": "2383af3b-2a05-4407-8c70-1d9cc2885f1c",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794570785556
+      },
+      {
+        "executionId": "2383af3b-2a05-4407-8c70-1d9cc2885f1c",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794571018303
+      }
+    ],
+    "26.3 (manual) Verify and implement Next Tab": [
+      {
+        "executionId": "2383af3b-2a05-4407-8c70-1d9cc2885f1c",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794571027049
+      },
+      {
+        "executionId": "2383af3b-2a05-4407-8c70-1d9cc2885f1c",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794571118932
+      }
+    ],
+    "26.4 (manual) Verify and implement Find in Chat": [
+      {
+        "executionId": "2383af3b-2a05-4407-8c70-1d9cc2885f1c",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794571128887
+      },
+      {
+        "executionId": "2383af3b-2a05-4407-8c70-1d9cc2885f1c",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794571204176
+      }
+    ],
+    "26.5 (manual) Verify and implement New Session": [
+      {
+        "executionId": "2383af3b-2a05-4407-8c70-1d9cc2885f1c",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794571214208
+      },
+      {
+        "executionId": "2383af3b-2a05-4407-8c70-1d9cc2885f1c",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794571335191
+      }
+    ],
+    "26.6 (manual) Verify and implement Close Session": [
+      {
+        "executionId": "2383af3b-2a05-4407-8c70-1d9cc2885f1c",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794571344089
+      },
+      {
+        "executionId": "2383af3b-2a05-4407-8c70-1d9cc2885f1c",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794571560172
+      }
+    ],
+    "26. Sessions drawer shortcut keys": [
+      {
+        "executionId": "2383af3b-2a05-4407-8c70-1d9cc2885f1c",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794571560224
+      }
+    ],
+    "27.1 Gauge SVG": [
+      {
+        "executionId": "94ebe491-5d6f-472c-95c9-117d28101467",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794576304233
+      },
+      {
+        "executionId": "94ebe491-5d6f-472c-95c9-117d28101467",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794576492185
+      }
+    ],
+    "27.2 Credits and model sources": [
+      {
+        "executionId": "94ebe491-5d6f-472c-95c9-117d28101467",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794576504214
+      },
+      {
+        "executionId": "94ebe491-5d6f-472c-95c9-117d28101467",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794576723427
+      }
+    ],
+    "27.3 (spike, manual) Verify Stats sources": [
+      {
+        "executionId": "540e0569-fb9a-4ed9-9c53-7d0e221af601",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794577128004
+      },
+      {
+        "executionId": "540e0569-fb9a-4ed9-9c53-7d0e221af601",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794578473302
+      }
+    ],
+    "27.4 Stats drawer wiring": [
+      {
+        "executionId": "540e0569-fb9a-4ed9-9c53-7d0e221af601",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794578487456
+      },
+      {
+        "executionId": "540e0569-fb9a-4ed9-9c53-7d0e221af601",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794578986218
+      }
+    ],
+    "27. Stats drawer": [
+      {
+        "executionId": "540e0569-fb9a-4ed9-9c53-7d0e221af601",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794578986286
+      }
+    ],
+    "28.1 Stub drawer and contribution check": [
+      {
+        "executionId": "48aea7c9-4ead-4689-b101-a9cfe2489e56",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794658785377
+      },
+      {
+        "executionId": "48aea7c9-4ead-4689-b101-a9cfe2489e56",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794659087357
+      }
+    ],
+    "28. Kiro CLI stub": [
+      {
+        "executionId": "48aea7c9-4ead-4689-b101-a9cfe2489e56",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1794659087417
+      }
+    ],
+    "29.1 Documentation update": [
+      {
+        "executionId": "e4fd61b2-cfd3-4598-83cd-99c695d7f14b",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1795013815574
+      },
+      {
+        "executionId": "1282094a-c836-4fdc-921e-01a20c92edfe",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1795014422708
+      }
+    ],
+    "29.2 Phase 2 acceptance": [
+      {
+        "executionId": "1282094a-c836-4fdc-921e-01a20c92edfe",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1795014438806
+      },
+      {
+        "executionId": "1282094a-c836-4fdc-921e-01a20c92edfe",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1795014536612
+      }
+    ],
+    "29. Phase 2 documentation and checkpoint": [
+      {
+        "executionId": "1282094a-c836-4fdc-921e-01a20c92edfe",
+        "chatSessionId": "sess_a02c50ad-c4c1-4bd0-b5e0-512545806641",
+        "timestamp": 1795014536690
+      }
     ]
   }
 }

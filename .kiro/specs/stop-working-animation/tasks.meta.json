@@ -1,0 +1,148 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1. Write the bug-condition exploration tests before the fix": [
+      {
+        "executionId": "36498c6e-eea2-4f96-a1ab-04cc9ce7d268",
+        "chatSessionId": "sess_8ced6d0c-b2c6-444f-b875-90363a6e3063",
+        "timestamp": 1794382130355
+      },
+      {
+        "executionId": "36498c6e-eea2-4f96-a1ab-04cc9ce7d268",
+        "chatSessionId": "sess_8ced6d0c-b2c6-444f-b875-90363a6e3063",
+        "timestamp": 1794382134592
+      },
+      {
+        "executionId": "36498c6e-eea2-4f96-a1ab-04cc9ce7d268",
+        "chatSessionId": "sess_8ced6d0c-b2c6-444f-b875-90363a6e3063",
+        "timestamp": 1794382233870
+      }
+    ],
+    "2. Write preservation property tests before the fix": [
+      {
+        "executionId": "36498c6e-eea2-4f96-a1ab-04cc9ce7d268",
+        "chatSessionId": "sess_8ced6d0c-b2c6-444f-b875-90363a6e3063",
+        "timestamp": 1794382130381
+      },
+      {
+        "executionId": "36498c6e-eea2-4f96-a1ab-04cc9ce7d268",
+        "chatSessionId": "sess_8ced6d0c-b2c6-444f-b875-90363a6e3063",
+        "timestamp": 1794382329574
+      },
+      {
+        "executionId": "36498c6e-eea2-4f96-a1ab-04cc9ce7d268",
+        "chatSessionId": "sess_8ced6d0c-b2c6-444f-b875-90363a6e3063",
+        "timestamp": 1794382526368
+      }
+    ],
+    "3.1 Add a source-neutral accepted-Stop animation callback": [
+      {
+        "executionId": "36498c6e-eea2-4f96-a1ab-04cc9ce7d268",
+        "chatSessionId": "sess_8ced6d0c-b2c6-444f-b875-90363a6e3063",
+        "timestamp": 1794382130405
+      },
+      {
+        "executionId": "36498c6e-eea2-4f96-a1ab-04cc9ce7d268",
+        "chatSessionId": "sess_8ced6d0c-b2c6-444f-b875-90363a6e3063",
+        "timestamp": 1794382619468
+      },
+      {
+        "executionId": "36498c6e-eea2-4f96-a1ab-04cc9ce7d268",
+        "chatSessionId": "sess_8ced6d0c-b2c6-444f-b875-90363a6e3063",
+        "timestamp": 1794382703714
+      }
+    ],
+    "3.2 Make scheduler stop generation-safe": [
+      {
+        "executionId": "36498c6e-eea2-4f96-a1ab-04cc9ce7d268",
+        "chatSessionId": "sess_8ced6d0c-b2c6-444f-b875-90363a6e3063",
+        "timestamp": 1794382130426
+      },
+      {
+        "executionId": "36498c6e-eea2-4f96-a1ab-04cc9ce7d268",
+        "chatSessionId": "sess_8ced6d0c-b2c6-444f-b875-90363a6e3063",
+        "timestamp": 1794382800712
+      },
+      {
+        "executionId": "36498c6e-eea2-4f96-a1ab-04cc9ce7d268",
+        "chatSessionId": "sess_8ced6d0c-b2c6-444f-b875-90363a6e3063",
+        "timestamp": 1794383033018
+      }
+    ],
+    "3.3 Stop the scheduler before renderer restoration": [
+      {
+        "executionId": "36498c6e-eea2-4f96-a1ab-04cc9ce7d268",
+        "chatSessionId": "sess_8ced6d0c-b2c6-444f-b875-90363a6e3063",
+        "timestamp": 1794382130450
+      },
+      {
+        "executionId": "36498c6e-eea2-4f96-a1ab-04cc9ce7d268",
+        "chatSessionId": "sess_8ced6d0c-b2c6-444f-b875-90363a6e3063",
+        "timestamp": 1794383127425
+      },
+      {
+        "executionId": "36498c6e-eea2-4f96-a1ab-04cc9ce7d268",
+        "chatSessionId": "sess_8ced6d0c-b2c6-444f-b875-90363a6e3063",
+        "timestamp": 1794383269711
+      }
+    ],
+    "3.4 Wire the animation callback without changing source-specific Stop handlers": [
+      {
+        "executionId": "36498c6e-eea2-4f96-a1ab-04cc9ce7d268",
+        "chatSessionId": "sess_8ced6d0c-b2c6-444f-b875-90363a6e3063",
+        "timestamp": 1794382130472
+      },
+      {
+        "executionId": "36498c6e-eea2-4f96-a1ab-04cc9ce7d268",
+        "chatSessionId": "sess_8ced6d0c-b2c6-444f-b875-90363a6e3063",
+        "timestamp": 1794383366100
+      },
+      {
+        "executionId": "36498c6e-eea2-4f96-a1ab-04cc9ce7d268",
+        "chatSessionId": "sess_8ced6d0c-b2c6-444f-b875-90363a6e3063",
+        "timestamp": 1794383750491
+      },
+      {
+        "executionId": "6c89fe35-630e-4247-b2fe-bcf93d92b6a0",
+        "chatSessionId": "sess_8ced6d0c-b2c6-444f-b875-90363a6e3063",
+        "timestamp": 1794383896977
+      }
+    ],
+    "3.5 Re-run the bug-condition and preservation properties after the fix": [
+      {
+        "executionId": "36498c6e-eea2-4f96-a1ab-04cc9ce7d268",
+        "chatSessionId": "sess_8ced6d0c-b2c6-444f-b875-90363a6e3063",
+        "timestamp": 1794382130487
+      },
+      {
+        "executionId": "6c89fe35-630e-4247-b2fe-bcf93d92b6a0",
+        "chatSessionId": "sess_8ced6d0c-b2c6-444f-b875-90363a6e3063",
+        "timestamp": 1794383897086
+      },
+      {
+        "executionId": "6c89fe35-630e-4247-b2fe-bcf93d92b6a0",
+        "chatSessionId": "sess_8ced6d0c-b2c6-444f-b875-90363a6e3063",
+        "timestamp": 1794384294198
+      }
+    ],
+    "4. Checkpoint - Validate the complete bugfix": [
+      {
+        "executionId": "36498c6e-eea2-4f96-a1ab-04cc9ce7d268",
+        "chatSessionId": "sess_8ced6d0c-b2c6-444f-b875-90363a6e3063",
+        "timestamp": 1794382130505
+      },
+      {
+        "executionId": "6c89fe35-630e-4247-b2fe-bcf93d92b6a0",
+        "chatSessionId": "sess_8ced6d0c-b2c6-444f-b875-90363a6e3063",
+        "timestamp": 1794384390557
+      }
+    ],
+    "3. Implement the accepted-Stop animation lifecycle fix": [
+      {
+        "executionId": "6c89fe35-630e-4247-b2fe-bcf93d92b6a0",
+        "chatSessionId": "sess_8ced6d0c-b2c6-444f-b875-90363a6e3063",
+        "timestamp": 1794384294231
+      }
+    ]
+  }
+}
