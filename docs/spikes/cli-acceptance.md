@@ -381,3 +381,37 @@ advisories (`zod` through `@elgato/streamdeck`, runtime; `picomatch`,
 dev only), with no non-breaking fix; both are accepted and tracked. The
 security review found no high or medium issue, three low and five info
 findings, none fixed in this task. Details: `docs/security-review.md`.
+
+## CLI step 10: owner end-to-end test
+
+- Date: 2026-11-18
+- Kiro IDE: 1.4.215
+- kiro-cli: 3.4.0
+- iTerm2: 3.7.7
+- Stream Deck app: 7.6.1
+- Plugin commit: `a4a3520` or later (`59eb59d` is docs only)
+- Device: Stream Deck MK.2, classic 15 keys
+- Task 10.3, with the C1 deck part and C10 (see
+  `docs/spikes/phase2-cli-checks.md`).
+
+Owner result: every item passed after the owner reloaded the Kiro window.
+
+1. PASS. An IDE prompt drove the working screen, Stop released the deck,
+   and Stats and Sessions worked.
+2. PASS. Kiro CLI drawer: New Session opened a session.
+3. PASS. Live cards showed `WORKING`, blinked `APPROVE?` during a held
+   approval, and a hold to stop flashed `STOPPED`.
+4. PASS. Voice went `REC`, then `SEND`, then sent the dictated text.
+5. PASS. Compact worked.
+6. PASS. Tangent showed `↯` while in a tangent.
+7. PASS. The Model drawer worked.
+8. PASS. Past sessions filled the free slots and resumed on press.
+9. PASS. A pending CLI approval pulsed the home Kiro CLI key and the key
+   at `(2,3)` on the IDE working screen.
+10. PASS. The empty `Output:` hook block now appears once per CLI prompt,
+    not twice (C8 fix `a4a3520`).
+
+Owner follow-up: visual polish was requested (bigger session names and
+status lines, model card colors per model family, and distinct
+backgrounds for live cards, past cards and the pager). It is handled as a
+separate fix and is not part of this check.

@@ -86,6 +86,16 @@ Rules for each entry:
     Ctrl+C during a turn returned the card to idle. Details are in
     `docs/spikes/cli-acceptance.md`, section "CLI step 3: card states and
     animation".
+- Deck part, end-to-end (task 10.3):
+  - Date: 2026-11-18
+  - Kiro IDE version: 1.4.215
+  - kiro-cli version: 3.4.0
+  - Terminal version: iTerm2 3.7.7
+  - Plugin commit: `a4a3520` or later
+  - Result: PASS. Live cards showed `WORKING`, blinked `APPROVE?` during a
+    held approval, and a hold to stop flashed `STOPPED` and stopped the
+    turn. Details are in `docs/spikes/cli-acceptance.md`, section "CLI
+    step 10: owner end-to-end test".
 
 ## C2: tangent directory
 
@@ -389,16 +399,24 @@ Rules for each entry:
 
 ## C10: hardware
 
-- Status: pending
+- Status: done
 - Open question: none
 - Check: on the MK.2, confirm the card blink, the working strip, the home
   pulse and the Working_CLI_Key at `(2,3)`.
-- Date:
-- Kiro IDE version:
-- kiro-cli version:
-- Terminal version:
-- Steps:
-- Result:
+- Date: 2026-11-18 (Wed Nov 18 2026, +03)
+- Kiro IDE version: 1.4.215
+- kiro-cli version: 3.4.0
+- Terminal version: iTerm2 3.7.7
+- Steps: during the CLI step 10 end-to-end test (task 10.3, plugin commit
+  `a4a3520` or later, Stream Deck app 7.6.1), after reloading the Kiro
+  window, the owner ran CLI turns with a held approval while the Kiro CLI
+  drawer was open, while it was closed, and during IDE work.
+- Result: PASS. The card showed `WORKING` during a turn and blinked
+  `APPROVE?` during the held approval. With the drawer closed, the home
+  Kiro CLI key pulsed. During IDE work, the Working_CLI_Key pulsed at
+  `(2,3)` on the working screen. Details are in
+  `docs/spikes/cli-acceptance.md`, section "CLI step 10: owner end-to-end
+  test".
 
 ## C11: hold to stop
 
