@@ -155,7 +155,7 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - Tests: build with the chosen default succeeds and writes the tiles.
     - _Requirements: 13.3_
 
-- [ ] 8. Scene player
+- [x] 8. Scene player
   - [x] 8.1 Scene library
     - `scene/library.ts`: read `scenes.json`, lazily load tiles as data URIs, cache each once, `frameCount(mood)`, `tile(mood, row, col, frame)` with `sceneFrame` wrap, preload for all moods.
     - Tests: SC-1 wrap for any frame count of at least 1 and negative frames; each file read once (fake reader counts); missing tile returns `undefined`.
@@ -436,7 +436,7 @@ This plan implements `requirements.md` and `design.md` in two phases. Phase 1 en
     - Tests: a flow that throws never rejects the runner; each error class maps to the expected `FlowResult` and notification; a rejected promise inside a flow does not surface as an unhandled rejection.
     - _Requirements: 29.4, 29.7, 7.7_
 
-- [ ] 14. Prompt and snippet keys
+- [x] 14. Prompt and snippet keys
   - [x] 14.1 Catalogue
     - `catalogue/prompts.ts`: all texts from the reference for Ops, snippets, Commit, Start Spec, Understand Workspace and Go!; new texts for Review Changes, PR Description, Resolve Conflicts, Next Task and Update Spec marked `verified: false`; `fileContext: true` only for the nine Ops entries. The flag records only that the text refers to the open file and changes no keystroke; Ops texts name the file in words (for example "this file"), and a reference text that does not gets those words added and the change noted in the commit.
     - Tests: every `ActionId` in the Layout that is a prompt or snippet has a catalogue entry; exactly the nine Ops entries have `fileContext`; every `fileContext` entry's text contains the word "file"; the five new entries are `verified: false`.

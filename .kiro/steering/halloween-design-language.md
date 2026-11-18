@@ -25,5 +25,5 @@
 ## Open questions
 
 1. Crop or letterbox the 1024-wide frames to reach 5:3.
-2. Scenes for the CLI waiting-approval and error moods. None exist yet.
+2. Resolved (owner decision 2026-11-18): the CLI waiting-approval and error moods get no scenes.
 3. Final Go! art and art for the rest of the keys.

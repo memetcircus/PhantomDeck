@@ -65,8 +65,8 @@ The phases follow the "Delivery phases" section of `.kiro/specs/phantomdeck-core
 
 - Three moods: normal, worried and onfire. They follow session health (context usage and media count) read from Kiro session logs.
 - Health applies only while Kiro works.
-- Scenes exist for normal, worried and onfire. The approval and error moods have no scenes yet.
-- File-reference attachments do not count as media. Spike S6 (2026-11-12, Kiro 1.4.86) found that a Screenshot attachment added no item to the `images` array. See open question 7.
+- Scenes exist for normal, worried and onfire. The approval and error moods get no scenes (owner decision 2026-11-18).
+- File-reference attachments do not count as media. Spike S6 (2026-11-12, Kiro 1.4.86) found that a Screenshot attachment added no item to the `images` array. Accepted as is (open question 7).
 
 ## Scope
 
@@ -82,13 +82,14 @@ The phases follow the "Delivery phases" section of `.kiro/specs/phantomdeck-core
 
 ## Open questions
 
-1. Scenes for the CLI waiting-approval and error moods.
+1. Resolved (owner decision 2026-11-18): the CLI waiting-approval and error moods get no scenes.
 2. Whether drawers are in-app overlays (proposed) or Stream Deck profile pages. requirements.md treats them as overlays.
 3. Whether media keys are refused near the media limit. The old code defined a block at 90 segments but never enforced it.
 4. Resolved: all five Sessions shortcuts are verified on Kiro 1.4.178 with the chat focused (2026-11-13, `docs/kiro-shortcut-verification.md`).
 5. Node.js version and Stream Deck SDK patch version (see tech.md).
 6. Resolved: the CLI engine is v3 (normal since CLI 3.0), and ACP is not used (Model A).
-7. How media mood treats file-reference attachments (spike S6). Options: keep the current behavior and document it; add a verified attachment signal if Kiro exposes one; or change the mood design in an approved spec phase.
+7. Resolved (owner decision 2026-11-18): Screenshot file references do not count as Media. The code stays as it is and the README notes it.
 8. Phase 1 scope: approve the proposal in requirements.md (its Open Question 1), which puts the drawer engine into Phase 1.
 9. Resolved: the drawer stays shortcut-only (Requirement 25.7), and Close Session is a single press with no confirmation (owner decision, `docs/kiro-shortcut-verification.md`).
 10. Resolved: New Session uses Cmd+T (owner choice, verified on Kiro 1.4.178 with no file chip).
+11. Resolved (owner decision 2026-11-18): Kiro Crew and sub-agent sessions may open the IDE working screen through hooks or the turn watcher. There is no filter; this is accepted behavior.
