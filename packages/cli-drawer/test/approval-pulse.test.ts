@@ -340,7 +340,7 @@ describe("Approval_Pulse on the deck (R23, R24.1)", () => {
     t.handle.stop();
   });
 
-  it("working screen: (2,3) always shows the Kiro CLI key, pulses while waiting, and the press opens the drawer", async () => {
+  it("working screen: (0,0) always shows the Kiro CLI key, pulses while waiting, and the press opens the drawer", async () => {
     const t = deck();
     await t.poll();
     t.store.hookEvent({ type: "SUBMIT", id: "sess_ide" });
@@ -354,7 +354,7 @@ describe("Approval_Pulse on the deck (R23, R24.1)", () => {
     await t.poll();
     expect(t.sceneAtOpener()).toBe(false);
     expect(t.renderer.keyAnimator.isPlaying("home.kiro-cli")).toBe(true);
-    expect(OPENER_INDEX).toBe(13);
+    expect(OPENER_INDEX).toBe(0);
     expect(t.opener()).toContain(t.pulse[0]);
 
     t.store.press(OPENER);

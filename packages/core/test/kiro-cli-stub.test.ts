@@ -20,7 +20,7 @@ const options = { iconsDir: ICONS_DIR, flowIds: ACTION_IDS };
 const repoRoot = resolve(__dirname, "../../..");
 const BACK: Pos = { row: 0, col: 0 };
 const STUB: Pos = { row: 0, col: 1 };
-const OPENER: Pos = { row: 2, col: 3 };
+const OPENER: Pos = { row: 0, col: 0 };
 const IDLE_HOME = { mode: "idle", drawer: null } as const;
 const IDLE_CLI = { mode: "idle", drawer: "kiro-cli" } as const;
 
@@ -34,7 +34,7 @@ function storeSetup(contribute?: (registry: DrawerRegistry) => void) {
 
 describe("Kiro CLI reserved key and stub drawer (R27.1, R27.2)", () => {
   /** **Validates: Requirements 27.1** */
-  it("the home opener at (2,3) opens the kiro-cli drawer and is live in the shipped phase", () => {
+  it("the home opener at (0,0) opens the kiro-cli drawer and is live in the shipped phase", () => {
     const key = LAYOUT.home[posIndex(OPENER)] as KeyDef;
     expect(key).toMatchObject({ id: "home.kiro-cli", kind: "opener", opens: "kiro-cli" });
     expect(isKeyAvailable(key, PHASE)).toBe(true);

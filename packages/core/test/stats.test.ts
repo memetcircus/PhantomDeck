@@ -252,7 +252,8 @@ describe("Stats controller (R26.6, R26.8, R26.9)", () => {
     clock.t = 3000;
     store.hookEvent({ type: "SUBMIT", id: "sess_a" });
     store.hookEvent({ type: "STOP_HOOK", id: "sess_a" });
-    store.press(BACK);
+    // (0,0) is BACK only inside a drawer; on home it is the Kiro CLI opener.
+    if (store.getSnapshot().router.drawer !== null) store.press(BACK);
     open();
     expect(stats.values().context).toBe(40);
   });

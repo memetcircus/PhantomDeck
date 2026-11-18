@@ -12,8 +12,8 @@ Built for Kiroween 2026, category Costume Contest. Licensed under Apache-2.0.
 ## Screens
 
 - Home page with drawers. A drawer is a group of related actions, for example snippets, sessions or git.
-- While Kiro works, a working screen replaces any open page or drawer. In Phase 1 only the Stop key stays live. In Phase 2 the Sessions key also stays live, and the Kiro CLI key (2,3) stays live too.
-- CLI work never drives the home working screen, the ghost or Stats (29ae31d). The Kiro CLI key (2,3) stays live on the working screen (owner decision 2026-11-18) and pulses while a CLI approval is pending; that pulse is the only CLI effect there.
+- While Kiro works, a working screen replaces any open page or drawer. In Phase 1 only the Stop key stays live. In Phase 2 the Sessions key also stays live, and the Kiro CLI key (0,0) stays live too.
+- CLI work never drives the home working screen, the ghost or Stats (29ae31d). The Kiro CLI key (0,0) stays live on the working screen (owner decision 2026-11-18) and pulses while a CLI approval is pending; that pulse is the only CLI effect there.
 - When Kiro finishes, the deck returns to the home page.
 - The ghost mood animation plays as a full-deck scene.
 
@@ -54,12 +54,12 @@ The phases follow the "Delivery phases" section of `.kiro/specs/phantomdeck-core
 
 ## Kiro CLI drawer (phantomdeck-cli)
 
-- The home key at (2,3) opens the Kiro CLI drawer. It replaces the core Kiro CLI stub drawer.
+- The home key at (0,0) opens the Kiro CLI drawer (swapped with Screenshot, now at (2,3), owner decision 2026-11-18, so the always-live key sits in a corner of the working scene). It replaces the core Kiro CLI stub drawer.
 - Layout: BACK (0,0), New Session (0,1), Voice (1,0), Model (1,1), Compact (2,0), Tangent (2,1), and nine session slots in columns 2 to 4.
 - Slots hold live CLI session cards (idle, `WORKING`, `APPROVE?`), then past CLI sessions (dimmed, time badge). A press focuses the live tab or resumes the past session in a new window; the drawer stays open. A tangent adds its state to the parent card and has no card of its own.
 - Holding a `working` or `waiting` card for about 1 s sends one Ctrl+C (see Stop).
 - Model opens the Model drawer, a sub-page that lists the models of `--list-models` without the user's hidden models.
-- Live key: on the IDE working screen, (2,3) always shows the Kiro CLI key instead of its scene tile (owner decision 2026-11-18), so the CLI drawer can be used while the IDE works. It pulses while a CLI approval is pending. A press opens the drawer; BACK returns to the working screen. WORK_END still closes the drawer and returns home.
+- Live key: on the IDE working screen, (0,0) always shows the Kiro CLI key instead of its scene tile (owner decision 2026-11-18), so the CLI drawer can be used while the IDE works. It pulses while a CLI approval is pending. A press opens the drawer; BACK returns to the working screen. WORK_END still closes the drawer and returns home.
 - After a model card press, the Model drawer stays open and the outline moves to the chosen model (owner decision 2026-11-18).
 
 ## Ghost mood

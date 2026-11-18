@@ -216,7 +216,7 @@ A value that cannot be read shows `--`. The keys draw the values as text on the 
 
 ## Kiro CLI drawer
 
-The Kiro CLI key at row 2, column 3 of the home page opens the Kiro CLI drawer. The drawer works with the `kiro-cli` sessions you run yourself in iTerm2 or Terminal.app (Model A). It reads the session leases in `~/.kiro/session-leases/` and the session logs in `~/.kiro/sessions/`, and finds each session's tab by its tty. PhantomDeck starts no hidden Kiro session and does not use ACP. You answer approvals and type prompts in your own terminal.
+The Kiro CLI key at row 0, column 0 of the home page opens the Kiro CLI drawer. The drawer works with the `kiro-cli` sessions you run yourself in iTerm2 or Terminal.app (Model A). It reads the session leases in `~/.kiro/session-leases/` and the session logs in `~/.kiro/sessions/`, and finds each session's tab by its tty. PhantomDeck starts no hidden Kiro session and does not use ACP. You answer approvals and type prompts in your own terminal.
 
 Each feature below passed a check on the Stream Deck MK.2 with kiro-cli 3.3.0 or 3.4.0 and iTerm2 3.7.7. The results, with the items that were not covered, are in [docs/spikes/cli-acceptance.md](docs/spikes/cli-acceptance.md). Terminal.app was checked for focusing tabs only ([check C5](docs/spikes/phase2-cli-checks.md#c5-focus-by-tty-and-first-run-permissions)).
 
@@ -264,7 +264,7 @@ PhantomDeck types only these fixed inputs into a terminal tab: `/voice`, `/model
 
 ### Approval alert
 
-The Kiro CLI key at row 2, column 3 stays on the IDE working screen in place of its scene tile, so you can open the Kiro CLI drawer and work with your CLI sessions while the IDE works. When the IDE turn ends, the deck returns home and closes the drawer. While a CLI session waits for a tool approval, the key pulses, on the home page and on the working screen. Pressing it opens the drawer, and BACK returns to where you were. The deck never approves or denies. You answer in the terminal.
+The Kiro CLI key at row 0, column 0 stays on the IDE working screen in place of its scene tile, so you can open the Kiro CLI drawer and work with your CLI sessions while the IDE works. When the IDE turn ends, the deck returns home and closes the drawer. While a CLI session waits for a tool approval, the key pulses, on the home page and on the working screen. Pressing it opens the drawer, and BACK returns to where you were. The deck never approves or denies. You answer in the terminal.
 
 The alert needs the approval record that `kiro-cli` writes to its session log when it asks. In the "approve for me" mode most commands run without asking, so no record is written and no alert fires. The alert fires only when Kiro actually asks.
 

@@ -28,15 +28,16 @@ describe("LY-1: the real layout validates", () => {
 describe("positions match the requirement tables (R1.5)", () => {
   it("home page", () => {
     expect(grid(LAYOUT.home)).toEqual([
-      ["Screenshot", "Voice", "Snippets", "Kiro Ops", "Sessions"],
+      ["Kiro CLI", "Voice", "Snippets", "Kiro Ops", "Sessions"],
       ["Struct", "Git", "Specs", "Go!", "Ask Kiro"],
-      ["Term to Chat", "Stats", "Rec", "Kiro CLI", "Stop"],
+      ["Term to Chat", "Stats", "Rec", "Screenshot", "Stop"],
     ]);
   });
 
   it("home openers open the drawer of the same name", () => {
     const openers = LAYOUT.home.filter((k) => k.kind === "opener").map((k) => [k.label, k.opens]);
     expect(openers).toEqual([
+      ["Kiro CLI", "kiro-cli"],
       ["Snippets", "snippets"],
       ["Kiro Ops", "ops"],
       ["Sessions", "sessions"],
@@ -44,7 +45,6 @@ describe("positions match the requirement tables (R1.5)", () => {
       ["Specs", "specs"],
       ["Stats", "stats"],
       ["Rec", "rec"],
-      ["Kiro CLI", "kiro-cli"],
     ]);
   });
 
@@ -78,7 +78,7 @@ describe("positions match the requirement tables (R1.5)", () => {
 
   it("uses availableFrom 2 for Sessions, Stats and Kiro CLI content, and 1 for the rest of Phase 1", () => {
     const phase2 = (page: Page) => page.filter((k) => k.availableFrom === 2).map((k) => k.label);
-    expect(phase2(LAYOUT.home)).toEqual(["Sessions", "Stats", "Kiro CLI"]);
+    expect(phase2(LAYOUT.home)).toEqual(["Kiro CLI", "Sessions", "Stats"]);
     expect(phase2(LAYOUT.drawers.sessions)).toEqual(["New Session", "Previous Tab", "Next Tab", "Close Session", "Find in Chat"]);
     expect(phase2(LAYOUT.drawers.stats)).toHaveLength(4);
     expect(phase2(LAYOUT.drawers["kiro-cli"])).toEqual(["Kiro CLI"]);

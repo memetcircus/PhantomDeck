@@ -286,7 +286,7 @@ const back = key({ id: 'back', label: 'Back', kind: 'back', art: 'back', availab
 
 export const LAYOUT = {
   home: [
-    action('home.screenshot', 'Screenshot', 'screenshot', { art: 'screenshot' }),
+    opener('home.kiro-cli', 'Kiro CLI', 'kiro-cli', { art: 'kiro_cli', phase: 2 }),  // swapped with Screenshot (now row 2, col 3), 2026-11-18
     action('home.voice', 'Voice', 'voice'),
     opener('home.snippets', 'Snippets', 'snippets'),
     opener('home.ops', 'Kiro Ops', 'ops'),

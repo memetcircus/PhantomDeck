@@ -1,5 +1,5 @@
 /**
- * Approval_Pulse on the Kiro CLI opener at (2,3) (R23; design "Approval_Pulse").
+ * Approval_Pulse on the Kiro CLI opener at (0,0) (R23; design "Approval_Pulse").
  *
  * - Each change of the watcher's `waiting` flag calls
  *   `alert(waiting)` once (the plugin binds it to `host.setAlert('kiro-cli', on)`),

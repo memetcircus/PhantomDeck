@@ -92,9 +92,9 @@ Home page (`>` opens a drawer):
 
 | Row \ Col | 0 | 1 | 2 | 3 | 4 |
 |---|---|---|---|---|---|
-| 0 | Screenshot | Voice | Snippets > | Kiro Ops > | Sessions > |
+| 0 | Kiro CLI > | Voice | Snippets > | Kiro Ops > | Sessions > |
 | 1 | Struct | Git > | Specs > | Go! | Ask Kiro |
-| 2 | Term to Chat | Stats > | Rec > | Kiro CLI > | Stop |
+| 2 | Term to Chat | Stats > | Rec > | Screenshot | Stop |
 
 Drawers (BACK is at `(0,0)` in all; slots not listed are `empty`):
 
@@ -255,7 +255,7 @@ Note: `new_session.png` exists, so the Sessions drawer's New Session key uses ar
 
 1. WHEN Kiro starts working, THE Deck SHALL leave the open page or drawer and show the working screen.
 2. THE working screen SHALL play the current Mood scene across all 15 positions except Live keys.
-3. THE Live keys SHALL be Sessions at `(0,4)` and Stop at `(2,4)`, shown with their normal icons. In Phase 1 only Stop is live, because the Sessions drawer ships in Phase 2, and the Sessions position shows its scene tile. A contributed drawer that alerts (extension X5) SHALL make its home opener a third live key while the alert lasts. `phantomdeck-cli` keeps its alert on at all times (owner decision 2026-11-18), so the Kiro CLI opener at `(2,3)` is always live on the working screen and pulses only during a pending CLI approval. A press opens the drawer and BACK returns to the working screen. The rule of exactly two `excludeFromAnimation` keys is unchanged.
+3. THE Live keys SHALL be Sessions at `(0,4)` and Stop at `(2,4)`, shown with their normal icons. In Phase 1 only Stop is live, because the Sessions drawer ships in Phase 2, and the Sessions position shows its scene tile. A contributed drawer that alerts (extension X5) SHALL make its home opener a third live key while the alert lasts. `phantomdeck-cli` keeps its alert on at all times (owner decision 2026-11-18), so the Kiro CLI opener at `(0,0)` is always live on the working screen and pulses only during a pending CLI approval. A press opens the drawer and BACK returns to the working screen. The rule of exactly two `excludeFromAnimation` keys is unchanged.
 4. WHEN a non-live key is pressed on the working screen, THE Deck SHALL ignore the press, and SHALL NOT send any keystroke or prompt.
 5. WHEN Sessions is pressed on the working screen (Phase 2), THE Deck SHALL open the Sessions drawer with all its keys live and the scene suspended.
 6. WHEN Kiro becomes idle, THE Deck SHALL stop the scene, restore every key and show the home page.
@@ -572,7 +572,7 @@ Candidates (declared bindings, macOS, from `kiro.kiro-agent/package.json` 1.4.86
 
 #### Acceptance Criteria
 
-1. THE home page SHALL contain the Kiro CLI opener at `(2,3)`.
+1. THE home page SHALL contain the Kiro CLI opener at `(0,0)` (swapped with Screenshot, owner decision 2026-11-18). On home, `(0,0)` is not BACK; BACK at `(0,0)` exists only in drawers.
 2. WHEN it is pressed, THE Router SHALL open a stub drawer with BACK at `(0,0)` and one placeholder key at `(0,1)`.
 3. THE core SHALL contain no ACP code, no `kiro-cli` process, no approval logic and no cancel.
 4. THE drawer contribution mechanism of Requirement 4.10 SHALL be the only way `phantomdeck-cli` replaces the stub.

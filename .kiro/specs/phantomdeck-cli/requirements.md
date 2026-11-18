@@ -33,10 +33,10 @@ Out of scope on purpose: a deck-owned `kiro-cli acp` session (ACP is deferred an
 - **CLI_Package**: the code of this spec. It lives outside `packages/core`. Its package name and location are set in design.
 - **DrawerRegistry**: the Core component with `contribute(id, page)` and `setAutoClose(id, predicate)` (core design, "Extension points for `phantomdeck-cli`").
 - **Automation_Layer**: the Core interface for keystrokes, frontmost-app queries, notifications, AppleScript calls and child processes (core Requirement 29.1). Tests inject a mock.
-- **Kiro_CLI_Drawer**: the drawer with id `kiro-cli`, opened by the home key at `(2,3)`.
+- **Kiro_CLI_Drawer**: the drawer with id `kiro-cli`, opened by the home key at `(0,0)`.
 - **Model_Drawer**: the drawer opened by the Model key of the Kiro_CLI_Drawer.
-- **Home_CLI_Key**: the home opener key at `(2,3)` that opens the Kiro_CLI_Drawer.
-- **Working_CLI_Key**: the same Kiro CLI key, with the same key id and art, shown at `(2,3)` on the IDE working screen while a Waiting_Session exists. It is not a new key. At other times `(2,3)` on the working screen shows its scene tile.
+- **Home_CLI_Key**: the home opener key at `(0,0)` that opens the Kiro_CLI_Drawer.
+- **Working_CLI_Key**: the same Kiro CLI key, with the same key id and art, shown at `(0,0)` on the IDE working screen while a Waiting_Session exists. It is not a new key. At other times `(0,0)` on the working screen shows its scene tile.
 - **Working_Screen**: the Core IDE working screen (core Requirement 5), which plays the mood scene over the deck.
 - **Lease**: a JSON file `~/.kiro/session-leases/<name>.lease` with the keys `v`, `pid`, `parentPid`, `instanceId`, `hostId`, `acquiredAt`, `token` and `clientName`.
 - **CLI_Lease**: a Lease whose `clientName` equals `kiro-cli`.
@@ -67,7 +67,7 @@ Out of scope on purpose: a deck-owned `kiro-cli acp` session (ACP is deferred an
 - **Fixed_Command**: one of `/voice`, `/compact`, `/tangent` and `/model <model id>`, each followed by Enter, or a single Enter as the Voice stop step.
 - **Model_Id**: the `model_id` string of one item of `kiro-cli chat --list-models -f json`.
 - **Model_Catalogue**: the parsed list of models from that command, in its output order.
-- **Approval_Pulse**: the soft brightness animation of the Kiro CLI key at `(2,3)` (Home_CLI_Key or Working_CLI_Key), eight frames per cycle (values in design).
+- **Approval_Pulse**: the soft brightness animation of the Kiro CLI key at `(0,0)` (Home_CLI_Key or Working_CLI_Key), eight frames per cycle (values in design).
 - **Core_Change**: a change to `phantomdeck-core` that this spec needs, approved by the owner on 2026-11-14, implemented in this spec's tasks after design, and recorded as a core spec deviation in `docs/spec-deviations.md`.
 - **Native_Notification**: a user-visible macOS notification sent through the Automation_Layer.
 - **Hold_Threshold**: 1000 ms.
@@ -407,22 +407,22 @@ Kiro_CLI_Drawer layout:
 
 **User Story:** As a user, I want the Kiro CLI key to pulse while any CLI session waits for approval, so that I notice it from across the desk, also while the IDE works.
 
-The alert is a visual effect on the existing Kiro CLI key position `(2,3)`. It adds no new key (owner decision, 2026-11-14).
+The alert is a visual effect on the existing Kiro CLI key. It adds no new key (owner decision, 2026-11-14). The key sits at `(0,0)`, swapped with Screenshot on 2026-11-18 (owner decision), so that the always-live key sits in a corner of the working scene.
 
 #### Acceptance Criteria
 
 1. WHILE at least one Waiting_Session exists and the home page is shown, THE Home_CLI_Key SHALL play the Approval_Pulse.
-2. WHEN no Waiting_Session exists, THE Kiro CLI key at `(2,3)` SHALL stop the Approval_Pulse within one poll interval of Requirement 6.9, and SHALL show its normal art on the home page.
+2. WHEN no Waiting_Session exists, THE Kiro CLI key at `(0,0)` SHALL stop the Approval_Pulse within one poll interval of Requirement 6.9, and SHALL show its normal art on the home page.
 3. WHEN the Home_CLI_Key is pressed, THE Core SHALL open the Kiro_CLI_Drawer, with or without a running Approval_Pulse.
 4. WHEN an Open_Approval is written to `messages.jsonl` of a Live_CLI_Session with an Open_Turn, THE Approval_Pulse SHALL start within two poll intervals of Requirement 6.9.
-5. WHILE the Working_Screen is shown, THE Core SHALL show the Working_CLI_Key at `(2,3)` in place of the scene tile and exclude that position from the scene animation, so that the Kiro_CLI_Drawer can be used while the IDE works (owner decision 2026-11-18). WHILE at least one Waiting_Session exists, the Working_CLI_Key SHALL play the Approval_Pulse (Core_Change, Requirement 31.5).
+5. WHILE the Working_Screen is shown, THE Core SHALL show the Working_CLI_Key at `(0,0)` in place of the scene tile and exclude that position from the scene animation, so that the Kiro_CLI_Drawer can be used while the IDE works (owner decision 2026-11-18). WHILE at least one Waiting_Session exists, the Working_CLI_Key SHALL play the Approval_Pulse (Core_Change, Requirement 31.5).
 6. WHILE the Working_Screen is shown and no Waiting_Session exists, THE Working_CLI_Key SHALL show its normal art with no pulse.
 7. WHEN the Working_CLI_Key is pressed, THE Core SHALL open the Kiro_CLI_Drawer from the Working_Screen, and BACK in the Kiro_CLI_Drawer SHALL return as in Requirement 25.1.
 8. WHEN the last Waiting_Session leaves the Card_State `waiting` while the Working_Screen is shown, THE Working_CLI_Key SHALL stop the Approval_Pulse and show its normal art within one poll interval of Requirement 6.9.
 9. THE Approval_Pulse SHALL fire only when the CLI writes an Open_Approval. In "approve for me" mode no alert fires (Open Question 6).
 10. THE CLI_Package SHALL count a Live_CLI_Session as a Waiting_Session for the Home_CLI_Key and the Working_CLI_Key also when only an Open_Approval of one of its Tangent_Childs gives that Live_CLI_Session the Card_State `waiting` (Requirement 7.13).
 11. WHEN an Open_Approval is written to the `messages.jsonl` of a Tangent_Child with an Open_Turn, THE Approval_Pulse SHALL start within two poll intervals of Requirement 6.9.
-12. WHEN the last Open_Approval of every member of every Session_Group is resolved, THE Kiro CLI key at `(2,3)` SHALL stop the Approval_Pulse as in criteria 2 and 8.
+12. WHEN the last Open_Approval of every member of every Session_Group is resolved, THE Kiro CLI key at `(0,0)` SHALL stop the Approval_Pulse as in criteria 2 and 8.
 
 ### Requirement 24: CLI work stays off the IDE screens
 

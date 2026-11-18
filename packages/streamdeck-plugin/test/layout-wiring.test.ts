@@ -18,7 +18,7 @@ import type { KeyDef, Page, Pos, SceneLibrary } from "@phantomdeck/core";
 import { createLayoutRenderer } from "../src/layout-wiring";
 
 const ICONS_DIR = join(dirname(fileURLToPath(import.meta.url)), "../../../assets/icons");
-const OPENER: Pos = { row: 2, col: 3 };
+const OPENER: Pos = { row: 0, col: 0 };
 const CONTRIBUTED: Pos = { row: 0, col: 1 };
 const CONTRIBUTED_ID = "kiro-cli.test-contributed";
 

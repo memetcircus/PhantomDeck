@@ -38,7 +38,7 @@ export function sessionsKey(
 export const LAYOUT: Layout = {
   home: [
     // Row 0
-    action("home.screenshot", "Screenshot", "screenshot", { art: "screenshot" }),
+    opener("home.kiro-cli", "Kiro CLI", "kiro-cli", { art: "kiro_cli", ...PHASE_2 }),
     action("home.voice", "Voice", "voice", { art: "voice" }),
     opener("home.snippets", "Snippets", "snippets", { art: "snippets" }),
     opener("home.ops", "Kiro Ops", "ops", { art: "kiro_ops" }),
@@ -53,7 +53,7 @@ export const LAYOUT: Layout = {
     action("home.term-to-chat", "Term to Chat", "term-to-chat", { art: "term_to_chat" }),
     opener("home.stats", "Stats", "stats", { art: "stats", ...PHASE_2 }),
     opener("home.rec", "Rec", "rec", { art: "rec" }),
-    opener("home.kiro-cli", "Kiro CLI", "kiro-cli", { art: "kiro_cli", ...PHASE_2 }),
+    action("home.screenshot", "Screenshot", "screenshot", { art: "screenshot" }),
     action("home.stop", "Stop", "stop", { art: "stop", excludeFromAnimation: true }),
   ],
   drawers: {

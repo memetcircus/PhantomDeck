@@ -393,7 +393,8 @@ describe("multiple sessions: store-level property (R10)", () => {
               if (!wasWorking && drawer === null) drawer = "git";
               break;
             case "BACK":
-              store.press({ row: 0, col: 0 });
+              // (0,0) is BACK only inside a drawer; on home it is the Kiro CLI opener.
+              if (store.getSnapshot().router.drawer !== null) store.press({ row: 0, col: 0 });
               if (!wasWorking && drawer === "git") drawer = null;
               break;
           }
