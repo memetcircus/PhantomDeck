@@ -9,7 +9,7 @@ import {
   Unknown,
   type ExecutableResolver,
 } from "@phantomdeck/core";
-import { MacAutomation, type ExecFile } from "../src/mac-automation";
+import { MacAutomation, PASTEBOARD_MAX_BUFFER, SCRIPT_MAX_BUFFER, type ExecFile, type ExecOptions } from "../src/mac-automation";
 
 const DIR = "/scripts/jxa";
 
@@ -46,7 +46,7 @@ describe("MacAutomation", () => {
     await auto.pressShortcut({ key: "d", modifiers: ["ctrl", "opt"] });
     expect(calls).toEqual([
       {
-        file: "osascript",
+        file: "/usr/bin/osascript",
         args: ["-l", "JavaScript", "/scripts/jxa/keystroke.js", "char", "d", "control", "option"],
       },
     ]);
@@ -123,7 +123,7 @@ describe("MacAutomation", () => {
     const message = "it's `done` $(whoami)";
     await auto.notify(title, message);
     expect(calls).toHaveLength(1);
-    expect(calls[0]!.file).toBe("osascript");
+    expect(calls[0]!.file).toBe("/usr/bin/osascript");
     expect(calls[0]!.args).toEqual(["-l", "JavaScript", "/scripts/jxa/notify.js", title, message]);
     expect(calls[0]!.args[2]).not.toContain(message);
   });
@@ -171,7 +171,7 @@ describe("MacAutomation", () => {
     const { auto, calls } = setup(ok("Long"));
     await expect(auto.chooseScreenRecordMode()).resolves.toBe("long");
     expect(calls).toEqual([
-      { file: "osascript", args: ["-l", "JavaScript", "/scripts/jxa/screen-record-dialog.js"] },
+      { file: "/usr/bin/osascript", args: ["-l", "JavaScript", "/scripts/jxa/screen-record-dialog.js"] },
     ]);
   });
 
@@ -307,7 +307,7 @@ describe("MacAutomation", () => {
     });
     await auto.presentPng("/private/phantomdeck-qr-a/phone-rec-upload.png");
     expect(calls).toEqual([{
-      file: "open",
+      file: "/usr/bin/open",
       args: ["-a", "Preview", "/private/phantomdeck-qr-a/phone-rec-upload.png"],
     }]);
   });
@@ -322,7 +322,7 @@ describe("MacAutomation", () => {
   it("reads LocalHostName with scutil through an argument array", async () => {
     const { auto, calls } = setup(ok("Phantom-Mac\n"));
     await expect(auto.localHostName()).resolves.toBe("Phantom-Mac");
-    expect(calls).toEqual([{ file: "scutil", args: ["--get", "LocalHostName"] }]);
+    expect(calls).toEqual([{ file: "/usr/sbin/scutil", args: ["--get", "LocalHostName"] }]);
   });
 
   it("treats a failed scutil lookup as an unavailable hostname", async () => {
@@ -511,5 +511,33 @@ describe("MacAutomation screenshot capture", () => {
     } finally {
       await rm(output.folder, { recursive: true, force: true });
     }
+  });
+});
+
+describe("MacAutomation output caps", () => {
+  const record = () => {
+    const calls: { file: string; options: ExecOptions | undefined }[] = [];
+    const execFile: ExecFile = async (file, _args, options) => {
+      calls.push({ file, options });
+      return { stdout: "", stderr: "" };
+    };
+    return { calls, auto: new MacAutomation({ execFile, scriptsDir: "/scripts/jxa" }) };
+  };
+  it("uses a small cap for status scripts, open and scutil", async () => {
+    const { auto, calls } = record();
+    await auto.notify("t", "m");
+    await auto.presentPng("/tmp/a.png");
+    await auto.localHostName();
+    expect(calls.map((c) => c.options?.maxBuffer)).toEqual([SCRIPT_MAX_BUFFER, SCRIPT_MAX_BUFFER, SCRIPT_MAX_BUFFER]);
+    expect(SCRIPT_MAX_BUFFER).toBeLessThanOrEqual(1024 * 1024);
+  });
+  it("keeps the large cap only for pasteboard snapshot, restore and text read", async () => {
+    const { auto, calls } = record();
+    await auto.pasteboard.readText();
+    await auto.pasteboard.snapshot().catch(() => undefined);
+    await auto.pasteboard.writeText("x");
+    expect(calls[0]!.options?.maxBuffer).toBe(PASTEBOARD_MAX_BUFFER);
+    expect(calls[1]!.options?.maxBuffer).toBe(PASTEBOARD_MAX_BUFFER);
+    expect(calls[2]!.options?.maxBuffer).toBe(SCRIPT_MAX_BUFFER);
   });
 });

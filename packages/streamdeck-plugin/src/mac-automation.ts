@@ -34,14 +34,29 @@ export interface ExecOptions {
   input?: string;
   /** Maximum runtime for commands that wait for user interaction. */
   timeout?: number;
+  /** Output cap in bytes for stdout and stderr each. Defaults to DEFAULT_MAX_BUFFER. */
+  maxBuffer?: number;
 }
+/** Absolute paths of the fixed macOS tools. Never resolved through PATH. */
+export const OSASCRIPT = "/usr/bin/osascript";
+export const OPEN = "/usr/bin/open";
+export const SCUTIL = "/usr/sbin/scutil";
+/** Small default cap: osascript, open, scutil, sips, screencapture and system_profiler print little. */
+export const DEFAULT_MAX_BUFFER = 1024 * 1024;
+/** Cap for scripts that emit status text only (keystroke, activate, frontmost, notify, dialog, writes). */
+export const SCRIPT_MAX_BUFFER = 64 * 1024;
+/**
+ * Large cap kept only for the pasteboard snapshot, restore and text read. A snapshot serializes every
+ * pasteboard item (images, files, rich text) as base64 on stdout, which can be tens of MiB.
+ */
+export const PASTEBOARD_MAX_BUFFER = 256 * 1024 * 1024;
 export type ExecFile = (file: string, args: string[], options?: ExecOptions) => Promise<ExecResult>;
 export const defaultExecFile: ExecFile = (file, args, options) =>
   new Promise((resolve, reject) => {
     const child = nodeExecFile(
       file,
       args,
-      { encoding: "utf8", timeout: options?.timeout ?? 15_000, maxBuffer: 256 * 1024 * 1024 },
+      { encoding: "utf8", timeout: options?.timeout ?? 15_000, maxBuffer: options?.maxBuffer ?? DEFAULT_MAX_BUFFER },
       (error, stdout, stderr) => {
         if (error) {
           const code = (error as { code?: unknown }).code;
@@ -99,19 +114,19 @@ function reportHasAudioInput(value: unknown): boolean {
 export class MacAutomation implements AutomationPort {
   readonly pasteboard: Pasteboard = {
     snapshot: async () => {
-      const out = await this.runScript("pb-snapshot.js", [], { raw: true });
+      const out = await this.runScript("pb-snapshot.js", [], { raw: true, maxBuffer: PASTEBOARD_MAX_BUFFER });
       // Validate and canonicalize so a broken capture can never be restored later.
       return { kind: "pasteboard-snapshot", data: serializeSnapshot(deserializeSnapshot(out)) };
     },
     restore: async (s) => {
       if (typeof s.data !== "string") throw new Error("Invalid pasteboard snapshot");
       deserializeSnapshot(s.data);
-      await this.runScript("pb-restore.js", [], { input: s.data });
+      await this.runScript("pb-restore.js", [], { input: s.data, maxBuffer: PASTEBOARD_MAX_BUFFER });
     },
     writeText: async (text) => {
       await this.runScript("pb-write-text.js", [], { input: text });
     },
-    readText: () => this.runScript("pb-read-text.js", [], { raw: true }),
+    readText: () => this.runScript("pb-read-text.js", [], { raw: true, maxBuffer: PASTEBOARD_MAX_BUFFER }),
     writeFileRefs: async (paths) => {
       await this.runScript("pb-write-file-refs.js", paths);
     },
@@ -134,13 +149,13 @@ export class MacAutomation implements AutomationPort {
   private async runScript(
     script: string,
     args: string[],
-    opts: { input?: string; raw?: boolean } = {},
+    opts: { input?: string; raw?: boolean; maxBuffer?: number } = {},
   ): Promise<string> {
     try {
       const { stdout } = await this.exec(
-        "osascript",
+        OSASCRIPT,
         ["-l", "JavaScript", join(this.scriptsDir, script), ...args],
-        opts.input !== undefined ? { input: opts.input } : undefined,
+        { ...(opts.input !== undefined ? { input: opts.input } : {}), maxBuffer: opts.maxBuffer ?? SCRIPT_MAX_BUFFER },
       );
       return opts.raw ? stdout.replace(/\n$/, "") : stdout.trim();
     } catch (e) {
@@ -197,7 +212,7 @@ export class MacAutomation implements AutomationPort {
 
   async presentPng(path: string): Promise<void> {
     try {
-      await this.exec("open", ["-a", "Preview", path]);
+      await this.exec(OPEN, ["-a", "Preview", path], { timeout: 10_000, maxBuffer: SCRIPT_MAX_BUFFER });
     } catch {
       throw new QrPresentationError();
     }
@@ -205,7 +220,7 @@ export class MacAutomation implements AutomationPort {
 
   async localHostName(): Promise<string | undefined> {
     try {
-      const result = await this.exec("scutil", ["--get", "LocalHostName"]);
+      const result = await this.exec(SCUTIL, ["--get", "LocalHostName"], { timeout: 5_000, maxBuffer: SCRIPT_MAX_BUFFER });
       return result.stdout.trim() || undefined;
     } catch {
       return undefined;

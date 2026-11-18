@@ -211,16 +211,21 @@ No high or medium finding.
   `execFile` resolves them through `PATH`. The cli-drawer uses
   `/usr/bin/osascript`. Exploiting this needs write access to a `PATH`
   directory, which already means local code execution.
-- Proposal: use `/usr/bin/osascript`, `/usr/bin/open` and
-  `/usr/sbin/scutil`. A small `fix:` task; not applied here.
+- Status: fixed in commit "fix: use absolute system tool paths and smaller
+  output caps". `mac-automation.ts` now starts `/usr/bin/osascript`,
+  `/usr/bin/open` and `/usr/sbin/scutil`. The other system tools
+  (`screencapture`, `system_profiler`, `sips`) already used absolute paths;
+  `ffmpeg` and `ffprobe` go through the executable resolver.
 
 ### F2 (low): one large output cap for every plugin child
 
 - Where: `packages/streamdeck-plugin/src/mac-automation.ts:44`.
 - Every plugin child gets a 256 MiB output cap. Only the pasteboard
   snapshot can need that much; the other calls print a few bytes.
-- Proposal: pass a small cap (for example 64 KiB) for every call except
-  `pb-snapshot.js`. Not applied.
+- Status: fixed in the same commit. Status scripts, `open` and `scutil` get
+  64 KiB; other calls default to 1 MiB. The 256 MiB cap stays only for
+  `pb-snapshot.js`, `pb-restore.js` and `pb-read-text.js`, which move the
+  whole pasteboard as text.
 
 ### F3 (low): stable receiver token over plain HTTP
 
@@ -276,11 +281,8 @@ No high or medium finding.
 - Proposal: recheck `npm audit` after each Elgato SDK or `picomatch`
   release.
 
-## Fixes proposed, not applied
+## Fixes proposed, not applied (F1 and F2 are fixed)
 
-- F1: absolute paths for `osascript`, `open`, `scutil` in
-  `mac-automation.ts`.
-- F2: per-call output caps in `mac-automation.ts`.
 - F3: owner decision on token rotation and a minimum configured token
   length.
 
