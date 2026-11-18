@@ -384,14 +384,15 @@ describe("Model key and Model_Drawer flows (R19, R20)", () => {
     expect(t.calls).toHaveLength(1);
   });
 
-  it("a card press sends `/model <id>` and returns to the drawer with closeSub", async () => {
+  it("a card press sends `/model <id>`, stays in the sub-page and outlines the chosen card", async () => {
     const t = setup({ modelId: null });
     await t.open();
     expect(await t.drawer.onPress(card(2), t.nav)).toEqual({ feedback: "ok" });
     expect(t.sendFixed).toHaveBeenCalledTimes(1);
     expect(t.sendFixed.mock.calls[0]![0]).toEqual({ name: "model", id: "m-1" });
-    expect(t.nav.closeSub).toHaveBeenCalledTimes(1);
+    expect(t.nav.closeSub).not.toHaveBeenCalled();
     expect(t.nav.close).not.toHaveBeenCalled();
+    expect(t.model.state().current).toBe("m-1");
   });
 
   it("a guard failure sends nothing, notifies and stays in the sub-page", async () => {

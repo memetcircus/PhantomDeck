@@ -553,7 +553,8 @@ describe("Only Fixed_Commands are typed", () => {
             expect(lastOutcome).not.toBeNull();
             outcome = lastOutcome!;
             // Back to the drawer page only on a passing send (R19.8, R19.9).
-            expect(subClosed - subBefore).toBe(outcome.kind === "sent" ? 1 : 0);
+            // The Model sub-page stays open after a send (owner decision 2026-11-18).
+            expect(subClosed - subBefore).toBe(0);
             if (outcome.kind === "sent") modelTypedAtAll++;
             if (pendingFor !== null) expect(outcome.kind === "sent" && outcome.sessionId === pendingFor).toBe(false);
           } else if (action.kind === "press" && action.keyId === CLI_KEY.tangent) {

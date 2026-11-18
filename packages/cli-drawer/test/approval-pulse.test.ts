@@ -340,13 +340,15 @@ describe("Approval_Pulse on the deck (R23, R24.1)", () => {
     t.handle.stop();
   });
 
-  it("working screen: (2,3) shows the pulsing key while waiting and the scene tile after; the press opens the drawer", async () => {
+  it("working screen: (2,3) always shows the Kiro CLI key, pulses while waiting, and the press opens the drawer", async () => {
     const t = deck();
     await t.poll();
     t.store.hookEvent({ type: "SUBMIT", id: "sess_ide" });
     t.workSpies[0]!.mockClear();
     t.opener();
-    expect(t.sceneAtOpener()).toBe(true);
+    // The opener is live on the Working_Screen with no approval (owner decision 2026-11-18).
+    expect(t.sceneAtOpener()).toBe(false);
+    expect(t.renderer.keyAnimator.isPlaying("home.kiro-cli")).toBe(false);
 
     t.append(PARENT_LOG, turnStart, pending("w"));
     await t.poll();
@@ -364,10 +366,11 @@ describe("Approval_Pulse on the deck (R23, R24.1)", () => {
 
     t.append(PARENT_LOG, resolved("w"));
     await t.poll();
-    expect(t.sceneAtOpener()).toBe(true);
+    expect(t.sceneAtOpener()).toBe(false);
     expect(t.renderer.keyAnimator.isPlaying("home.kiro-cli")).toBe(false);
     const after = t.opener();
-    expect(after.every((img) => !t.pulse.includes(img) && img !== "home.kiro-cli:true")).toBe(true);
+    expect(after.some((img) => t.pulse.includes(img))).toBe(false);
+    expect(after.at(-1)).toBe("home.kiro-cli:true");
     for (const spy of t.workSpies) expect(spy).not.toHaveBeenCalled();
     t.handle.stop();
   });
@@ -387,7 +390,8 @@ describe("Approval_Pulse on the deck (R23, R24.1)", () => {
     t.append(CHILD_LOG, resolved("c"));
     await t.poll();
     expect(t.renderer.keyAnimator.isPlaying("home.kiro-cli")).toBe(false);
-    expect(t.store.getSnapshot().router.alerts ?? []).toEqual([]);
+    // The opener stays live on the Working_Screen; only the pulse follows the approval.
+    expect(t.store.getSnapshot().router.alerts).toEqual(["kiro-cli"]);
     expect(t.store.getSnapshot().router.mode).toBe("idle");
     t.handle.stop();
   });
@@ -414,7 +418,8 @@ describe("Approval_Pulse on the deck (R23, R24.1)", () => {
     await t.poll();
     expect(t.handle.watcher!.snapshot().waiting).toBe(false);
     expect(t.renderer.keyAnimator.isPlaying("home.kiro-cli")).toBe(false);
-    expect(t.store.getSnapshot().router.alerts ?? []).toEqual([]);
+    // The opener stays live on the Working_Screen; only the pulse follows the approval.
+    expect(t.store.getSnapshot().router.alerts).toEqual(["kiro-cli"]);
     t.handle.stop();
   });
 });

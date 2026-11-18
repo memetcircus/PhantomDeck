@@ -253,7 +253,7 @@ Hold a `WORKING` or `APPROVE?` card for about 1 second to stop that turn. The de
 - **Voice** cycles through three presses. Press 1 types `/voice` and Enter and shows `REC`. Press 2 sends Enter, which stops recording and leaves your dictated text unsent, and shows `SEND`. Press 3 sends Enter, which submits your own dictated text. PhantomDeck never types prompt text. If macOS reports no microphone, press 1 types nothing and shows a notification instead (not checked on the deck, because the test Mac has a built-in microphone).
 - **Compact** types `/compact` and Enter. Kiro compacts at once with no confirmation.
 - **Tangent** types `/tangent` and Enter. The key shows `↯ TANGENT` while the tangent is on, and shows the tangent's working strip and approval blink. The flag follows the deck's own presses. If you type `/tangent` by hand, the key catches up when the next turn starts. Entering or leaving a tangent by hand without sending a prompt leaves no trace on disk, so the key can be wrong until then.
-- **Model** opens the Model drawer. It lists the models from `kiro-cli chat --list-models -f json`, outlines the current model, and pages with Up and Down. Models you hid with `/model edit` are left out; the current model always shows. A model card types `/model <id>` and Enter, then returns to the Kiro CLI drawer.
+- **Model** opens the Model drawer. It lists the models from `kiro-cli chat --list-models -f json`, outlines the current model, and pages with Up and Down. Models you hid with `/model edit` are left out; the current model always shows. A model card types `/model <id>` and Enter, and the Model drawer stays open with the outline on the new model. BACK returns to the Kiro CLI drawer.
 - While Voice shows `SEND`, Compact and Tangent type nothing and ask you to send or clear the dictated text first.
 
 Command keys type into the session whose tab is in front. If no `kiro-cli` tab is in front, they bring the most recently active session's tab to the front first.
@@ -264,11 +264,11 @@ PhantomDeck types only these fixed inputs into a terminal tab: `/voice`, `/model
 
 ### Approval alert
 
-While a CLI session waits for a tool approval, the Kiro CLI key at row 2, column 3 pulses on the home page. On the IDE working screen, the same key replaces the scene tile at that position until the approval is answered. Pressing it opens the drawer, and BACK returns to where you were. The deck never approves or denies. You answer in the terminal.
+The Kiro CLI key at row 2, column 3 stays on the IDE working screen in place of its scene tile, so you can open the Kiro CLI drawer and work with your CLI sessions while the IDE works. When the IDE turn ends, the deck returns home and closes the drawer. While a CLI session waits for a tool approval, the key pulses, on the home page and on the working screen. Pressing it opens the drawer, and BACK returns to where you were. The deck never approves or denies. You answer in the terminal.
 
 The alert needs the approval record that `kiro-cli` writes to its session log when it asks. In the "approve for me" mode most commands run without asking, so no record is written and no alert fires. The alert fires only when Kiro actually asks.
 
-CLI work never drives the IDE working screen, the ghost or Stats. The approval alert is the only CLI effect outside the drawer.
+CLI work never drives the IDE working screen, the ghost or Stats. The approval pulse is the only CLI effect outside the drawer.
 
 ### Permissions for the CLI keys
 

@@ -18,9 +18,9 @@
  *   cards, except the Send_Target's current model. The hidden list is read
  *   again on every open (`hiddenModels`), apart from the catalogue cache.
  * - A card press sends `/model <id>` through the send pipeline, only for an id
- *   of the loaded catalogue (`toModelId`, R17.4). On `sent` the drawer returns
- *   to the Kiro_CLI_Drawer with `nav.closeSub()` (R19.8); a refusal stays
- *   (R19.9). While dictated text waits in the Send_Target's input the
+ *   of the loaded catalogue (`toModelId`, R17.4). On `sent` the sub-page stays
+ *   open and the outline moves to the chosen card (owner decision 2026-11-18,
+ *   R19.8); BACK returns to the Kiro_CLI_Drawer. A refusal also stays (R19.9). While dictated text waits in the Send_Target's input the
  *   pipeline refuses, like Compact.
  * - `hide` stops every card animation and drops the surface.
  *
@@ -224,7 +224,11 @@ export function createModelDrawer(deps: ModelDrawerDeps): ModelDrawer {
     const id = toModelId(item.model_id, items);
     if (id === null) return IGNORED;
     const outcome = await deps.send.send({ name: "model", id }, options);
-    if (outcome.kind === "sent") nav.closeSub();
+    if (outcome.kind === "sent") {
+      // The sub-page stays open; the outline follows the model just sent.
+      current = item.model_id;
+      draw();
+    }
     return sendFeedback(outcome);
   }
 

@@ -264,7 +264,8 @@ export function installCliDrawer(deps: CliDrawerDeps): CliDrawerHandle {
       : createApprovalPulse({
           watcher,
           frames: pulseImages(deps.kiroCliArtUri ?? (() => undefined), frameUri),
-          alert: (on) => deps.host.setAlert(CLI_DRAWER, on),
+          // The opener is always live on the Working_Screen (see `start`), so a waiting change only plays or stops the pulse.
+          alert: () => deps.host.setAlert(CLI_DRAWER, true),
         });
   deps.registry.contributeDrawer(
     createCliDrawer({
@@ -282,6 +283,9 @@ export function installCliDrawer(deps: CliDrawerDeps): CliDrawerHandle {
   );
   return {
     start(): void {
+      // The Kiro CLI opener stays live on the IDE Working_Screen at all times (owner decision 2026-11-18), so the
+      // CLI drawer can be used while the IDE works. The Approval_Pulse still plays only while a CLI approval waits.
+      deps.host.setAlert(CLI_DRAWER, true);
       watcher?.start();
     },
     stop(): void {

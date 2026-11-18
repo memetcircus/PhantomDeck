@@ -353,7 +353,7 @@ Kiro_CLI_Drawer layout:
 5. THE CLI_Package SHALL draw on each model card a short name and the rate multiplier, and SHALL scroll a short name that is wider than the card.
 6. WHEN the Model_Drawer opens, THE CLI_Package SHALL highlight the card whose Model_Id equals `modelId` in the `session.json` of the Send_Target, and SHALL open on the page that holds it.
 7. IF no Model_Id equals that `modelId`, THEN THE Model_Drawer SHALL highlight no card and open on the first page.
-8. WHEN a model card is pressed and the Send_Guard passes, THE CLI_Package SHALL type `/model <Model_Id>` and Enter into the Send_Target and SHALL return to the Kiro_CLI_Drawer.
+8. WHEN a model card is pressed and the Send_Guard passes, THE CLI_Package SHALL type `/model <Model_Id>` and Enter into the Send_Target, SHALL stay in the Model_Drawer and SHALL move the highlight to that card (owner decision 2026-11-18).
 9. IF the Send_Guard fails on a model card press, THEN THE CLI_Package SHALL send nothing and SHALL stay in the Model_Drawer.
 10. WHEN BACK is pressed in the Model_Drawer, THE CLI_Package SHALL return to the Kiro_CLI_Drawer (Requirement 31.6).
 11. FOR ALL Model_Catalogue lengths n ≥ 0, THE Model_Drawer SHALL have max(1, ceil(n / 12)) pages, and every model SHALL appear on exactly one page.
@@ -415,10 +415,10 @@ The alert is a visual effect on the existing Kiro CLI key position `(2,3)`. It a
 2. WHEN no Waiting_Session exists, THE Kiro CLI key at `(2,3)` SHALL stop the Approval_Pulse within one poll interval of Requirement 6.9, and SHALL show its normal art on the home page.
 3. WHEN the Home_CLI_Key is pressed, THE Core SHALL open the Kiro_CLI_Drawer, with or without a running Approval_Pulse.
 4. WHEN an Open_Approval is written to `messages.jsonl` of a Live_CLI_Session with an Open_Turn, THE Approval_Pulse SHALL start within two poll intervals of Requirement 6.9.
-5. WHILE the Working_Screen is shown and at least one Waiting_Session exists, THE Core SHALL show the Working_CLI_Key at `(2,3)` in place of the scene tile, exclude that position from the scene animation, and play the Approval_Pulse on the Working_CLI_Key (Core_Change, Requirement 31.5).
-6. WHILE the Working_Screen is shown and no Waiting_Session exists, THE Core SHALL show the scene tile at `(2,3)`.
+5. WHILE the Working_Screen is shown, THE Core SHALL show the Working_CLI_Key at `(2,3)` in place of the scene tile and exclude that position from the scene animation, so that the Kiro_CLI_Drawer can be used while the IDE works (owner decision 2026-11-18). WHILE at least one Waiting_Session exists, the Working_CLI_Key SHALL play the Approval_Pulse (Core_Change, Requirement 31.5).
+6. WHILE the Working_Screen is shown and no Waiting_Session exists, THE Working_CLI_Key SHALL show its normal art with no pulse.
 7. WHEN the Working_CLI_Key is pressed, THE Core SHALL open the Kiro_CLI_Drawer from the Working_Screen, and BACK in the Kiro_CLI_Drawer SHALL return as in Requirement 25.1.
-8. WHEN the last Waiting_Session leaves the Card_State `waiting` while the Working_Screen is shown, THE Core SHALL show the current scene frame at `(2,3)` within one poll interval of Requirement 6.9.
+8. WHEN the last Waiting_Session leaves the Card_State `waiting` while the Working_Screen is shown, THE Working_CLI_Key SHALL stop the Approval_Pulse and show its normal art within one poll interval of Requirement 6.9.
 9. THE Approval_Pulse SHALL fire only when the CLI writes an Open_Approval. In "approve for me" mode no alert fires (Open Question 6).
 10. THE CLI_Package SHALL count a Live_CLI_Session as a Waiting_Session for the Home_CLI_Key and the Working_CLI_Key also when only an Open_Approval of one of its Tangent_Childs gives that Live_CLI_Session the Card_State `waiting` (Requirement 7.13).
 11. WHEN an Open_Approval is written to the `messages.jsonl` of a Tangent_Child with an Open_Turn, THE Approval_Pulse SHALL start within two poll intervals of Requirement 6.9.

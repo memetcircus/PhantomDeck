@@ -727,7 +727,7 @@ function pageSlots<T>(items: readonly T[], page: number): (T | null)[];  // alwa
 - The load runs `execFile(kiroCliPath, ['chat', '--list-models', '-f', 'json'], { cwd: home, timeout: 8000, maxBuffer: 1 MiB })` with stdin ignored (R20.1). `kiroCliPath` comes from `resolveTool('kiro-cli', { extraDirs: ['~/.local/bin' expanded] })` (R27.9).
 - `parseCatalogue` keeps items with a string `model_id` that matches the Model_Id pattern, a string-or-null `model_name`, and a finite-number-or-null `rate_multiplier`, in output order (R20.2, R20.3). Failure, timeout or a parse result of null: no model card and one notification (R20.4).
 - Paging: Up and Down move one page and render dimmed at the first and last page (R19.3, R19.4). The sub-page opens on `pageOfModel(items, modelId)` and highlights that card; an unknown id opens page 0 with no highlight (R19.6, R19.7).
-- Model card press: resolve the target, run the guard, send `{ name: 'model', id }`. On success `nav.closeSub()` returns to the Kiro_CLI_Drawer (R19.8). On guard failure the sub-page stays (R19.9). BACK returns to the Kiro_CLI_Drawer through the Router (R19.10).
+- Model card press: resolve the target, run the guard, send `{ name: 'model', id }`. On success the sub-page stays open and the outline moves to the sent model (R19.8). On guard failure the sub-page stays (R19.9). BACK returns to the Kiro_CLI_Drawer through the Router (R19.10).
 
 #### New Session and resume (R13, R15)
 
@@ -758,12 +758,12 @@ interface CliSnapshot {
 - Closed drawer: lease scan, liveness, the cached `session.json` of each CLI_Lease Session_Dir, `ps` on new Live_CLI_Session pids, and `messages.jsonl` tracking for every Session_Group member (R26.1 as extended by R7.16). The `session.json` read keeps only the tangent facts while the drawer is closed; no title or folder is used then.
 - Open drawer: additionally live `session.json`, Activity_Time stats, the past scan and the tab list at the intervals above (R26.2).
 - Child processes: `/bin/ps`, `/usr/bin/osascript` and `kiro-cli chat --list-models`, all with argv arrays and no shell (R26.4, R27.2). The only shell command is the one the new terminal window runs (R13, R15).
-- Changes in the waiting set call `host.setAlert('kiro-cli', waiting)` at most once per change (R23.1, R23.2, R23.4 to R23.8). The watcher dispatches no work event to the store (R24.1).
+- `start()` calls `host.setAlert('kiro-cli', true)` once and the alert stays on, so the opener is always live on the Working_Screen (R23.5, owner decision 2026-11-18). Changes in the waiting set only play or stop the Approval_Pulse (R23.1, R23.2, R23.4, R23.6, R23.8). The watcher dispatches no work event to the store (R24.1).
 
 #### Approval_Pulse (R23)
 
 - `onOpenerShow(surface)`: if `waiting`, `surface.play(pulse)`; otherwise nothing. The core calls it whenever the opener key becomes visible: on the home page, and on the Working_Screen while the alert is set.
-- A watcher change to `waiting === false` calls `surface.stop()` within the same poll, so the pulse ends within one poll interval (R23.2). On the Working_Screen the core also drops the key from the view on `ALERT off`, so the scene tile returns (R23.6, R23.8).
+- A watcher change to `waiting === false` calls `surface.stop()` within the same poll, so the pulse ends within one poll interval (R23.2). On the Working_Screen the key stays in the view and shows its normal art (R23.6, R23.8).
 - A press on the opener opens the drawer with or without a running pulse, because the opener keeps `kind: 'opener'` (R23.3, R23.7).
 - `waiting` is true when any Live_CLI_Session has the group Card_State `waiting`, so an Open_Approval in a Tangent_Child counts (R23.10). Child files are polled at the same 2000 ms interval as parent files, also while the drawer is closed, so the pulse starts within two poll intervals of a child approval record (R23.11). The pulse stops when no member of any Session_Group still meets R7.13 (R23.12).
 
