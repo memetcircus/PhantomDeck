@@ -7,9 +7,10 @@ Facts about Kiro IDE and Kiro CLI that PhantomDeck depends on. Check them agains
 - **Stop:** Stop stays on the working screen. For IDE work it only releases the deck to idle and never claims to cancel. The deck has no Approve or Deny key (Model A): CLI approvals happen in the user's terminal. Hold to stop is allowed (owner decision 2026-11-16): holding a `working` or `waiting` CLI session card for about 1 s sends one Ctrl+C. There is no core Stop key for CLI work. The README documents this.
 - **Hook server security:** bind to `127.0.0.1` only. State-changing routes are POST only. Reject any request that carries an `Origin` header. No token, because hook files are committed to the repo.
 
-## Installed versions (checked 2026-11-14)
+## Installed versions (checked 2026-11-18)
 
-- **Current (2026-11-14):** Kiro IDE 1.4.178 with kiro-agent 1.1.939, kiro-cli 3.3.0, iTerm2 3.7.7. Read with `defaults read /Applications/Kiro.app/Contents/Info CFBundleShortVersionString`, `kiro-cli --version`, and the same `defaults read` on `/Applications/iTerm.app/Contents/Info`. The kiro-agent version is in `.../kiro.kiro-agent/package.json`.
+- **Current (2026-11-18):** Kiro IDE 1.4.215 with kiro-agent 1.1.1010, kiro-cli 3.4.0, iTerm2 3.7.7, Terminal.app 2.15. Read with `defaults read /Applications/Kiro.app/Contents/Info CFBundleShortVersionString`, `kiro-cli --version`, and the same `defaults read` on `/Applications/iTerm.app/Contents/Info`. The kiro-agent version is in `.../kiro.kiro-agent/package.json`.
+- The 2026-11-14 check read Kiro IDE 1.4.178 with kiro-agent 1.1.939 and kiro-cli 3.3.0. The CLI checks C1, C2, C5 and C6 ran on those versions; C3, C4 and C7 ran on 1.4.215 and 3.4.0 (see "Kiro CLI checks").
 - The bullets below record the 2026-11-12 check (1.4.154, kiro-agent 1.1.873, kiro-cli 3.2.0). Facts not tagged with a newer version were not rechecked.
 
 - **Kiro IDE: 1.4.154.** Command: `defaults read /Applications/Kiro.app/Contents/Info CFBundleShortVersionString` (prints `1.4.154`; `/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" /Applications/Kiro.app/Contents/Info.plist` agrees). Its bundled kiro-agent extension is 1.1.873, read from `/Applications/Kiro.app/Contents/Resources/app/extensions/kiro.kiro-agent/package.json`.
@@ -35,7 +36,7 @@ Facts about Kiro IDE and Kiro CLI that PhantomDeck depends on. Check them agains
 - IDE working and idle state is reliable only through Kiro hooks: `UserPromptSubmit` (working) and `Stop` (idle). Do not infer state from keystrokes or timing.
 - The IDE never gets approve or deny keys. Neither does the CLI (Model A). The IDE gets a warning-only alert.
 - **IDE approval record (verified live on 1.4.178):** the IDE writes `pending_interaction` with `interactionType` `tool_approval` to `messages.jsonl` before the user answers, and `interaction_resolved` after. Count unresolved records by `toolCallId`. Do not check the last record type. Filter out `user_input`. See `docs/spikes/phase2-cli-ide-signals.md`.
-- **Leases:** `~/.kiro/session-leases/<id>.lease` is JSON with `pid`, `parentPid`, `acquiredAt`, `clientName` (`kiro-ide` or `kiro-cli`) and more. `clientName` tells IDE from CLI. Ignore leases whose pid is dead. A CLI lease appears about 15 s after the process starts. Lease pid, walk parents to `kiro-cli`, read its tty, match iTerm2 `tty of session` or Terminal.app `tty of tab`. Two `kiro-cli` on one tty is untested.
+- **Leases:** `~/.kiro/session-leases/<id>.lease` is JSON with `pid`, `parentPid`, `acquiredAt`, `clientName` (`kiro-ide` or `kiro-cli`) and more. `clientName` tells IDE from CLI. Ignore leases whose pid is dead. A CLI lease appears about 15 s after the process starts. Lease pid, walk parents to `kiro-cli`, read its tty, match iTerm2 `tty of session` or Terminal.app `tty of tab`. Two `kiro-cli` on one tty was seen once and not reproduced; the deck refuses focus and sends for that tty (C6).
 - **Kiro Ops file chip (verified by hand on Kiro 1.4.178, 2026-11-14):** Cmd+L attaches a selection only (nothing with no selection). Cmd+1 (focus the editor), Cmd+A, Cmd+L attaches the whole open file and focuses the chat. `#File` does not offer the open file first. Ops keys send Cmd+1, Cmd+A, Cmd+L before pasting; no other key does.
 - `kiro chat` opens a prompt inside the IDE window. It does not print an answer to the terminal.
 - Cmd+Shift+R (`kiroAgent.sendTerminalToChat`) inserts terminal text into the chat input without sending it. **Verified on Kiro 1.4.154** (S8a, 2026-11-11, `docs/kiro-shortcut-verification.md`).
@@ -53,6 +54,21 @@ Source: `docs/spikes/phase2-cli-terminal-commands.md`. These are what Model A ty
 - `/tangent` + Enter enters `tangent-1` and a second `/tangent` goes back.
 - Ctrl+C (owner check, 2026-11-16): one Ctrl+C at an idle prompt only prints a warning. A second Ctrl+C or Ctrl+D exits the CLI. So the deck sends at most one Ctrl+C per hold, with a 3 s cooldown per tty.
 - `kiro-cli chat --list-models -f json` (about 1.2 s, no credits) returns `models` and `default_model`. Item keys: `model_name`, `description`, `model_id`, `context_window_tokens`, `rate_multiplier`, `rate_unit`.
+
+## Kiro CLI checks (C1 to C11)
+
+Source: `docs/spikes/phase2-cli-checks.md`. Terminal: iTerm2 3.7.7 unless noted.
+
+- **C1 live turn (kiro-cli 3.3.0, Kiro 1.4.178, 2026-11-15; deck part 2026-11-16):** `turn_start` is written at prompt time, `pending_interaction` (`tool_approval`) about 1 s later and before the answer, `interaction_resolved` after it, and Ctrl+C closes the turn with `turn_end` `stopReason` `cancelled`. With the approve-for-me policy most commands write no approval record, so the alert fires only when Kiro asks. `session.json` `status` `in_progress` was never sampled; do not use it.
+- **C2 tangent (3.3.0, 2026-11-15):** a `/tangent` writes its turns and approvals only to a child `sess_*` directory with its own lease (same pid, `parentSessionId` pointing to the parent, no `executionTarget` marker). Leaving the tangent writes nothing anywhere.
+- **C3 resume id (3.4.0, Kiro 1.4.215, 2026-11-18):** `kiro-cli chat --resume-id` accepts both `sess_<uuid>` and the bare uuid.
+- **C4 past-session marker (3.4.0, 1.4.215, 2026-11-18):** CLI `session.json` files carry `_meta.kiro.executionTarget`; the past cards showed no IDE session and no tangent. Recheck after each Kiro or kiro-cli update.
+- **C5 focus by tty (3.3.0, iTerm2 3.7.7 and Terminal.app 2.15, 2026-11-16):** focus by tty works for split panes, background windows and tabs. First-run Automation and Accessibility prompts on a fresh permission state were not observed.
+- **C6 two `kiro-cli` on one tty (2026-11-16):** not reproduced. Owner decision: show both cards, refuse focus and every send to that tty.
+- **C7 hidden models (3.4.0, 2026-11-17):** `--list-models` also lists models hidden with `/model edit`. The hidden list is the flat key `chat.modelPicker.hiddenModels` in `~/.kiro/settings/cli.json`; the deck filters it out and always keeps the current model.
+- **C8 hook output (3.4.0, Kiro 1.4.215, 2026-11-18, read-only analysis):** Kiro adds an `agent_note` with `Output:`, empty lines and `Exit Code: 0` to the model context for every `UserPromptSubmit` command hook run, even when the command prints nothing. PhantomDeck's `phantomdeck-working` hook already prints nothing, so it still causes one block per prompt. The fix is an open owner decision.
+- **C9 keyboard layout (3.4.0, 2026-11-17):** `/voice` and Enter typed correctly with the Turkish-QWERTY-PC input source. `/model <id>` was not part of that run.
+- **C11 hold to stop (3.4.0, 2026-11-17):** a hold of about 1 s on a `WORKING` card showed `STOPPED` and stopped the turn; a hold on an idle card only focused the tab; two quick holds never exited `kiro-cli`. What one Ctrl+C does at a tool approval prompt was not described (Open Question 23).
 
 ## Kiro CLI one-shot and ACP probe notes (kiro-cli 3.0.0, macOS arm64). Probe notes, not used by Model A
 
@@ -83,7 +99,7 @@ Session files:
 
 Other:
 - `kiro-cli serve` accepts unauthenticated WebSocket upgrades on all interfaces. Never use it.
-- Kiro hooks run for CLI v3 sessions too. The owner's own `mxkiro-bridge` hooks fire during CLI runs, so the deck may see double signals.
+- Kiro hooks run for CLI v3 sessions too. The owner's own `mxkiro-bridge` hooks fired during CLI runs until 2026-11-14; on 2026-11-18 they are `enabled: false`. Other enabled global hooks can still send double signals. Each `UserPromptSubmit` command hook adds an empty output block to the context (C8).
 - Each CLI turn costs a small number of credits (about 0.1 to 0.2 per v3 turn).
 
 ## Stream Deck and Node

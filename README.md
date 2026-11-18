@@ -4,7 +4,7 @@ A Halloween-themed Elgato Stream Deck plugin for macOS. It turns a classic 15-ke
 
 Built for Kiroween 2026, category Costume Contest.
 
-> Work in progress. Phase 1 (Kiro IDE) is being built. Phase 2 (Sessions drawer, Stats drawer and Kiro CLI) has not started. Open checks are marked where they apply.
+> Work in progress. The Kiro CLI drawer is built and was checked on the deck step by step (see [Kiro CLI drawer](#kiro-cli-drawer)). The Sessions and Stats drawers are not described in this README yet. Open checks are marked where they apply.
 
 ## Requirements
 
@@ -18,8 +18,8 @@ Built for Kiroween 2026, category Costume Contest.
 
 Stop stays live while Kiro works. What it does depends on where the work comes from.
 
-- **Kiro IDE work (the only source in this release):** Stop returns the deck to the home page and marks the work as idle. It does not cancel Kiro. PhantomDeck sends no keystroke, so Kiro carries on with its current turn. No keyboard shortcut that cancels an IDE generation has been verified. The check was made on Kiro 1.3.0 and has not been repeated on Kiro 1.4.86.
-- **Kiro CLI task (planned, not in this release):** Stop sends a real `session/cancel` to the Kiro CLI over ACP.
+- **Kiro IDE work (the only work Stop handles):** Stop returns the deck to the home page and marks the work as idle. It does not cancel Kiro. PhantomDeck sends no keystroke, so Kiro carries on with its current turn. No keyboard shortcut that cancels an IDE generation has been verified. The check was made on Kiro 1.3.0 and has not been repeated on a later version.
+- **Kiro CLI work:** Stop does nothing for it, and CLI work never shows the working screen. The only way to stop a CLI turn from the deck is to hold its session card (see [Hold to stop](#hold-to-stop)).
 - **Stop while the deck is idle:** the key shows an alert and does nothing else.
 - For 5 seconds after Stop, new prompts do not switch the deck to the working screen.
 
@@ -117,7 +117,7 @@ If you choose a different valid shortcut, set the same value in macOS Dictation 
 macOS asks for most permissions the first time a key needs them. You can also set them in System Settings, under Privacy & Security.
 
 - **Accessibility:** PhantomDeck sends keystrokes, such as Cmd+L, paste and the Voice shortcut.
-- **Automation:** PhantomDeck runs scripts that control System Events and Kiro.
+- **Automation:** PhantomDeck runs scripts that control System Events and Kiro, and for the Kiro CLI drawer also iTerm2 and Terminal.app (see [Permissions for the CLI keys](#permissions-for-the-cli-keys)).
 - **Screen Recording:** Screenshot and Screen Rec capture the screen.
 - **Notifications:** PhantomDeck shows setup and error messages.
 
@@ -155,10 +155,78 @@ Some keys paste into or send to Kiro's chat. Every value of `chatFocus` first ac
 | `assumeFocused` | Nothing | The chat input must already have focus. Click into it yourself before you use a key that pastes or sends. |
 | `cmdShiftL` | Cmd+Shift+L | Opens a new Kiro chat session on every press, so the current chat is not focused. |
 
+## Kiro CLI drawer
+
+The Kiro CLI key at row 2, column 3 of the home page opens the Kiro CLI drawer. The drawer works with the `kiro-cli` sessions you run yourself in iTerm2 or Terminal.app (Model A). It reads the session leases in `~/.kiro/session-leases/` and the session logs in `~/.kiro/sessions/`, and finds each session's tab by its tty. PhantomDeck starts no hidden Kiro session and does not use ACP. You answer approvals and type prompts in your own terminal.
+
+Each feature below passed a check on the Stream Deck MK.2 with kiro-cli 3.3.0 or 3.4.0 and iTerm2 3.7.7. The results, with the items that were not covered, are in [docs/spikes/cli-acceptance.md](docs/spikes/cli-acceptance.md). Terminal.app was checked for focusing tabs only ([check C5](docs/spikes/phase2-cli-checks.md#c5-focus-by-tty-and-first-run-permissions)).
+
+### Layout
+
+| Row \ Column | 0 | 1 | 2 | 3 | 4 |
+| --- | --- | --- | --- | --- | --- |
+| 0 | BACK | New Session | session 1 | session 2 | session 3 |
+| 1 | Voice | Model | session 4 | session 5 | session 6 |
+| 2 | Compact | Tangent | session 7 | session 8 | session 9 |
+
+- **New Session** asks for a folder and opens a new terminal window that runs `kiro-cli` in it. Cancel does nothing. The next press starts at the last folder.
+- **BACK** returns home.
+- Unused session slots are dark and ignore presses.
+
+### Session cards
+
+- **Live cards** show one card per running `kiro-cli` session, with the session name, newest first. A card shows `WORKING` with a sliding strip during a turn, and blinks `APPROVE?` while Kiro waits for a tool approval. IDE sessions get no card.
+- **Past cards** fill the free slots after the live cards with the most recently closed CLI sessions, newest first. They are dimmed and carry a time badge.
+- **Press a live card** to bring its iTerm2 pane or Terminal.app tab to the front. **Press a past card** to open a new terminal window that resumes that session with `kiro-cli chat --resume-id`. The drawer stays open in both cases.
+- A `/tangent` gets no card of its own. Its turns and approvals show on the parent card.
+
+### Hold to stop
+
+Hold a `WORKING` or `APPROVE?` card for about 1 second to stop that turn. The deck sends one Ctrl+C to the session's tab and the card flashes `STOPPED`. A short press only focuses the tab.
+
+- The deck sends Ctrl+C only after it has read the session log again and found a turn still running. A hold on an idle card only focuses the tab.
+- The deck never sends a second Ctrl+C to the same tab within 3 seconds. One Ctrl+C at an idle `kiro-cli` prompt only prints a warning, and a second one exits `kiro-cli`.
+- What one Ctrl+C does at a tool approval prompt was not recorded in detail (open question 23 of the CLI spec).
+- There is no CLI cancel key, no `session/cancel`, and no approve or deny key. The Stop key on the working screen does not act on CLI work.
+
+### Command keys
+
+- **Voice** cycles through three presses. Press 1 types `/voice` and Enter and shows `REC`. Press 2 sends Enter, which stops recording and leaves your dictated text unsent, and shows `SEND`. Press 3 sends Enter, which submits your own dictated text. PhantomDeck never types prompt text. If macOS reports no microphone, press 1 types nothing and shows a notification instead (not checked on the deck, because the test Mac has a built-in microphone).
+- **Compact** types `/compact` and Enter. Kiro compacts at once with no confirmation.
+- **Tangent** types `/tangent` and Enter. The key shows `↯ TANGENT` while the tangent is on, and shows the tangent's working strip and approval blink. The flag follows the deck's own presses. If you type `/tangent` by hand, the key catches up when the next turn starts. Entering or leaving a tangent by hand without sending a prompt leaves no trace on disk, so the key can be wrong until then.
+- **Model** opens the Model drawer. It lists the models from `kiro-cli chat --list-models -f json`, outlines the current model, and pages with Up and Down. Models you hid with `/model edit` are left out; the current model always shows. A model card types `/model <id>` and Enter, then returns to the Kiro CLI drawer.
+- While Voice shows `SEND`, Compact and Tangent type nothing and ask you to send or clear the dictated text first.
+
+Command keys type into the session whose tab is in front. If no `kiro-cli` tab is in front, they bring the most recently active session's tab to the front first.
+
+### What the deck types
+
+PhantomDeck types only these fixed inputs into a terminal tab: `/voice`, `/model <id>` (an id from the model list), `/compact`, `/tangent`, Enter, and Ctrl+C for hold to stop. It never types free text and never sends a prompt of its own. Right before each keystroke it checks that iTerm2 or Terminal.app is the frontmost app and that the front tab's tty belongs to a live `kiro-cli` session. If the check fails, or two `kiro-cli` processes share that tty, it types nothing and shows a notification. The command details are in [docs/spikes/phase2-cli-terminal-commands.md](docs/spikes/phase2-cli-terminal-commands.md).
+
+### Approval alert
+
+While a CLI session waits for a tool approval, the Kiro CLI key at row 2, column 3 pulses on the home page. On the IDE working screen, the same key replaces the scene tile at that position until the approval is answered. Pressing it opens the drawer, and BACK returns to where you were. The deck never approves or denies. You answer in the terminal.
+
+The alert needs the approval record that `kiro-cli` writes to its session log when it asks. In the "approve for me" mode most commands run without asking, so no record is written and no alert fires. The alert fires only when Kiro actually asks.
+
+CLI work never drives the IDE working screen, the ghost or Stats. The approval alert is the only CLI effect outside the drawer.
+
+### Permissions for the CLI keys
+
+- **Automation** for iTerm2, Terminal.app and System Events: PhantomDeck finds and focuses tabs and reads the front tab's tty.
+- **Accessibility** for System Events keystrokes: PhantomDeck types the fixed commands, Enter and Ctrl+C.
+
+The first-run permission prompts were not observed on a fresh permission state. If a CLI key shows a permission message, turn the permission on in System Settings, under Privacy & Security.
+
+### CLI settings
+
+PhantomDeck reads `~/.config/phantomdeck/cli.json`. Every field is optional. `preferredTerminal` (`iterm2`, the default, or `terminal`) sets the app for New Session and for resumed past sessions. PhantomDeck stores `lastFolder` itself.
+
 ## Known limits
 
 - PhantomDeck runs on macOS only.
-- Phase 2 features (Sessions drawer, Stats drawer and Kiro CLI) are not in this release.
+- The Sessions and Stats drawers are not described in this README yet.
+- The Kiro CLI drawer supports iTerm2 and Terminal.app only. A `kiro-cli` in another terminal, such as the Kiro IDE terminal, gets a card, but a press reports that the tab was not found and the command keys type nothing. This follows from the design and was not checked on the deck.
 - The iPhone Shortcut for Phone Rec is not yet verified on hardware.
 - The QR long-press time is 750 ms in the code. The Phone Rec notification says "1 second". This mismatch is still open.
 - Stop does not cancel Kiro IDE work. See [Stop](#stop).

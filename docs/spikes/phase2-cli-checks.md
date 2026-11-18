@@ -297,16 +297,76 @@ Rules for each entry:
 
 ## C8: injected hook output
 
-- Status: pending
+- Status: done (read-only analysis; the owner confirms the result)
 - Open question: 7
 - Check: find which hook produces the injected empty "Output:" and
   "Exit Code: 0" blocks in CLI prompts. Run before release.
-- Date:
-- Kiro IDE version:
-- kiro-cli version:
-- Terminal version:
-- Steps:
+- Date: 2026-11-18
+- Kiro IDE version: 1.4.215
+- kiro-cli version: 3.4.0
+- Terminal version: iTerm2 3.7.7
+- Steps (agent, read-only; no hook was run or changed, and no command
+  text with personal paths is copied here):
+  1. Listed the hook files with their names, triggers and action types.
+
+     | File | Hook | Trigger | Action |
+     | --- | --- | --- | --- |
+     | repo `.kiro/hooks/phantomdeck-hooks.json` | `phantomdeck-working` | `UserPromptSubmit` | command |
+     | repo `.kiro/hooks/phantomdeck-hooks.json` | `phantomdeck-idle` | `Stop` | command |
+     | repo `.kiro/hooks/phantomdeck-dev.json` | `phantomdeck-validate-manifest`, `phantomdeck-check-icons` | `PostFileSave` | command |
+     | repo `.kiro/hooks/phantomdeck-dev.json` | `phantomdeck-run-tests` | `PostTaskExec` | command |
+     | `~/.kiro/hooks/phantomdeck-hooks.json` | `phantomdeck-working`, `phantomdeck-idle` | `UserPromptSubmit`, `Stop` | command, enabled |
+     | `~/.kiro/hooks/mxkiro-bridge.json` | `notify-bridge-working`, `notify-bridge-idle` | `UserPromptSubmit`, `Stop` | command, `enabled: false` |
+
+  2. Checked whether the `UserPromptSubmit` commands print anything. The
+     PhantomDeck command sends stdout and stderr to `/dev/null` and ends
+     with `exit 0`, so it prints nothing. The `notify-bridge-working`
+     command also sends stdout to `/dev/null`, and it is disabled.
+  3. Read the record types (no prompt text) of the recent v3 sessions in
+     `~/.kiro/sessions/`. Each hook run is logged as a
+     `ContextualHookInvoked` record with the hook `name` and
+     `hookActionType` `runCommand`. The empty block is an `agent_note`
+     record whose whole content is `Output:`, two empty lines and
+     `Exit Code: 0` (22 characters). In the newest CLI session the order
+     is `user`, `turn_start`, `ContextualHookInvoked`
+     (`phantomdeck-working`), `steering_inclusion`, `agent_note` (the
+     block), `assistant`.
+  4. Counted both per session. In every recent CLI session (marked with
+     `_meta.kiro.executionTarget`) the number of empty blocks equals the
+     number of `UserPromptSubmit` command hook runs. One session that also
+     ran another workspace's `UserPromptSubmit` command hook six times
+     had 12 blocks for 12 runs. IDE sessions in the same store show the
+     same pattern in almost every session; a few have extra blocks that
+     were not traced.
+  5. The `notify-bridge-*` hooks appear in older sessions (last seen
+     2026-11-14) and not in the recent ones, which matches
+     `enabled: false`.
 - Result:
+  - The block comes from Kiro itself, not from what a hook prints. For
+    each `UserPromptSubmit` command hook, Kiro (seen on kiro-cli 3.4.0,
+    and in IDE sessions of the same store, IDE version per session not
+    read) adds the command's output and exit code to the model
+    context as an `agent_note`, even when the output is empty. With only
+    PhantomDeck's global hook enabled, that hook (`phantomdeck-working`)
+    causes the one block per prompt.
+  - In this repository the workspace copy of `phantomdeck-hooks.json`
+    also runs. Its `__PORT__` placeholder makes its request fail quietly,
+    but it can add a second block per prompt.
+  - PhantomDeck's hook already prints nothing, so "print nothing" is not
+    a fix. No hook was changed.
+- Proposed fixes (owner decision, each one a separate `fix:` task):
+  1. Accept the block and document it. It costs about 22 characters of
+     context per prompt and changes no behavior.
+  2. Keep `UserPromptSubmit` only where it is needed. CLI work never
+     drives the working screen, so the CLI does not need the prompt
+     hook. Whether a v1 hook can be limited to the IDE is unknown and
+     needs a check.
+  3. Report it to Kiro: an empty command output should add nothing to
+     the context.
+  4. Disable the workspace copy in this repository, or rely on the
+     global copy only, to avoid the second block. This changes the dev
+     setup and needs a check that IDE working and idle still reach the
+     hook server.
 
 ## C9: keyboard layout
 

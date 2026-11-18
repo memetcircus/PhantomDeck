@@ -8,6 +8,10 @@
  *   is scoped to the CLI (`CLI` or `session/cancel`).
  * - Every relative link in README.md and docs/**\/*.md must resolve to an existing
  *   file or directory. Links inside fenced code blocks are ignored.
+ * - README.md must have a "Kiro CLI drawer" section that states the facts of
+ *   phantomdeck-cli Requirement 30 (`CLI_SECTION_FACTS`).
+ * - README.md must not claim that the deck uses ACP or sends `session/cancel`.
+ *   A sentence that mentions either passes only when it contains a negation.
  *
  * The claim checks are line and sentence heuristics. They catch the wording this
  * project uses, not every possible phrasing.
@@ -21,7 +25,7 @@ export interface DocsViolation {
   file: string;
   /** 1-based line number. */
   line: number;
-  rule: "windows-claim" | "stop-cancels-ide" | "broken-link";
+  rule: "windows-claim" | "stop-cancels-ide" | "broken-link" | "cli-section" | "cli-acp-claim";
   message: string;
 }
 
@@ -32,6 +36,34 @@ const STOP = /\bstop\b/i;
 const CANCEL = /\bcancel(s|led|ling|ed)?\b/i;
 const CLI_SCOPE = /\bCLI\b|session\/cancel/;
 const LINK = /\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
+const ACP = /\bACP\b|session\/cancel/;
+const CLI_HEADING = /^##\s+Kiro CLI drawer\s*$/;
+
+/** Facts the README "Kiro CLI drawer" section must state (phantomdeck-cli Requirement 30). */
+export const CLI_SECTION_FACTS: ReadonlyArray<{ fact: string; pattern: RegExp }> = [
+  { fact: "Model A (30.1)", pattern: /\bModel A\b/ },
+  { fact: "iTerm2 (30.1)", pattern: /\biTerm2\b/ },
+  { fact: "Terminal.app (30.1)", pattern: /\bTerminal\.app\b/ },
+  { fact: "approvals answered in the terminal (30.1)", pattern: /answer (approvals )?in (the|your own) terminal/i },
+  { fact: "Fixed_Command /voice (30.2)", pattern: /`\/voice`/ },
+  { fact: "Fixed_Command /model <id> (30.2)", pattern: /`\/model <id>`/ },
+  { fact: "Fixed_Command /compact (30.2)", pattern: /`\/compact`/ },
+  { fact: "Fixed_Command /tangent (30.2)", pattern: /`\/tangent`/ },
+  { fact: "Enter (30.2)", pattern: /\bEnter\b/ },
+  { fact: "Ctrl+C for hold to stop (30.2)", pattern: /Ctrl\+C for hold to stop/ },
+  { fact: "never types free text (30.2)", pattern: /never types free text/i },
+  { fact: "never sends a prompt (30.2)", pattern: /never sends a prompt/i },
+  { fact: "no CLI cancel key (30.3)", pattern: /no CLI cancel key/i },
+  { fact: "no approve or deny key (30.3)", pattern: /no approve or deny key/i },
+  { fact: "hold for about 1 second sends one Ctrl+C (30.3)", pattern: /about 1 second[^.]*\.[^.]*one Ctrl\+C/i },
+  { fact: "no second Ctrl+C within 3 seconds (30.3)", pattern: /never sends a second Ctrl\+C[^.]*within 3 seconds/i },
+  { fact: "a second Ctrl+C exits kiro-cli (30.3)", pattern: /second one exits `kiro-cli`/i },
+  { fact: "Accessibility permission (30.4)", pattern: /\*\*Accessibility\*\*/ },
+  { fact: "Automation permission (30.4)", pattern: /\*\*Automation\*\*/ },
+  { fact: "alert needs an approval record (30.5)", pattern: /alert needs the approval record/i },
+  { fact: "no alert in approve for me mode (30.5)", pattern: /"approve for me" mode[^.]*no alert fires/i },
+  { fact: "Tangent state can be wrong after a hand-typed /tangent (22.6)", pattern: /`\/tangent` by hand/ },
+];
 
 export const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -82,6 +114,34 @@ export function findStopCancelClaims(markdown: string): Array<{ line: number; se
       if (mentionsBoth && !NEGATION.test(sentence) && !CLI_SCOPE.test(sentence)) {
         hits.push({ line, sentence });
       }
+    }
+  }
+  return hits;
+}
+
+/**
+ * Facts missing from the "Kiro CLI drawer" section. The section runs from its
+ * `##` heading to the next `##` heading. With no such heading every fact is missing.
+ */
+export function findCliSectionGaps(markdown: string): string[] {
+  const lines = proseLines(markdown);
+  const start = lines.findIndex(({ text }) => CLI_HEADING.test(text));
+  if (start < 0) return CLI_SECTION_FACTS.map(({ fact }) => fact);
+  const body: string[] = [];
+  for (const { text } of lines.slice(start + 1)) {
+    if (/^##\s/.test(text)) break;
+    body.push(text);
+  }
+  const section = body.join("\n");
+  return CLI_SECTION_FACTS.filter(({ pattern }) => !pattern.test(section)).map(({ fact }) => fact);
+}
+
+/** Sentences that claim the deck uses ACP or sends `session/cancel`. */
+export function findAcpClaims(markdown: string): Array<{ line: number; sentence: string }> {
+  const hits: Array<{ line: number; sentence: string }> = [];
+  for (const { line, text } of proseLines(markdown)) {
+    for (const sentence of sentences(text)) {
+      if (ACP.test(sentence) && !NEGATION.test(sentence)) hits.push({ line, sentence });
     }
   }
   return hits;
@@ -148,6 +208,24 @@ export function checkDocs(root: string = repoRoot): DocsViolation[] {
       line: hit.line,
       rule: "stop-cancels-ide",
       message: `describes Stop as cancelling IDE work: "${hit.sentence}"`,
+    });
+  }
+
+  for (const hit of findAcpClaims(readmeText)) {
+    violations.push({
+      file: "README.md",
+      line: hit.line,
+      rule: "cli-acp-claim",
+      message: `claims ACP or session/cancel use: "${hit.sentence}"`,
+    });
+  }
+  const gaps = findCliSectionGaps(readmeText);
+  if (gaps.length > 0) {
+    violations.push({
+      file: "README.md",
+      line: 1,
+      rule: "cli-section",
+      message: `"Kiro CLI drawer" section is missing: ${gaps.join("; ")}`,
     });
   }
 

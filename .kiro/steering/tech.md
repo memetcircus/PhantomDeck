@@ -7,7 +7,7 @@
 
 ## Repository
 
-- npm workspaces: `packages/core` (device-agnostic logic) and `packages/streamdeck-plugin` (Stream Deck surface).
+- npm workspaces: `packages/core` (device-agnostic logic), `packages/streamdeck-plugin` (Stream Deck surface) and `packages/cli-drawer` (`@phantomdeck/cli-drawer`, the `phantomdeck-cli` Kiro CLI drawer). `packages/core/src` must not reference the CLI (`scanCliReferences`); the CLI drawer plugs in through the core drawer registry.
 - Build the plugin bundle with rollup.
 - Tests use vitest and fast-check (see testing.md).
 
@@ -34,6 +34,7 @@
 - No approve or deny exists for the CLI, and no ACP cancel. The only deck stop for a CLI turn is the hold gesture (see the keystroke exception). Approvals are answered in the user's terminal; the deck only alerts.
 - Keystroke exception: the deck may type only fixed slash commands (`/voice`, `/model <validated id>`, `/compact`, `/tangent`) and Enter into a terminal tab. Before every send it verifies that the frontmost app and the tab tty match a live `kiro-cli` lease. Hold to stop adds Ctrl+C: one Ctrl+C, only on a hold of about 1 s or more on a `working` or `waiting` session card, after the Send_Guard (the frontmost app and tab tty match a live `kiro-cli` lease; an ambiguous tty refuses), after a fresh log read that finds an Open_Turn, and never within 3 s for the same tty. Never free text, never a prompt. See `docs/spikes/phase2-cli-terminal-commands.md`.
 - The CLI Voice key cycles three presses: `/voice` + Enter, Enter (stop, text stays), Enter. The third press submits the user's own dictated text, only after the deck's own recording cycle, and never sends `/voice` while that text is in the input. The deck never types prompt text.
+- CLI drawer settings live in `~/.config/phantomdeck/cli.json`: `preferredTerminal` (`iterm2` default or `terminal`), `resumeIdForm` (default `session-id`), `pastSessionsFolder` and `lastFolder`, all optional. Invalid fields fall back one by one. The file is written atomically with mode 0600, only when `lastFolder` changes. Do not confuse it with Kiro's own `~/.kiro/settings/cli.json`, which the deck only reads for `chat.modelPicker.hiddenModels`.
 - Never use `kiro-cli serve`. It listens on all interfaces without credentials.
 - The CLI engine is v3 (normal since CLI 3.0).
 

@@ -22,7 +22,7 @@ Built for Kiroween 2026, category Costume Contest. Licensed under Apache-2.0.
 The phases follow the "Delivery phases" section of `.kiro/specs/phantomdeck-core/requirements.md`.
 
 - Phase 1: the final layout data and generated profile; icon pipeline and placeholders; drawer engine; minimal router; hook server and hook install; working screen with only Stop live; session health and mood; scene build and scene player; the reference behaviors (clipboard basket, screenshot, screen rec, prompt keys); Voice; profile auto-switch. The Snippets, Kiro Ops, Git, Specs and Rec drawers are live. Keys whose feature belongs to Phase 2 show a dark placeholder tile and ignore presses.
-- Phase 2: the Sessions drawer and its shortcut keys, each gated by a manual check; the Stats drawer; the Kiro CLI stub drawer; the Sessions key live on the working screen, with BACK returning to it; multi-session work tracking; full router property tests.
+- Phase 2: the Sessions drawer and its shortcut keys, each gated by a manual check; the Stats drawer; the Kiro CLI stub drawer (replaced by the `phantomdeck-cli` Kiro CLI drawer); the Sessions key live on the working screen, with BACK returning to it; multi-session work tracking; full router property tests.
 - requirements.md still presents the Phase 1 scope as a proposal that needs owner approval (its Open Question 1).
 
 ## Stop
@@ -30,7 +30,7 @@ The phases follow the "Delivery phases" section of `.kiro/specs/phantomdeck-core
 - Stop is a live key on the working screen.
 - For IDE work, Stop only releases the deck to idle. It never claims to cancel. On Kiro 1.3.0, no keyboard shortcut cancelled an IDE generation: Ctrl+C and Cmd+Escape both failed when pressed by hand. This was not rechecked on 1.4.86 or 1.4.154. See `kiro-gotchas.md`.
 - Stop applies to IDE work only. Holding a `working` or `waiting` Kiro CLI session card for about 1 s stops the turn with one Ctrl+C. This is the only deck stop for CLI turns. There is still no core Stop key for CLI work and no `session/cancel`.
-- The README must describe this behavior honestly. Add it with the next README update.
+- The README describes this behavior (Stop and Kiro CLI drawer sections, 2026-11-18). `npm run check:docs` guards it.
 
 ## Approvals
 
@@ -44,6 +44,15 @@ The phases follow the "Delivery phases" section of `.kiro/specs/phantomdeck-core
 - The candidate bindings come from the kiro-agent extension. The extension bundled with Kiro 1.4.154 declares the same bindings as the 1.4.86 list in requirements.md. A declared binding is not a tested one. Details are in `kiro-gotchas.md`.
 - New Session must not attach the active editor file (Requirement 25.5). The requirements table lists Cmd+T as the candidate. On Kiro 1.4.86, Cmd+Shift+L opens a new session with no file chip (spike S5). The choice is left to design.
 - The Sessions drawer opens from home and from the working screen (Requirement 25.6).
+
+## Kiro CLI drawer (phantomdeck-cli)
+
+- The home key at (2,3) opens the Kiro CLI drawer. It replaces the core Kiro CLI stub drawer.
+- Layout: BACK (0,0), New Session (0,1), Voice (1,0), Model (1,1), Compact (2,0), Tangent (2,1), and nine session slots in columns 2 to 4.
+- Slots hold live CLI session cards (idle, `WORKING`, `APPROVE?`), then past CLI sessions (dimmed, time badge). A press focuses the live tab or resumes the past session in a new window; the drawer stays open. A tangent adds its state to the parent card and has no card of its own.
+- Holding a `working` or `waiting` card for about 1 s sends one Ctrl+C (see Stop).
+- Model opens the Model drawer, a sub-page that lists the models of `--list-models` without the user's hidden models.
+- Conditional live key: on the IDE working screen, (2,3) shows its scene tile, except while a CLI approval is pending. Then it shows the pulsing Kiro CLI key, which opens the drawer; BACK returns to the working screen.
 
 ## Ghost mood
 
@@ -61,7 +70,7 @@ The phases follow the "Delivery phases" section of `.kiro/specs/phantomdeck-core
 
 - Two specs: `phantomdeck-core` and `phantomdeck-cli`. Each runs requirements, then design, then tasks, with owner approval between phases.
 - `phantomdeck-core` is in progress. On 2026-11-12, `tasks.md` had 123 checked and 29 unchecked items (counted with grep). Task 22.3 is in progress, and the Phase 1 checkpoint (task 23) is open.
-- `phantomdeck-cli` has requirements, design and tasks approved. Implementation is in progress: CLI steps 0 to 3 are done and deck-checked.
+- `phantomdeck-cli` has requirements, design and tasks approved. On 2026-11-18, CLI steps 0 to 9 are done and deck-checked (`docs/spikes/cli-acceptance.md`). Step 10 (docs, full verification and the final deck check) is in progress.
 - Focused spec folders also exist under `.kiro/specs/`: `ask-kiro-physical-button`, `phone-rec-video-paste` and `stop-working-animation`.
 
 ## Open questions

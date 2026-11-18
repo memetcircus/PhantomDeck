@@ -8,7 +8,7 @@ PhantomDeck is judged partly on how thoroughly it uses Kiro. While building it, 
 
 - Property-based testing: use fast-check for pure logic (drawer navigation state machine, animation scheduler); record any bug a property found that a unit test would have missed.
 
-- Kiro CLI: PhantomDeck itself integrates the Kiro CLI over ACP. Also, when a development task suits the CLI better than the IDE (bulk runs, repo-wide search), use it and record how it differed from the IDE.
+- Kiro CLI: PhantomDeck itself integrates the Kiro CLI through Model A: it watches and focuses the user's own `kiro-cli` sessions in iTerm2 or Terminal.app and runs no ACP session. Also, when a development task suits the CLI better than the IDE (bulk runs, repo-wide search), use it and record how it differed from the IDE.
 
 - Custom agents and Kiro powers: use them only if they earn their place during the build (for example a design-language reviewer agent for icons). If used, journal them.
 
