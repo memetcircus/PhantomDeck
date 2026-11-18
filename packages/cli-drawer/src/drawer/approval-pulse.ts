@@ -24,7 +24,7 @@ export type PulseWatcher = Pick<CliWatcher, "snapshot" | "subscribe">;
 
 export interface ApprovalPulseDeps {
   watcher: PulseWatcher;
-  /** The pulse frames as images, built once (six, `PULSE_FRAME_MS` each). */
+  /** The pulse frames as images, built once (eight, `PULSE_FRAME_MS` each). */
   frames: () => readonly string[];
   /** Called once per `waiting` change with the new value. */
   alert: (on: boolean) => void;

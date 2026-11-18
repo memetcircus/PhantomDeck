@@ -25,12 +25,12 @@ import { cliDeps, REGISTRY_OPTIONS } from "./helpers/deps";
 const ART = "data:image/png;base64,QVJU";
 
 describe("Approval_Pulse frames (R23)", () => {
-  it("six frames of 150 ms (a 900 ms cycle), orange overlay at the design opacities over the opener art", () => {
+  it("eight frames of 225 ms (a 1800 ms cycle), orange overlay at the design opacities over the opener art", () => {
     const frames = pulseFrames(ART, undefined);
-    expect(frames).toHaveLength(6);
-    expect(PULSE_FRAME_MS * frames.length).toBe(900);
+    expect(frames).toHaveLength(8);
+    expect(PULSE_FRAME_MS * frames.length).toBe(1800);
     expect(PULSE_FILL).toBe("#ff6a00");
-    expect([...PULSE_OPACITIES]).toEqual([0, 0.12, 0.24, 0.32, 0.24, 0.12]);
+    expect([...PULSE_OPACITIES]).toEqual([0, 0.15, 0.3, 0.45, 0.5, 0.45, 0.3, 0.15]);
     frames.forEach((svg, i) => {
       expect(svg).toContain(`href="${ART}"`);
       expect(svg).not.toContain("<tspan");
@@ -39,13 +39,14 @@ describe("Approval_Pulse frames (R23)", () => {
       if (o === 0) expect(svg).not.toContain(PULSE_FILL);
       else expect(svg).toContain(`fill="${PULSE_FILL}" fill-opacity="${o}"`);
     });
-    expect(frames[1]).toBe(frames[5]);
-    expect(frames[2]).toBe(frames[4]);
+    expect(frames[1]).toBe(frames[7]);
+    expect(frames[2]).toBe(frames[6]);
+    expect(frames[3]).toBe(frames[5]);
   });
 
   it("without the art the frames are a Kiro CLI tile", () => {
     const frames = pulseFrames(undefined, undefined);
-    expect(frames).toHaveLength(6);
+    expect(frames).toHaveLength(8);
     for (const svg of frames) {
       expect(svg).toContain("Kiro CLI");
       expect(svg).not.toContain("<tspan");
@@ -102,10 +103,10 @@ describe("createApprovalPulse", () => {
     w.set(true);
     w.set(true);
     expect(alerts).toEqual([true]);
-    expect(s.calls).toEqual(["play:150:f0:f1"]);
+    expect(s.calls).toEqual(["play:225:f0:f1"]);
     w.set(false);
     expect(alerts).toEqual([true, false]);
-    expect(s.calls).toEqual(["play:150:f0:f1", "stop"]);
+    expect(s.calls).toEqual(["play:225:f0:f1", "stop"]);
   });
 
   it("onOpenerShow plays at once while waiting; after onOpenerHide nothing is drawn", () => {
@@ -114,10 +115,10 @@ describe("createApprovalPulse", () => {
     w.set(true);
     const s = fakeSurface();
     p.onOpenerShow(s.surface);
-    expect(s.calls).toEqual(["play:150:a:b"]);
+    expect(s.calls).toEqual(["play:225:a:b"]);
     p.onOpenerHide();
     w.set(false);
-    expect(s.calls).toEqual(["play:150:a:b"]);
+    expect(s.calls).toEqual(["play:225:a:b"]);
   });
 });
 

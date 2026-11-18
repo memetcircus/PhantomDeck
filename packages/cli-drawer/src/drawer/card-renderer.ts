@@ -433,10 +433,10 @@ export function tangentFrames(spec: TangentFrameSpec, artUri: string | undefined
   }
   return Array.from({ length: STRIP_FRAMES }, (_, t) => normalTileSvg(label + stripLayer(t), frameUri));
 }
-/** Approval_Pulse (R23, design "Resolved values"): six frames, 150 ms each, a 900 ms cycle. */
+/** Approval_Pulse (R23, design "Resolved values"): eight frames, 225 ms each, a 1800 ms cycle (slower and stronger than the design, see docs/spec-deviations.md). */
 export const PULSE_FILL = "#ff6a00";
-export const PULSE_OPACITIES = [0, 0.12, 0.24, 0.32, 0.24, 0.12] as const;
-export const PULSE_FRAME_MS = 150;
+export const PULSE_OPACITIES = [0, 0.15, 0.3, 0.45, 0.5, 0.45, 0.3, 0.15] as const;
+export const PULSE_FRAME_MS = 225;
 /** Label of the generated opener tile when the `kiro_cli` art is missing. */
 export const PULSE_FALLBACK_LABEL = "Kiro CLI";
 /**
