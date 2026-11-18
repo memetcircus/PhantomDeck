@@ -40,10 +40,17 @@ The phases follow the "Delivery phases" section of `.kiro/specs/phantomdeck-core
 ## Sessions (Phase 2)
 
 - The Sessions drawer holds shortcut keys only. New Session, Previous Tab, Next Tab and Close Session sit on row 0, columns 1 to 4. Find in Chat sits on row 1, column 0. BACK sits at (0,0). The drawer does not list sessions (Requirement 25.7).
-- Every shortcut is unverified. Each one needs a manual check, with the Kiro version recorded in a repo document, before its key works. Until then the key shows its placeholder and ignores presses (Requirements 25.2 to 25.4).
-- The candidate bindings come from the kiro-agent extension. The extension bundled with Kiro 1.4.154 declares the same bindings as the 1.4.86 list in requirements.md. A declared binding is not a tested one. Details are in `kiro-gotchas.md`.
-- New Session must not attach the active editor file (Requirement 25.5). The requirements table lists Cmd+T as the candidate. On Kiro 1.4.86, Cmd+Shift+L opens a new session with no file chip (spike S5). The choice is left to design.
+- All five shortcuts are verified by the owner on Kiro 1.4.178 with the chat focused (2026-11-13, `docs/kiro-shortcut-verification.md`): New Session Cmd+T, Previous Tab Cmd+Opt+Left, Next Tab Cmd+Opt+Right, Close Session Cmd+W, Find in Chat Cmd+F. A key whose catalogue entry is not verified still shows its placeholder and ignores presses (Requirements 25.2 to 25.4). Not rechecked on 1.4.215.
+- Every Sessions key first focuses the chat through the configured `chatFocus` step (default Cmd+L), then sends its shortcut once (086a94f). Without chat focus the bindings hit editor tabs.
+- New Session uses Cmd+T and attaches no file chip (Requirement 25.5). Close Session is a single press with no confirmation.
 - The Sessions drawer opens from home and from the working screen (Requirement 25.6).
+
+## Stats (Phase 2)
+
+- The Stats drawer shows Context, Media, Credits and Model for one IDE session. There is no remaining-credits key (Requirement 26.7).
+- Sources (verified on Kiro 1.4.178, `docs/spikes/phase2-stats-sources.md`): Context from `session_metadata` `contextUsage`, Media from user `images`, Credits from `usage_summary` `promptTurnSummaries[].usage` with `unit` `credit` (2 decimals below 10, whole numbers from 10, `--` before the first turn), Model from `session.json` `contextSnapshotModelDisplay.display`, else `modelId`.
+- Session choice: the working session, then the focused Kiro tab (`docs/spikes/phase2-session-tab-signal.md`), then the last hook session, then the newest session on disk. The deck's New Session key blanks Stats until the next hook. CLI sessions never drive Stats.
+- Stats keys use the bone frame with text drawn as SVG at runtime.
 
 ## Kiro CLI drawer (phantomdeck-cli)
 
@@ -78,10 +85,10 @@ The phases follow the "Delivery phases" section of `.kiro/specs/phantomdeck-core
 1. Scenes for the CLI waiting-approval and error moods.
 2. Whether drawers are in-app overlays (proposed) or Stream Deck profile pages. requirements.md treats them as overlays.
 3. Whether media keys are refused near the media limit. The old code defined a block at 90 segments but never enforced it.
-4. Results of the Sessions shortcut checks: Cmd+Opt+Left, Cmd+Opt+Right, Cmd+W, Cmd+F and Cmd+T. None is verified. Each result needs the Kiro version recorded (Requirement 25.3).
+4. Resolved: all five Sessions shortcuts are verified on Kiro 1.4.178 with the chat focused (2026-11-13, `docs/kiro-shortcut-verification.md`).
 5. Node.js version and Stream Deck SDK patch version (see tech.md).
 6. Resolved: the CLI engine is v3 (normal since CLI 3.0), and ACP is not used (Model A).
 7. How media mood treats file-reference attachments (spike S6). Options: keep the current behavior and document it; add a verified attachment signal if Kiro exposes one; or change the mood design in an approved spec phase.
 8. Phase 1 scope: approve the proposal in requirements.md (its Open Question 1), which puts the drawer engine into Phase 1.
-9. Sessions content: add a session listing in the free slots, or keep the drawer shortcut-only (requirements.md Open Question 9). Also: should Close Session ask for a second press, because Cmd+W outside the chat may close an editor tab or a window?
-10. New Session key: Cmd+T or Cmd+Shift+L. Left to design (Requirement 25 table).
+9. Resolved: the drawer stays shortcut-only (Requirement 25.7), and Close Session is a single press with no confirmation (owner decision, `docs/kiro-shortcut-verification.md`).
+10. Resolved: New Session uses Cmd+T (owner choice, verified on Kiro 1.4.178 with no file chip).

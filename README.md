@@ -4,13 +4,13 @@ A Halloween-themed Elgato Stream Deck plugin for macOS. It turns a classic 15-ke
 
 Built for Kiroween 2026, category Costume Contest.
 
-> Work in progress. The Kiro CLI drawer is built and was checked on the deck step by step (see [Kiro CLI drawer](#kiro-cli-drawer)). The Sessions and Stats drawers are not described in this README yet. Open checks are marked where they apply.
+> Work in progress. The [Sessions drawer](#sessions-drawer), the [Stats drawer](#stats-drawer) and the [Kiro CLI drawer](#kiro-cli-drawer) are built and were checked on the deck. Open checks are marked where they apply.
 
 ## Requirements
 
 - macOS 13 or newer. PhantomDeck runs on macOS only. Windows is not supported.
 - Elgato Stream Deck app and a classic 15-key Stream Deck MK.2. No other device is supported.
-- Kiro IDE. The Cmd+L focus step was verified on Kiro 1.4.86 only (see [Chat focus](#chat-focus)).
+- Kiro IDE. The Cmd+L focus step was checked on Kiro 1.4.86 and 1.4.178, and the Sessions shortcuts on 1.4.178 (see [Chat focus](#chat-focus) and [Sessions drawer](#sessions-drawer)). The installed version on 2026-11-18 is 1.4.215, where these checks were not repeated.
 - Node.js to build the plugin. The manifest declares Node.js 24 for the plugin runtime. The Node.js version for building is still open in the spec.
 - ffmpeg, only if you use Phone Rec for videos.
 
@@ -151,9 +151,66 @@ Some keys paste into or send to Kiro's chat. Every value of `chatFocus` first ac
 
 | Value | What PhantomDeck presses after activating Kiro | Notes |
 | --- | --- | --- |
-| `cmdL` (default) | Cmd+L | Verified on Kiro 1.4.86 only (spike S5, see [docs/spikes/S5-chat-focus.md](docs/spikes/S5-chat-focus.md)). It focused the chat input of the current session and added no file to the chat. Pressing Cmd+L while the input already has focus is untested. Other Kiro versions are untested. |
+| `cmdL` (default) | Cmd+L | Verified on Kiro 1.4.86 (spike S5, see [docs/spikes/S5-chat-focus.md](docs/spikes/S5-chat-focus.md)): it focused the chat input of the current session and added no file to the chat. On Kiro 1.4.178 the owner checked it from a focused file tab before Next Tab: it focused the chat and added no file chip. On 1.4.178, Cmd+L attaches the editor selection when there is one. Pressing Cmd+L while the input already has focus is untested. |
 | `assumeFocused` | Nothing | The chat input must already have focus. Click into it yourself before you use a key that pastes or sends. |
 | `cmdShiftL` | Cmd+Shift+L | Opens a new Kiro chat session on every press, so the current chat is not focused. |
+
+The Sessions keys use this setting too. Kiro applies its session shortcuts only while the chat has focus.
+
+**Kiro Ops keys** ignore `chatFocus`. They need the open file in the chat, so after activating Kiro they press Cmd+1 (focus the editor), Cmd+A and Cmd+L, then paste the prompt and press Return. On Kiro 1.4.178, Cmd+L alone attached nothing when no text was selected, and this sequence attached the whole open file (owner check, 2026-11-14). No other key sends this sequence.
+
+## Sessions drawer
+
+The Sessions key at row 0, column 4 of the home page opens the Sessions drawer. The drawer holds shortcut keys for Kiro IDE chat sessions. It does not list sessions.
+
+| Row \ Column | 0 | 1 | 2 | 3 | 4 |
+| --- | --- | --- | --- | --- | --- |
+| 0 | BACK | New Session | Previous Tab | Next Tab | Close Session |
+| 1 | Find in Chat | | | | |
+
+Each key activates Kiro, focuses the chat with the [Chat focus](#chat-focus) step (Cmd+L by default), then presses one Kiro shortcut once.
+
+| Key | Shortcut | What it did in the owner's check |
+| --- | --- | --- |
+| New Session | Cmd+T | Opened a new session with no file chip, so the active editor file is not attached. |
+| Previous Tab | Cmd+Opt+Left | Switched to the previous session tab. |
+| Next Tab | Cmd+Opt+Right | Switched to the next session tab. |
+| Close Session | Cmd+W | Closed the session tab. One press closes it. There is no second-press confirmation. |
+| Find in Chat | Cmd+F | Opened search in the chat. |
+
+- The owner checked each shortcut by hand on Kiro 1.4.178 with the chat input focused, and then all five keys on the deck (2026-11-13). The results are in [docs/kiro-shortcut-verification.md](docs/kiro-shortcut-verification.md). Kiro 1.4.215 was not checked.
+- Without chat focus, Kiro sends these shortcuts to the editor. For example, Cmd+W may close an editor tab or a window. The focus step prevents that. Only Next Tab was rechecked from a focused file tab.
+- The Sessions key stays live on the working screen. BACK then returns to the working screen.
+- After the deck's New Session key, the [Stats drawer](#stats-drawer) shows `--` until the new session's first prompt.
+
+## Stats drawer
+
+The Stats key at row 2, column 1 of the home page opens the Stats drawer. It shows four values for one Kiro IDE session. There is no remaining-credits key, because no source for a credit balance was found.
+
+| Row \ Column | 0 | 1 | 2 | 3 | 4 |
+| --- | --- | --- | --- | --- | --- |
+| 0 | BACK | Context | Media | Credits | Model |
+
+| Key | Source in the session folder | Shown as |
+| --- | --- | --- |
+| Context | `messages.jsonl`, `session_metadata` records with `key` `contextUsage` (`value.usagePercentage`) | A percentage with a bar. The colour changes at the ghost mood thresholds. |
+| Media | `messages.jsonl`, the `images` of user records | A count with a bar. File-reference attachments, such as Screenshot, add no item and are not counted (spike S6). |
+| Credits | `messages.jsonl`, the sum of `promptTurnSummaries[].usage` in `usage_summary` records, counting only items with `unit` `credit` | Two decimals below 10 (`0.42`), a whole number from 10 up (`51`), and `--` before the first finished turn. |
+| Model | `session.json`, `contextSnapshotModelDisplay.display`, else the top-level `modelId` | The model name, for example `Claude Opus 5.5`. A long name scrolls. `--` when both are missing. |
+
+A value that cannot be read shows `--`. The keys draw the values as text on the bone frame at runtime. The sources were checked on Kiro 1.4.178 ([docs/spikes/phase2-stats-sources.md](docs/spikes/phase2-stats-sources.md)).
+
+**Which session Stats shows:**
+
+1. The session that is working, from the hook events.
+2. The session tab that has focus in Kiro. PhantomDeck reads `sessionPanels.focused` from the `kiro.kiroAgent` entry in the workspace `state.vscdb`, read-only and only while the Stats drawer is open. Stats follows a tab switch within 1 to 2 seconds (owner check on Kiro 1.4.178, [docs/spikes/phase2-session-tab-signal.md](docs/spikes/phase2-session-tab-signal.md)). A new tab shows `--` until its first prompt, because Kiro writes the session folder only then.
+3. When that value cannot be read: the session of the last hook event, then the newest session on disk.
+
+- The focused-tab value is undocumented Kiro state. A Kiro update can change or remove it. Stats then falls back to step 3. Recheck it after each Kiro update ([docs/release-checklist.md](docs/release-checklist.md)).
+- Stats with more than one Kiro window open was not tested.
+- Stats reads the values again every 3 seconds while the drawer is open. Pressing a Stats key reads them at once.
+- Kiro CLI sessions never drive Stats (see [Kiro CLI drawer](#kiro-cli-drawer)).
+- How `modelId` looks when Auto is selected in Kiro's model menu was not checked.
 
 ## Kiro CLI drawer
 
@@ -225,7 +282,8 @@ PhantomDeck reads `~/.config/phantomdeck/cli.json`. Every field is optional. `pr
 ## Known limits
 
 - PhantomDeck runs on macOS only.
-- The Sessions and Stats drawers are not described in this README yet.
+- The Sessions shortcuts and the Stats sources were checked on Kiro 1.4.178, not on the installed 1.4.215.
+- Stats follows the focused Kiro tab through undocumented Kiro state. See [Stats drawer](#stats-drawer).
 - The Kiro CLI drawer supports iTerm2 and Terminal.app only. A `kiro-cli` in another terminal, such as the Kiro IDE terminal, gets a card, but a press reports that the tab was not found and the command keys type nothing. This follows from the design and was not checked on the deck.
 - The iPhone Shortcut for Phone Rec is not yet verified on hardware.
 - The QR long-press time is 750 ms in the code. The Phone Rec notification says "1 second". This mismatch is still open.
