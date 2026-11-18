@@ -363,3 +363,21 @@ Owner results:
    that session. The drawer stayed open.
 4. PASS. The resumed session turned into a live card within seconds.
 5. PASS. Voice, Compact, Tangent and Model still worked.
+
+## CLI step 10: verification
+
+- Date: 2026-11-18
+- Kiro IDE: 1.4.215
+- kiro-cli: 3.4.0
+- iTerm2: 3.7.7
+- Stream Deck app: 7.6.1
+- Commit verified: `a4a3520`
+- Task 10.2 (full verification and security review), no deck check.
+
+Results: `npm test` passed (182 files, 1825 tests); `npm run typecheck`,
+`check-layout`, `npm run check:docs`, the asset and plugin build and
+`npm run pack` passed. `npm audit` reports 15 high findings from two
+advisories (`zod` through `@elgato/streamdeck`, runtime; `picomatch`,
+dev only), with no non-breaking fix; both are accepted and tracked. The
+security review found no high or medium issue, three low and five info
+findings, none fixed in this task. Details: `docs/security-review.md`.
