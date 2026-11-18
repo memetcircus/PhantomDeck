@@ -22,8 +22,10 @@
  * - Stopped_Flash (R32.10): `stoppedFrame(phase)`, white with a red
  *   `STOPPED` label and red with a white label, `STOPPED_PHASE_TICKS` ticks
  *   each, for `STOPPED_FLASH_TICKS` ticks after a sent Interrupt_Key.
- * The past time badge (task 9.7) adds its layer later; until then `past`
- * draws the name with no status line.
+ * - `past` (R10.7): the name and the time badge (`timeBadge`, R11) on the
+ *   status line, over a dark `PAST_DIM` layer that dims the tile background,
+ *   so past cards look dimmer than live cards while the text stays pure bold
+ *   white.
  *
  * The frame list of a card repeats every `frames.length` ticks. Its length is
  * a multiple of the state's period (10 ticks for the blink, 24 for the strip),
@@ -57,6 +59,8 @@ export const IDLE_LABEL = "idle";
 export const WORKING_LABEL = "WORKING";
 /** Status label of a `waiting` card: invites the user to answer in the terminal; the deck never approves (Model A). */
 export const WAITING_LABEL = "APPROVE?";
+/** Dark layer of a `past` card, under the text and the frame (dimmer than live cards). */
+export const PAST_DIM = { fill: "#000000", opacity: 0.45 } as const;
 /** Ticks per blink frame of a `waiting` card (R10.4; design "Contributed-key animation tick"). */
 export const BLINK_TICKS = 5;
 /** Blink fills: frame A, then frame B (design "Card blink colors"). */
@@ -94,10 +98,12 @@ export function nameFits(name: string): boolean {
   return estimateWidth(name.length, NAME_FONT_SIZE) <= WINDOW_WIDTH;
 }
 
-/** What a card shows. Only these two facts reach the image. */
+/** What a card shows. Only these facts reach the image. */
 export interface CardSpec {
   readonly name: string;
   readonly state: CardState;
+  /** Time badge of a `past` card (`timeBadge`); ignored for live states. */
+  readonly badge?: string;
 }
 
 /** Prebuilt frames of one card. Frame 0 is the resting frame. */
@@ -110,7 +116,8 @@ export interface CardFrames {
 /** Strip positions per pass: the window width over the step. */
 export const STRIP_FRAMES = WINDOW_WIDTH / STRIP_STEP_PX;
 
-function statusLayer(state: CardState): string {
+function statusLayer(state: CardState, badge: string | undefined): string {
+  if (state === "past") return badge === undefined || badge === "" ? "" : valueLine(badge, STATUS_FONT_SIZE, 72, STATUS_Y);
   if (state === "idle") return valueLine(IDLE_LABEL, STATUS_FONT_SIZE, 72, STATUS_Y);
   if (state === "working") return valueLine(WORKING_LABEL, STATUS_FONT_SIZE, 72, STATUS_Y);
   if (state === "waiting") return valueLine(WAITING_LABEL, STATUS_FONT_SIZE, 72, STATUS_Y);
@@ -149,6 +156,9 @@ function statePeriod(state: CardState): number {
 function stateLayers(state: CardState, t: number): { under: string; over: string } {
   if (state === "waiting") return { under: blinkLayer(Math.floor(t / BLINK_TICKS) % 2), over: "" };
   if (state === "working") return { under: "", over: stripLayer(t % STRIP_FRAMES) };
+  if (state === "past") {
+    return { under: `<rect x="0" y="0" width="144" height="144" fill="${PAST_DIM.fill}" fill-opacity="${PAST_DIM.opacity}"/>`, over: "" };
+  }
   return { under: "", over: "" };
 }
 
@@ -160,7 +170,7 @@ function nameLayers(name: string): string[] {
 
 /** Builds the frames of one card. `frameUri` is the bone frame PNG data URI (R10.1). */
 export function buildCardFrames(spec: CardSpec, frameUri: string | undefined): CardFrames {
-  const status = statusLayer(spec.state);
+  const status = statusLayer(spec.state, spec.badge);
   const period = statePeriod(spec.state);
   const names = nameLayers(spec.name);
   // Pad with resting frames up to a multiple of the period, so every tick
@@ -348,11 +358,16 @@ export interface CardRenderer {
   stoppedFrame(phase: number): string;
 }
 
-/** Card renderer with frames cached per `(name, state)`; a tick picks a prebuilt frame and builds no SVG. */
+/** The cache key of a card: state, name and, for a past card, its badge. */
+export function cardKey(spec: CardSpec): string {
+  return spec.state === "past" ? `${spec.state}\u0000${spec.name}\u0000${spec.badge ?? ""}` : `${spec.state}\u0000${spec.name}`;
+}
+
+/** Card renderer with frames cached per `(name, state, badge)`; a tick picks a prebuilt frame and builds no SVG. */
 export function createCardRenderer(opts: CardRendererOptions): CardRenderer {
   const cache = new Map<string, CardFrames>();
   const frames = (spec: CardSpec): CardFrames => {
-    const key = `${spec.state}\u0000${spec.name}`;
+    const key = cardKey(spec);
     let hit = cache.get(key);
     if (hit === undefined) {
       hit = buildCardFrames(spec, opts.frameUri());

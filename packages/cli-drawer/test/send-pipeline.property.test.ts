@@ -16,13 +16,16 @@
  * real Model_Drawer loads a catalogue over a fake exec port; Up, Down and
  * card presses go through the drawer with the Voice refusal, and a card sends
  * only `/model <id>` of its own catalogue item.
- * Past cards (9.1) add their key later. Until then the `send` actions stand
- * for the command sends that key will make.
+ * Past cards (task 9.1) follow the live cards on the slots: a Short_Press or
+ * a hold resumes the session through the real resume flow, which opens at
+ * most one new window and types nothing. The `send` actions stand for direct
+ * command sends of the pipeline.
  */
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { createSilentLogger, type DrawerNav, type FlowResult } from "@phantomdeck/core";
 import { createCardPressFlow } from "../src/drawer/card-press";
+import { createPastResumeFlow } from "../src/drawer/past-resume";
 import { createCliDrawer, createSendPipeline, type SendOptions, type SendOutcome } from "../src/drawer/cli-drawer";
 import { CLI_DRAWER_PAGE, CLI_KEY, SLOT_KEY_IDS } from "../src/drawer/layout";
 import { createHoldStopFlow } from "../src/drawer/hold-stop";
@@ -34,13 +37,13 @@ import { createModelDrawer, peekSendTarget } from "../src/drawer/model-drawer";
 import { createCatalogueLoader } from "../src/io/model-catalogue";
 import { MODEL_CARD_KEY_IDS, MODEL_KEY, MODEL_SUB } from "../src/drawer/layout";
 import { pageSlots } from "../src/model/paging";
-import type { CliSnapshot, CliWatcherChange, LiveSession } from "../src/drawer/watcher";
+import type { CliSnapshot, CliWatcherChange, LiveSession, PastSession } from "../src/drawer/watcher";
 import type { CliSettings } from "../src/io/settings";
 import type { SendExpectation } from "../src/mac/keystroke-port";
 import { OsaPortError } from "../src/mac/osascript";
 import { TERMINAL_BUNDLE_IDS, type TerminalApp } from "../src/mac/scripts";
 import type { FrontTabResult } from "../src/mac/terminal-port";
-import { type FixedCommand, isFixedCommand, type ModelId } from "../src/model/commands";
+import { buildResumeCommand, type FixedCommand, isFixedCommand, type ModelId } from "../src/model/commands";
 import { type GuardFailure, guardDecision, terminalAppForBundle } from "../src/model/guard";
 import { EMPTY_LOG_STATE } from "../src/model/log-records";
 import { fillSlots } from "../src/model/order";
@@ -54,8 +57,11 @@ const MODEL_KEY_IDS = [MODEL_KEY.up, MODEL_KEY.down, ...MODEL_CARD_KEY_IDS];
 /** A 14-model catalogue (two pages); the ids include the observed `auto` and `claude-sonnet-5.5`. */
 const MODEL_IDS = ["auto", "claude-sonnet-5.5", ...Array.from({ length: 12 }, (_, i) => `m-${i}`)];
 const CATALOGUE_JSON = JSON.stringify({ models: MODEL_IDS.map((id) => ({ model_id: id, model_name: id, rate_multiplier: 1 })) });
-/** The slot cards in fillSlots order (live sessions only; past cards arrive with task 9.1). */
-const fillSlotsOf = (sessions: readonly LiveSession[]) => fillSlots<LiveSession>([...sessions]);
+/** The slot cards in fillSlots order: live cards, then past cards. */
+const fillSlotsOf = (sessions: readonly LiveSession[], past: readonly PastSession[] = []) =>
+  fillSlots<LiveSession | PastSession>([...sessions, ...past]);
+const KIRO = "/Users/tester/.local/bin/kiro-cli";
+const PAST_FOLDERS = ["/Users/tester/Projects/app", "/Users/tester/gone", "relative"];
 
 type PortAnswer<T> = T | "permission" | "error";
 
@@ -70,6 +76,8 @@ interface World {
   folder: string | "cancelled";
   /** Fresh_Log_Read: an Open_Turn in the held card's group. */
   openTurn: boolean;
+  /** Past cards after the live cards (task 9.1). */
+  past: PastSession[];
 }
 
 type Action =
@@ -123,6 +131,21 @@ const worldArb: fc.Arbitrary<World> = fc.record({
   send: answer(fc.constantFrom("sent" as const, "not-terminal" as const, "wrong-app" as const, "wrong-tab" as const)),
   folder: fc.constantFrom("cancelled", "/Users/tester/Projects/app"),
   openTurn: fc.boolean(),
+  past: fc.uniqueArray(fc.integer({ min: 0, max: 3 }), { maxLength: 3 }).chain((ns) =>
+    fc.tuple(
+      ...ns.map((n) =>
+        fc.record({
+          sessionId: fc.constant(`sess_9999999${n}-0000-4000-8000-000000000000`),
+          title: fc.constant(""),
+          folder: fc.option(fc.constantFrom(...PAST_FOLDERS), { nil: null }),
+          lastModifiedMs: fc.integer({ min: 0, max: 10 }),
+          dir: fc.constant("/Users/tester/.kiro/sessions/ws/x"),
+          state: fc.constant("past" as const),
+          badge: fc.constant("1h"),
+        }),
+      ),
+    ),
+  ),
 });
 
 /**
@@ -212,6 +235,7 @@ describe("Only Fixed_Commands are typed", () => {
     let typedAtAll = 0;
     let interruptsAtAll = 0;
     let modelTypedAtAll = 0;
+    let pastResumedAtAll = 0;
     await fc.assert(
       fc.asyncProperty(fc.array(actionArb, { minLength: 1, maxLength: 12 }), async (actions) => {
         let world: World = actions[0]!.world;
@@ -220,7 +244,8 @@ describe("Only Fixed_Commands are typed", () => {
         let lastLiveNow: KeystrokeCall["lastLiveNow"] = null;
         let frontIndex = 0;
         const calls: KeystrokeCall[] = [];
-        const snapshot = (): CliSnapshot => ({ live: world.sessions, past: [], waiting: false });
+        const snapshot = (): CliSnapshot => ({ live: world.sessions, past: world.past, waiting: false });
+        const windows: { action: number; app: TerminalApp; command: string }[] = [];
         const terminal = {
           running: async () => new Set(world.running),
           installed: async () => true,
@@ -233,7 +258,9 @@ describe("Only Fixed_Commands are typed", () => {
             lastFront = r;
             return r;
           },
-          openWindow: async () => {},
+          openWindow: async (app: TerminalApp, command: string) => {
+            windows.push({ action: current, app, command });
+          },
         };
         const notify = async () => {};
         const log = createCliLog(createSilentLogger());
@@ -261,7 +288,21 @@ describe("Only Fixed_Commands are typed", () => {
           notify,
           log,
         });
-        const cardPressFlow = createCardPressFlow({ snapshot, terminal, notify, log });
+        const cardPressFlow = createCardPressFlow({
+          snapshot,
+          terminal,
+          notify,
+          log,
+          resume: createPastResumeFlow({
+            terminal,
+            settings: { load: async () => settings },
+            resolveTool: () => ({ status: "found", path: KIRO, source: "extra-dir" }),
+            notify,
+            log,
+            home: "/Users/tester",
+            isDirectory: async (p) => p === PAST_FOLDERS[0],
+          }),
+        });
         const holdStop = createHoldStopFlow({
           snapshot,
           terminal,
@@ -391,8 +432,10 @@ describe("Only Fixed_Commands are typed", () => {
             expect(call.cmd).toBeNull();
             // Only for the held live working or waiting card's own session, after a guard pass (R32.3, R32.4).
             const i = SLOT_KEY_IDS.indexOf(action.keyId);
-            const held = fillSlotsOf(world.sessions)[i] ?? null;
-            expect(held).not.toBeNull();
+            const heldCard = fillSlotsOf(world.sessions, world.past)[i] ?? null;
+            expect(heldCard).not.toBeNull();
+            expect(heldCard!.state).not.toBe("past");
+            const held = heldCard as LiveSession;
             expect(["working", "waiting"]).toContain(held!.state);
             expect(call.expect.tty).toBe(held!.tty);
             expect(world.openTurn).toBe(true);
@@ -427,11 +470,28 @@ describe("Only Fixed_Commands are typed", () => {
           const isCommandKey = (k: string) =>
             k === CLI_KEY.voice || k === CLI_KEY.compact || k === CLI_KEY.tangent || MODEL_CARD_KEY_IDS.includes(k);
           if (action.kind === "press" && !isCommandKey(action.keyId)) {
+            const windowsBefore = windows.length;
+            const closedBefore = closed;
             await (drawer.onPress(action.keyId, nav) as Promise<FlowResult> | FlowResult);
             // Slot keys act at key-up: the Short_Press (R32.1).
             if (SLOT_KEY_IDS.includes(action.keyId)) await drawer.onRelease!(action.keyId, nav, { heldMs: 200, held: false });
-            // A key press, including a Short_Press on a card, types nothing (R12.5).
+            // A key press, including a Short_Press on a live or past card, types nothing (R12.5).
             expect(calls.length).toBe(before);
+            const slot = SLOT_KEY_IDS.indexOf(action.keyId);
+            const card = slot < 0 ? null : (fillSlotsOf(world.sessions, world.past)[slot] ?? null);
+            const opened = windows.slice(windowsBefore);
+            if (card?.state === "past") {
+              // A past card opens at most one window, only for a valid existing folder, with the resume command (R13).
+              expect(closed).toBe(closedBefore);
+              if (card.folder === PAST_FOLDERS[0]) {
+                expect(opened).toEqual([
+                  { action: i, app: "iterm2", command: buildResumeCommand(card.folder, KIRO, card.sessionId, "session-id") },
+                ]);
+                pastResumedAtAll++;
+              } else expect(opened).toEqual([]);
+            } else if (slot >= 0) {
+              expect(opened).toEqual([]);
+            }
             continue;
           }
           let pendingFor: string | null = null;
@@ -579,5 +639,7 @@ describe("Only Fixed_Commands are typed", () => {
     expect(interruptsAtAll).toBeGreaterThan(0);
     // Model cards reach the keystroke port too.
     expect(modelTypedAtAll).toBeGreaterThan(0);
+    // Past card presses reach the resume flow.
+    expect(pastResumedAtAll).toBeGreaterThan(0);
   });
 });

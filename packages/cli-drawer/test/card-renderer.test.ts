@@ -296,3 +296,36 @@ describe("Stopped_Flash frames (R32.10)", () => {
     expect(reads).toBe(2);
   });
 });
+
+describe("past card frames (R10.7, R11)", () => {
+  const past = (name: string, badge: string): CardSpec => ({ name, state: "past", badge });
+  it("is a valid 144x144 SVG with the name, the badge, a dim layer and the bone frame last", () => {
+    for (const badge of ["now", "5m", "2h", "3d", "1w"]) {
+      const frames = buildCardFrames(past("Deck", badge), FRAME_URI).frames;
+      expect(frames).toHaveLength(1);
+      const svg = frames[0]!;
+      expect(svg.startsWith("<svg ")).toBe(true);
+      expect(svg).toContain('width="144" height="144" viewBox="0 0 144 144"');
+      expect(svg.endsWith("</svg>")).toBe(true);
+      expect(svg.indexOf(`href="${FRAME_URI}"`)).toBeGreaterThan(svg.lastIndexOf("</text>"));
+      expect(svg).not.toContain("<tspan");
+      expect(svg).not.toContain("clip-path");
+      expect(svg).toContain('fill="#000000" fill-opacity="0.45"');
+      const lines = texts(svg).map((t) => t.body);
+      expect(lines).toEqual(["Deck", badge]);
+      expect(svg).not.toContain(WORKING_LABEL);
+      expect(svg).not.toContain(`>${IDLE_LABEL}<`);
+      // Pure bold white text, inside x 24 to 120 for the centered lines.
+      expect(svg.match(/<text [^>]*>/g)!.every((t) => t.includes('fill="#ffffff"') && t.includes('font-weight="bold"'))).toBe(true);
+    }
+  });
+  it("is cached per badge, so a new age builds a new frame", () => {
+    const r = createCardRenderer({ frameUri: () => FRAME_URI });
+    expect(r.frame(past("a", "2h"), 0)).toContain(">2h<");
+    expect(r.frame(past("a", "3h"), 0)).toContain(">3h<");
+    expect(r.frames(past("a", "2h"))).toBe(r.frames(past("a", "2h")));
+  });
+  it("a wide name scrolls on a past card too", () => {
+    expect(buildCardFrames(past(LONG, "1w"), FRAME_URI).animated).toBe(true);
+  });
+});

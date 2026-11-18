@@ -63,7 +63,7 @@ describe("settings load", () => {
     const { log, lines } = recordingLog();
     const store = createSettingsStore({ log, path: tempPath() });
     expect(await store.load()).toEqual(DEFAULT_SETTINGS);
-    expect(DEFAULT_SETTINGS).toEqual({ preferredTerminal: "iterm2" });
+    expect(DEFAULT_SETTINGS).toEqual({ preferredTerminal: "iterm2", resumeIdForm: "session-id" });
     expect(lines).toEqual([]);
   });
 
@@ -71,7 +71,7 @@ describe("settings load", () => {
     const path = tempPath();
     plantFile(path, JSON.stringify({ preferredTerminal: "terminal", lastFolder: "/Users/me/p", resumeIdForm: "uuid" }));
     const { log, lines } = recordingLog();
-    expect(await createSettingsStore({ log, path }).load()).toEqual({ preferredTerminal: "terminal", lastFolder: "/Users/me/p" });
+    expect(await createSettingsStore({ log, path }).load()).toEqual({ preferredTerminal: "terminal", resumeIdForm: "uuid", lastFolder: "/Users/me/p" });
     expect(lines).toEqual([]);
   });
 
@@ -82,13 +82,13 @@ describe("settings load", () => {
 
     plantFile(path, JSON.stringify({ preferredTerminal: secretTerm, lastFolder: "/Users/me/ok" }));
     let rec = recordingLog();
-    expect(await createSettingsStore({ log: rec.log, path }).load()).toEqual({ preferredTerminal: "iterm2", lastFolder: "/Users/me/ok" });
+    expect(await createSettingsStore({ log: rec.log, path }).load()).toEqual({ preferredTerminal: "iterm2", resumeIdForm: "session-id", lastFolder: "/Users/me/ok" });
     expect(rec.lines).toEqual(["warn cli settings field preferredTerminal is invalid, using its default"]);
 
     for (const bad of [secretFolder, "/a\nSECRET-3", "/" + "x".repeat(1024), 42]) {
       plantFile(path, JSON.stringify({ preferredTerminal: "terminal", lastFolder: bad }));
       rec = recordingLog();
-      expect(await createSettingsStore({ log: rec.log, path }).load()).toEqual({ preferredTerminal: "terminal" });
+      expect(await createSettingsStore({ log: rec.log, path }).load()).toEqual({ preferredTerminal: "terminal", resumeIdForm: "session-id" });
       expect(rec.lines).toEqual(["warn cli settings field lastFolder is invalid, using its default"]);
       expect(rec.lines.join("\n")).not.toContain("SECRET");
     }
@@ -104,6 +104,48 @@ describe("settings load", () => {
       expect(lines[0]).toMatch(/^warn cli settings file ignored/);
       expect(lines[0]).not.toContain("SECRET");
     }
+  });
+
+  it("reads resumeIdForm and pastSessionsFolder; each invalid one falls back alone with a value-free warning", async () => {
+    const path = tempPath();
+    plantFile(path, JSON.stringify({ resumeIdForm: "uuid", pastSessionsFolder: "/Users/me/work" }));
+    let rec = recordingLog();
+    expect(await createSettingsStore({ log: rec.log, path }).load()).toEqual({
+      preferredTerminal: "iterm2",
+      resumeIdForm: "uuid",
+      pastSessionsFolder: "/Users/me/work",
+    });
+    expect(rec.lines).toEqual([]);
+
+    plantFile(path, JSON.stringify({ resumeIdForm: "SECRET-form", pastSessionsFolder: "/Users/me/work" }));
+    rec = recordingLog();
+    expect(await createSettingsStore({ log: rec.log, path }).load()).toEqual({
+      preferredTerminal: "iterm2",
+      resumeIdForm: "session-id",
+      pastSessionsFolder: "/Users/me/work",
+    });
+    expect(rec.lines).toEqual(["warn cli settings field resumeIdForm is invalid, using its default"]);
+
+    for (const bad of ["rel/SECRET", "/a\nSECRET", 7]) {
+      plantFile(path, JSON.stringify({ resumeIdForm: "uuid", pastSessionsFolder: bad }));
+      rec = recordingLog();
+      expect(await createSettingsStore({ log: rec.log, path }).load()).toEqual({ preferredTerminal: "iterm2", resumeIdForm: "uuid" });
+      expect(rec.lines).toEqual(["warn cli settings field pastSessionsFolder is invalid, using its default"]);
+      expect(rec.lines.join("\n")).not.toContain("SECRET");
+    }
+  });
+
+  it("does not repeat the same warnings on the next load", async () => {
+    const path = tempPath();
+    plantFile(path, JSON.stringify({ resumeIdForm: "nope" }));
+    const rec = recordingLog();
+    const store = createSettingsStore({ log: rec.log, path });
+    await store.load();
+    await store.load();
+    expect(rec.lines).toHaveLength(1);
+    plantFile(path, JSON.stringify({ resumeIdForm: "nope", preferredTerminal: "x" }));
+    await store.load();
+    expect(rec.lines).toHaveLength(3);
   });
 
   it("a path that is a directory is ignored without a throw", async () => {
@@ -133,7 +175,7 @@ describe("settings save", () => {
     expect(statSync(path).mode & 0o777).toBe(0o600);
     expect(JSON.parse(readFileSync(path, "utf8"))).toEqual({ lastFolder: "/Users/me/proj" });
     expect(readdirSync(dirname(path))).toEqual(["cli.json"]);
-    expect(store.current()).toEqual({ preferredTerminal: "iterm2", lastFolder: "/Users/me/proj" });
+    expect(store.current()).toEqual({ preferredTerminal: "iterm2", resumeIdForm: "session-id", lastFolder: "/Users/me/proj" });
   });
 
   it("writes only when lastFolder changes, and keeps other keys", async () => {

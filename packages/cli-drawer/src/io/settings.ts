@@ -2,10 +2,13 @@
  * CLI drawer settings in `~/.config/phantomdeck/cli.json` (design: "Settings",
  * decision 6, R14, R28.3).
  *
- * - Every field is optional. This task reads `preferredTerminal` and
- *   `lastFolder`; `resumeIdForm` and `pastSessionsFolder` arrive in task 9.9.
+ * - Every field is optional: `preferredTerminal`, `resumeIdForm` (default
+ *   `session-id`, check C3), `pastSessionsFolder` (absolute, default absent:
+ *   all folders, R5.7) and `lastFolder`.
  * - An invalid field falls back to its default on its own, with one warning
- *   that names the field and never its value (R14.3, R28.3).
+ *   that names the field and never its value (R14.3, R28.3). The same
+ *   warnings are not repeated on the next load while the set of invalid
+ *   fields stays the same (the past scan loads the file every 10 s).
  * - A missing file gives the defaults with no warning. An unreadable, too
  *   large or malformed file gives the defaults with one warning and never throws.
  * - The file is written atomically (temp file in the same directory, mode
@@ -17,14 +20,19 @@ import { homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import type { CliLog } from "../drawer/logging";
 import type { TerminalApp } from "../mac/scripts";
+import { DEFAULT_RESUME_ID_FORM, isResumeIdForm, type ResumeIdForm } from "../model/commands";
 import { DEFAULT_TERMINAL, isTerminalApp } from "../model/terminal-choice";
 
 export interface CliSettings {
   readonly preferredTerminal: TerminalApp;
+  /** Id form of `--resume-id` (design decision 7). Absent reads as `session-id`. */
+  readonly resumeIdForm?: ResumeIdForm;
+  /** Workspace filter of the past cards (R5.7). Absent: every folder. */
+  readonly pastSessionsFolder?: string;
   readonly lastFolder?: string;
 }
 
-export const DEFAULT_SETTINGS: CliSettings = { preferredTerminal: DEFAULT_TERMINAL };
+export const DEFAULT_SETTINGS: CliSettings = { preferredTerminal: DEFAULT_TERMINAL, resumeIdForm: DEFAULT_RESUME_ID_FORM };
 
 /** Largest `cli.json` the loader reads. */
 export const SETTINGS_MAX_BYTES = 64 * 1024;
@@ -59,12 +67,27 @@ export function validateSettings(raw: Raw, warn: (field: string) => void): CliSe
     if (isTerminalApp(raw.preferredTerminal)) preferredTerminal = raw.preferredTerminal;
     else warn("preferredTerminal");
   }
+  let resumeIdForm: ResumeIdForm = DEFAULT_RESUME_ID_FORM;
+  if ("resumeIdForm" in raw) {
+    if (isResumeIdForm(raw.resumeIdForm)) resumeIdForm = raw.resumeIdForm;
+    else warn("resumeIdForm");
+  }
+  let pastSessionsFolder: string | undefined;
+  if ("pastSessionsFolder" in raw) {
+    if (isValidFolder(raw.pastSessionsFolder)) pastSessionsFolder = raw.pastSessionsFolder;
+    else warn("pastSessionsFolder");
+  }
   let lastFolder: string | undefined;
   if ("lastFolder" in raw) {
     if (isValidFolder(raw.lastFolder)) lastFolder = raw.lastFolder;
     else warn("lastFolder");
   }
-  return lastFolder === undefined ? { preferredTerminal } : { preferredTerminal, lastFolder };
+  return {
+    preferredTerminal,
+    resumeIdForm,
+    ...(pastSessionsFolder === undefined ? {} : { pastSessionsFolder }),
+    ...(lastFolder === undefined ? {} : { lastFolder }),
+  };
 }
 
 /** The file system calls the store makes. Default: `node:fs/promises`. */
@@ -115,6 +138,13 @@ export function createSettingsStore(deps: SettingsStoreDeps): SettingsStore {
   const fs = deps.fs ?? NODE_FS;
   let settings: CliSettings = DEFAULT_SETTINGS;
   let tempSeq = 0;
+  /** The warnings of the last load; the next load repeats none of them while they are the same. */
+  let lastWarnings = "";
+  const flushWarnings = (warnings: string[]): void => {
+    const key = warnings.join("\n");
+    if (key !== lastWarnings) for (const w of warnings) log.warn(w);
+    lastWarnings = key;
+  };
 
   async function readRaw(): Promise<ReadResult> {
     let buf: Buffer;
@@ -136,13 +166,15 @@ export function createSettingsStore(deps: SettingsStoreDeps): SettingsStore {
   return {
     async load() {
       const r = await readRaw();
+      const warnings: string[] = [];
       if (r.kind === "missing") settings = DEFAULT_SETTINGS;
       else if (r.kind === "bad") {
-        log.warn("cli settings file ignored: not a readable JSON object, using defaults");
+        warnings.push("cli settings file ignored: not a readable JSON object, using defaults");
         settings = DEFAULT_SETTINGS;
       } else {
-        settings = validateSettings(r.raw, (field) => log.warn(`cli settings field ${field} is invalid, using its default`));
+        settings = validateSettings(r.raw, (field) => warnings.push(`cli settings field ${field} is invalid, using its default`));
       }
+      flushWarnings(warnings);
       return settings;
     },
     current: () => settings,

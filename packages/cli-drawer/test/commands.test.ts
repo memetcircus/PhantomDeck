@@ -5,7 +5,9 @@ import {
   type ModelId,
   buildKeystrokes,
   buildNewSessionCommand,
+  buildResumeCommand,
   isAcceptableFolder,
+  toResumeId,
   isFixedCommand,
 } from "../src/model/commands";
 import { splitPosixWords } from "./helpers/posix-splitter";
@@ -88,5 +90,35 @@ describe("buildKeystrokes (R17.1 to R17.3)", () => {
       expect(() => buildKeystrokes(value as FixedCommand)).toThrow(TypeError);
     }
     expect(isFixedCommand({ name: "model", id: "auto" })).toBe(true);
+  });
+});
+
+describe("toResumeId and buildResumeCommand (R13.1, R13.2, design decision 7)", () => {
+  const SID = "sess_0a1b2c3d-1111-4222-8333-444455556666";
+  it("session-id sends the directory name, uuid sends the bare uuid", () => {
+    expect(toResumeId(SID, "session-id")).toBe(SID);
+    expect(toResumeId(SID, "uuid")).toBe("0a1b2c3d-1111-4222-8333-444455556666");
+  });
+  it("refuses ids that fail the pattern, and uuid form ids that are not a uuid", () => {
+    expect(toResumeId("sess_a b", "session-id")).toBeNull();
+    expect(toResumeId("../x", "session-id")).toBeNull();
+    expect(toResumeId("sess_notauuid", "uuid")).toBeNull();
+    expect(toResumeId("0a1b2c3d-1111-4222-8333-444455556666", "uuid")).toBeNull();
+    expect(toResumeId("sess_0A1B2C3D-1111-4222-8333-444455556666", "uuid")).toBeNull();
+    expect(toResumeId(SID, "other" as never)).toBeNull();
+  });
+  it("builds cd, the folder, kiro-cli, chat --resume-id and the id, all quoted", () => {
+    const folder = "/Users/me/my 'app'";
+    const cmd = buildResumeCommand(folder, CLI, SID, "session-id");
+    expect(cmd).toBe(`cd -- '/Users/me/my '\\''app'\\''' && '${CLI}' chat --resume-id '${SID}'`);
+    expect(splitPosixWords(cmd!)).toEqual(["cd", "--", folder, "&&", CLI, "chat", "--resume-id", SID]);
+    expect(splitPosixWords(buildResumeCommand("/w", CLI, SID, "uuid")!).at(-1)).toBe("0a1b2c3d-1111-4222-8333-444455556666");
+  });
+  it("refuses relative or control-character folders and bad ids", () => {
+    expect(buildResumeCommand("rel/dir", CLI, SID, "session-id")).toBeNull();
+    expect(buildResumeCommand("/a\nb", CLI, SID, "session-id")).toBeNull();
+    expect(buildResumeCommand("/w", "kiro-cli", SID, "session-id")).toBeNull();
+    expect(buildResumeCommand("/w", CLI, "sess_x;rm", "session-id")).toBeNull();
+    expect(buildResumeCommand("/w", CLI, "sess_x", "uuid")).toBeNull();
   });
 });

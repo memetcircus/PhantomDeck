@@ -154,7 +154,7 @@ export type { StopDecisionInput, StopRefusal } from "./model/stop";
 export type { VoiceKey, VoiceKeyOptions, VoiceWatcher } from "./drawer/voice-key";
 export { VOICE_NORMAL, VOICE_REC_RESET_MS, voicePressCommand, voiceStep } from "./model/voice";
 export type { VoiceEvent, VoiceState } from "./model/voice";
-export { EMPTY_SNAPSHOT, TAB_LIST_INTERVAL_MS, WATCH_INTERVAL_MS, createCliWatcher } from "./drawer/watcher";
+export { EMPTY_SNAPSHOT, PAST_SCAN_INTERVAL_MS, TAB_LIST_INTERVAL_MS, WATCH_INTERVAL_MS, createCliWatcher } from "./drawer/watcher";
 export type {
   CliSnapshot,
   CliWatcher,
@@ -163,7 +163,15 @@ export type {
   ListTabs,
   LiveCardState,
   LiveSession,
+  PastSession,
 } from "./drawer/watcher";
+export { SESSION_DIR_PREFIX, createPastScanner } from "./io/past-scanner";
+export type { PastScanner, PastScannerDeps } from "./io/past-scanner";
+export { classifySessionJson, comparePast, passesPastFilter } from "./model/past";
+export type { PastEntry, PastFacts } from "./model/past";
+export { BADGE_NOW, timeBadge } from "./model/badge";
+export { createPastResumeFlow } from "./drawer/past-resume";
+export type { PastResumeDeps, PastResumeFlow } from "./drawer/past-resume";
 export { createExec } from "./io/exec";
 export type { ExecPort } from "./io/exec";
 export { createNodeCliFs } from "./io/cli-fs";
@@ -188,8 +196,16 @@ export { AUTOMATION_PAUSE_MS, createListTabs, createTerminalPort } from "./mac/t
 export type { FrontTabResult, TerminalPort } from "./mac/terminal-port";
 export { createKeystrokePort } from "./mac/keystroke-port";
 export type { KeystrokePort, SendExpectation } from "./mac/keystroke-port";
-export { buildKeystrokes, isFixedCommand, toModelId } from "./model/commands";
-export type { FixedCommand, Keystrokes, ModelId } from "./model/commands";
+export {
+  DEFAULT_RESUME_ID_FORM,
+  buildKeystrokes,
+  buildResumeCommand,
+  isFixedCommand,
+  isResumeIdForm,
+  toModelId,
+  toResumeId,
+} from "./model/commands";
+export type { FixedCommand, Keystrokes, ModelId, ResumeIdForm } from "./model/commands";
 export { chooseSendTarget, forcedSendTarget, guardDecision } from "./model/guard";
 export type { GuardFailure, LiveView } from "./model/guard";
 export {

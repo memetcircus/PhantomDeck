@@ -5,7 +5,9 @@
  * snapshot, in the same `fillSlots` order the slots are drawn in.
  *
  * - Empty slot: ignored, the drawer stays open.
- * - Past card: ignored until task 9.11.
+ * - Past card (task 9.1): the resume flow opens a new terminal window that
+ *   runs `kiro-cli chat --resume-id <id>` in the session folder (R13,
+ *   `past-resume.ts`). Without the flow a past card is ignored.
  * - Live card: the card stands for a Session_Group, and the snapshot's live
  *   list holds only Live_CLI_Sessions, so the press always uses the parent and
  *   its Session_TTY, never a Tangent_Child (R7.20).
@@ -30,7 +32,8 @@ import { fillSlots } from "../model/order";
 import { SLOT_KEY_IDS } from "./layout";
 import type { CliLog } from "./logging";
 import { notifyCli, type CliNotice, type CliNotify } from "./notifications";
-import type { CliSnapshot, LiveSession } from "./watcher";
+import type { PastResumeFlow } from "./past-resume";
+import type { CliSnapshot, LiveSession, PastSession } from "./watcher";
 
 const OK: FlowResult = { feedback: "ok" };
 const ALERT: FlowResult = { feedback: "alert" };
@@ -43,6 +46,8 @@ export interface CardPressDeps {
   terminal: Pick<TerminalPort, "running" | "focusTty">;
   notify: CliNotify;
   log: CliLog;
+  /** Past card resume (task 9.1). */
+  resume?: PastResumeFlow;
 }
 
 export interface CardPressFlow {
@@ -102,14 +107,13 @@ export function createCardPressFlow(deps: CardPressDeps): CardPressFlow {
       const i = slotIndex.get(keyId);
       if (i === undefined || busy) return IGNORED;
       const snapshot = deps.snapshot();
-      const card = fillSlots<unknown>([...snapshot.live, ...snapshot.past])[i] ?? null;
+      const card = fillSlots<LiveSession | PastSession>([...snapshot.live, ...snapshot.past])[i] ?? null;
       if (card === null) return IGNORED;
-      const session = snapshot.live.find((s) => s === card);
-      // Past card presses arrive in task 9.11.
-      if (session === undefined) return IGNORED;
+      if (card.state === "past" && deps.resume === undefined) return IGNORED;
       busy = true;
       try {
-        return await focus(session);
+        if (card.state === "past") return await deps.resume!.press(card);
+        return await focus(card);
       } catch {
         log.warn("cli card press: unexpected failure");
         return ALERT;

@@ -28,7 +28,14 @@
  * - Dispatches nothing to the core store (R24.1, R24.3). A Tangent_Child gets
  *   no card (R7.11).
  *
- * Until task 9.4 `past` is empty.
+ * - Past cards (task 9.1, owner rule): only while the drawer is open and
+ *   only when free Session_Slots remain after the live cards, the
+ *   `PastScanner` fills them with the most recently closed CLI sessions, at
+ *   most every `PAST_SCAN_INTERVAL_MS`. Between scans the cached list is
+ *   reused, without the Session_Ids that have a CLI_Lease now and cut to the
+ *   free slots. Every CLI_Lease of the poll (live sessions, Tangent_Childs and
+ *   ignored Tangent_Dirs) is excluded from the scan. Closing the drawer drops
+ *   the list, and a closed drawer scans nothing (R26.1).
  */
 import type { PollTimer } from "@phantomdeck/core";
 import { join } from "node:path";
@@ -43,11 +50,17 @@ import { createIgnoredTangentReporter, type LeaseFacts, linkGroups, toLeaseFacts
 import { groupCardState } from "../model/card-state";
 import { EMPTY_LOG_STATE, type LogState } from "../model/log-records";
 import { type CardState, orderCards } from "../model/order";
+import type { PastScanner } from "../io/past-scanner";
+import { timeBadge } from "../model/badge";
+import type { PastEntry } from "../model/past";
+import { SESSION_SLOT_COUNT } from "./layout";
 import type { CliLog } from "./logging";
 
 export const WATCH_INTERVAL_MS = 2000;
 /** Terminal tab list refresh while the drawer is open (design "Drawer refresh interval"). */
 export const TAB_LIST_INTERVAL_MS = 10_000;
+/** Past-session scan interval while the drawer is open (design "Drawer refresh interval"). */
+export const PAST_SCAN_INTERVAL_MS = 10_000;
 
 /** Card_State of a lease-backed card. */
 export type LiveCardState = Exclude<CardState, "past">;
@@ -80,11 +93,18 @@ export interface LiveSession {
   readonly children: readonly { readonly sessionId: string; readonly log: LogState }[];
 }
 
+/** One past card: a Past_CLI_Session with its time badge at the poll that built it. */
+export interface PastSession extends PastEntry {
+  readonly state: "past";
+  /** `timeBadge(now - lastModifiedMs)` (R11). */
+  readonly badge: string;
+}
+
 export interface CliSnapshot {
   /** Live_CLI_Sessions only. Card order while the drawer is open, else Session_Id order. */
   readonly live: readonly LiveSession[];
-  /** Past sessions arrive with the past scan (task 9.4); empty until then. */
-  readonly past: readonly never[];
+  /** Past cards after the live cards, newest first; empty while the drawer is closed (R26.1). */
+  readonly past: readonly PastSession[];
   /** True while at least one Live_CLI_Session is a Waiting_Session (R23.10). */
   readonly waiting: boolean;
 }
@@ -113,6 +133,10 @@ export interface CliWatcherDeps {
   fs: CliFs;
   /** Optional until task 2.16. Called only while the drawer is open. */
   listTabs?: ListTabs;
+  /** Past-session scan (task 9.1). Without it `past` stays empty. Called only while the drawer is open. */
+  past?: PastScanner;
+  /** The `pastSessionsFolder` setting (R5.7), read before each past scan. Absent: every folder. */
+  pastFilter?: () => Promise<string | undefined>;
   log?: CliLog;
   intervalMs?: number;
 }
@@ -148,6 +172,7 @@ const messagesPath = (dir: string | undefined): string | null => (dir === undefi
 
 export function createCliWatcher(deps: CliWatcherDeps): CliWatcher {
   const { timer, now, leases, locator, sessionJson, processes, logs, fs, listTabs, log } = deps;
+  const pastScanner = deps.past;
   const intervalMs = deps.intervalMs ?? WATCH_INTERVAL_MS;
   const reportIgnored = createIgnoredTangentReporter(log);
   const listeners = new Set<(change: CliWatcherChange) => void>();
@@ -162,6 +187,31 @@ export function createCliWatcher(deps: CliWatcherDeps): CliWatcher {
   let drawerOpen = false;
   let tabs: ReadonlyMap<string, TerminalApp> = new Map();
   let tabsAt: number | null = null;
+  let pastEntries: readonly PastEntry[] = [];
+  let pastAt: number | null = null;
+
+  /** Past cards for the free slots (owner rule): scan at most every 10 s, else reuse the cached list. */
+  async function pastCards(liveCount: number, leaseIds: ReadonlySet<string>): Promise<PastSession[]> {
+    if (pastScanner === undefined || !drawerOpen) return [];
+    const free = SESSION_SLOT_COUNT - liveCount;
+    if (free <= 0) return [];
+    const t = now();
+    if (pastAt === null || t - pastAt >= PAST_SCAN_INTERVAL_MS) {
+      pastAt = t;
+      let filter: string | undefined;
+      try {
+        filter = await deps.pastFilter?.();
+      } catch {
+        filter = undefined;
+      }
+      pastEntries = await pastScanner.scan(free, leaseIds, filter);
+    }
+    const at = now();
+    return pastEntries
+      .filter((e) => !leaseIds.has(e.sessionId))
+      .slice(0, free)
+      .map((e) => ({ ...e, state: "past" as const, badge: timeBadge(at - e.lastModifiedMs) }));
+  }
 
   async function activityOf(dir: string): Promise<number> {
     let newest = 0;
@@ -279,8 +329,9 @@ export function createCliWatcher(deps: CliWatcherDeps): CliWatcher {
     const live = open
       ? orderCards(sessions.map((s) => ({ sessionId: s.sessionId, state: s.state, timeMs: s.activityMs, s }))).map((c) => c.s)
       : sessions;
+    const past = open ? await pastCards(sessions.length, new Set(found.map((l) => l.sessionId))) : [];
     if (gen !== generation) return;
-    publish({ live, past: [], waiting: sessions.some((s) => s.state === "waiting") });
+    publish({ live, past: drawerOpen ? past : [], waiting: sessions.some((s) => s.state === "waiting") });
     for (const listener of [...pollListeners]) {
       try {
         listener();
@@ -327,7 +378,11 @@ export function createCliWatcher(deps: CliWatcherDeps): CliWatcher {
     setDrawerOpen(open) {
       if (open === drawerOpen) return;
       drawerOpen = open;
-      if (!open) tabsAt = null;
+      if (!open) {
+        tabsAt = null;
+        pastAt = null;
+        pastEntries = [];
+      }
       else if (started) tick();
     },
     snapshot: () => current,

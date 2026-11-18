@@ -19,6 +19,9 @@ import { createLogTracker, type LogTracker } from "./io/log-tracker";
 import { createProcessResolver } from "./io/process-resolver";
 import { createSessionJsonReader } from "./io/session-json";
 import { createSessionLocator, type SessionLocator } from "./io/session-locator";
+import { createPastScanner } from "./io/past-scanner";
+import { createPastResumeFlow } from "./drawer/past-resume";
+import type { SettingsStore } from "./io/settings";
 import { createHoldStopFlow, type HoldStopDeps } from "./drawer/hold-stop";
 import { EMPTY_LOG_STATE } from "./model/log-records";
 import { createModelDrawer, type ModelDrawer, peekSendTarget } from "./drawer/model-drawer";
@@ -37,8 +40,9 @@ export function createWatcherFromPorts(
     log,
     ...(watch.isAlive === undefined ? {} : { isAlive: watch.isAlive }),
   }),
-  shared: { locator?: SessionLocator; logs?: LogTracker } = {},
+  shared: { locator?: SessionLocator; logs?: LogTracker; settings?: Pick<SettingsStore, "load"> } = {},
 ): CliWatcher {
+  const settings = shared.settings;
   const { fs } = watch;
   return createCliWatcher({
     timer: deps.timer,
@@ -50,6 +54,8 @@ export function createWatcherFromPorts(
     logs: shared.logs ?? createLogTracker({ fs: watch.logFs, log }),
     fs,
     ...(watch.listTabs === undefined ? {} : { listTabs: watch.listTabs }),
+    past: createPastScanner({ fs, home, log }),
+    ...(settings === undefined ? {} : { pastFilter: async () => (await settings.load()).pastSessionsFolder }),
     log,
   });
 }
@@ -151,13 +157,28 @@ export function installCliDrawer(deps: CliDrawerDeps): CliDrawerHandle {
       : createWatcherFromPorts(watch, deps, home, log, leases, {
           ...(locator === undefined ? {} : { locator }),
           ...(logs === undefined ? {} : { logs }),
+          ...(ports === undefined ? {} : { settings: ports.settings }),
         });
   const frameUri = deps.frameUri ?? (() => undefined);
   const slots = watcher === undefined ? undefined : createSlotView({ watcher, renderer: createCardRenderer({ frameUri }) });
   const cardPress =
     ports === undefined || watcher === undefined
       ? undefined
-      : createCardPressFlow({ snapshot: () => watcher.snapshot(), terminal: ports.terminal, notify: deps.notify, log });
+      : createCardPressFlow({
+          snapshot: () => watcher.snapshot(),
+          terminal: ports.terminal,
+          notify: deps.notify,
+          log,
+          resume: createPastResumeFlow({
+            terminal: ports.terminal,
+            settings: ports.settings,
+            resolveTool: deps.resolveTool,
+            notify: deps.notify,
+            log,
+            home,
+            ...(ports.isDirectory === undefined ? {} : { isDirectory: ports.isDirectory }),
+          }),
+        });
   const delay = (ms: number): Promise<void> =>
     new Promise<void>((resolve) => {
       deps.timer.setTimeout(resolve, ms);

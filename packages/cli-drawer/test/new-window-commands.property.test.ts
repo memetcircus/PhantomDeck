@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
-import { buildNewSessionCommand, MAX_FOLDER_LENGTH } from "../src/model/commands";
+import { buildNewSessionCommand, buildResumeCommand, MAX_FOLDER_LENGTH, type ResumeIdForm } from "../src/model/commands";
 import { splitPosixWords } from "./helpers/posix-splitter";
 
 // Independent oracle for the folder and executable rules (R15.2, R27.7):
@@ -54,6 +54,42 @@ describe("buildNewSessionCommand", () => {
         }
         expect(command).not.toBeNull();
         expect(splitPosixWords(command!)).toEqual(["cd", "--", folder, "&&", executable]);
+      }),
+      { numRuns: 300 },
+    );
+  });
+});
+
+// Reference id rules (R27.7, design "New Session and resume"), written out apart from the code.
+const REF_ID = /^[A-Za-z0-9_-]{1,128}$/;
+const REF_UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+function refResumeId(id: string, form: ResumeIdForm): string | null {
+  if (!REF_ID.test(id)) return null;
+  if (form === "session-id") return id;
+  return id.startsWith("sess_") && REF_UUID.test(id.slice(5)) ? id.slice(5) : null;
+}
+const sessionIdLike = fc.oneof(
+  fc.uuid().map((u) => `sess_${u}`),
+  fc.uuid(),
+  fc.stringMatching(/^[A-Za-z0-9_-]{1,20}$/),
+  text(16),
+  fc.constantFrom("sess_", "sess_../x", "sess_a'b", "sess_a b", "-rf", "a".repeat(129)),
+);
+
+describe("buildResumeCommand", () => {
+  // Feature: phantomdeck-cli, Property 19: New-window commands are built from fixed parts
+  // **Validates: Requirements 13.2, 15.2, 15.4, 27.7**
+  it("refuses bad input or yields exactly cd, --, folder, &&, executable, chat, --resume-id, id", () => {
+    fc.assert(
+      fc.property(pathLike, pathLike, sessionIdLike, fc.constantFrom<ResumeIdForm>("session-id", "uuid"), (folder, executable, id, form) => {
+        const command = buildResumeCommand(folder, executable, id, form);
+        const resumeId = refResumeId(id, form);
+        if (!folderOk(folder) || !executableOk(executable) || resumeId === null) {
+          expect(command).toBeNull();
+          return;
+        }
+        expect(command).not.toBeNull();
+        expect(splitPosixWords(command!)).toEqual(["cd", "--", folder, "&&", executable, "chat", "--resume-id", resumeId]);
       }),
       { numRuns: 300 },
     );

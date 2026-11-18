@@ -8,7 +8,8 @@
  *   differs from the last one, so a static card costs one write. Empty slots
  *   get the core empty tile.
  * - Each watcher change (the 2000 ms poll) redraws only the slots whose card
- *   changed. A card is its `(state, name)`, so a Card_State change restarts
+ *   changed. A card is its `(state, name)` (and the time badge of a past
+ *   card), so a Card_State change restarts
  *   that slot with the new state's frames (R10.4, R10.5).
  * - `hide()` stops every slot animation and drops the surface before the core
  *   restores the parent Screen; nothing is written after it.
@@ -24,7 +25,7 @@
  */
 import { emptyTileSvg, type KeySurface } from "@phantomdeck/core";
 import { fillSlots } from "../model/order";
-import { cardName, type CardRenderer, type CardSpec, STOPPED_FLASH_TICKS, STOPPED_PHASE_TICKS } from "./card-renderer";
+import { cardKey, cardName, type CardRenderer, type CardSpec, STOPPED_FLASH_TICKS, STOPPED_PHASE_TICKS } from "./card-renderer";
 import { SLOT_KEY_IDS } from "./layout";
 import type { CliSnapshot, CliWatcherChange } from "./watcher";
 
@@ -80,8 +81,9 @@ export function createSlotView(opts: SlotViewOptions): SlotView {
     const next = new Map<string, readonly string[]>();
     const cards = fillSlots([...snapshot.live, ...snapshot.past]).map((s): SlotCard => {
       if (s === null) return null;
-      const spec: CardSpec = { name: cardName(s.title, s.folder), state: s.state };
-      const key = `${spec.state}\u0000${spec.name}`;
+      const name = cardName(s.title, s.folder);
+      const spec: CardSpec = s.state === "past" ? { name, state: s.state, badge: s.badge } : { name, state: s.state };
+      const key = cardKey(spec);
       let frames = next.get(key) ?? uriCache.get(key);
       if (frames === undefined) {
         // Repeated frames (blink, resting marquee) share one encoded URI.

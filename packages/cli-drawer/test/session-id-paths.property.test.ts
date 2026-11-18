@@ -5,6 +5,7 @@ import type { CliDirent, CliFs, CliStat } from "../src/io/cli-fs";
 import { createLeaseReader, leaseDir } from "../src/io/lease-reader";
 import { createSessionJsonReader } from "../src/io/session-json";
 import { createSessionLocator, sessionsRoot } from "../src/io/session-locator";
+import { createPastScanner } from "../src/io/past-scanner";
 
 const HOME = "/Users/someone";
 const LEASES = leaseDir(HOME);
@@ -25,6 +26,7 @@ interface SessionEntry {
   readonly kind: Kind;
   readonly json: "file" | "symlink" | "none";
   readonly parentSessionId: string;
+  readonly marker: boolean;
 }
 interface WorkspaceEntry {
   readonly name: string;
@@ -82,6 +84,7 @@ const sessionEntry: fc.Arbitrary<SessionEntry> = fc.record({
   kind,
   json: fc.constantFrom<"file" | "symlink" | "none">("file", "file", "symlink", "none"),
   parentSessionId: candidate,
+  marker: fc.boolean(),
 });
 
 // Directory listings on a real disk never contain `/` or NUL; the fake still offers dot names and `cli`.
@@ -131,7 +134,15 @@ function build(t: Tree): Map<string, Node> {
           const files = new Map<string, Node>();
           const json: Node | null =
             s.json === "file"
-              ? { kind: "file", text: JSON.stringify({ title: "t", parentSessionId: s.parentSessionId }) }
+              ? {
+                  kind: "file",
+                  text: JSON.stringify({
+                    title: "t",
+                    parentSessionId: s.parentSessionId,
+                    lastModifiedAt: "2026-11-01T00:00:00Z",
+                    ...(s.marker ? { _meta: { kiro: { executionTarget: {} } } } : {}),
+                  }),
+                }
               : s.json === "symlink"
                 ? { kind: "symlink" }
                 : null;
@@ -210,7 +221,12 @@ const plainSegment = (s: string): boolean => s.length > 0 && s !== "." && s !== 
 function containmentError(call: Call): string | null {
   const p = call.path;
   if (posix.normalize(p) !== p) return "path changes under normalization";
-  if (call.op === "readDir") return p === LEASES || p === ROOT ? null : "readDir outside the two roots";
+  if (call.op === "readDir") {
+    if (p === LEASES || p === ROOT) return null;
+    // The PastScanner lists one workspace directory level, never deeper (task 9.1).
+    const rest = p.startsWith(`${ROOT}/`) ? p.slice(ROOT.length + 1) : null;
+    return rest !== null && plainSegment(rest) ? null : "readDir outside the two roots";
+  }
   if (p.startsWith(`${LEASES}/`)) {
     const name = p.slice(LEASES.length + 1);
     if (name.includes("/") || !name.endsWith(".lease")) return "lease path is not one .lease name";
@@ -259,6 +275,26 @@ describe("Session id validation and path containment (property)", () => {
           const entry = t.workspaces.find((w) => w.name === ws)?.sessions.find((s) => s.name === sid);
           if (entry?.json !== "file") expect(facts).toBeNull();
           else expect(facts?.parentSessionId).toBe(refValid(entry.parentSessionId) ? entry.parentSessionId : null);
+        }
+
+        // PastScanner: only `sess_*` real directories with a valid Session_Id under a real workspace dir (R27.7, R27.8).
+        const past = await createPastScanner({ fs, home: HOME }).scan(9, new Set());
+        const expectedPast = t.workspaces
+          .filter((w) => w.kind === "dir" && w.name !== "cli" && w.name.length > 0 && !w.name.startsWith("."))
+          .flatMap((w) =>
+            w.sessions
+              .filter((s) => s.kind === "dir" && s.json === "file" && s.marker && s.name.startsWith("sess_") && refValid(s.name))
+              .map((s) => `${ROOT}/${w.name}/${s.name}`),
+          )
+          .sort();
+        if (expectedPast.length <= 9) expect(past.map((e) => e.dir).sort()).toEqual(expectedPast);
+        else {
+          expect(past).toHaveLength(9);
+          for (const e of past) expect(expectedPast).toContain(e.dir);
+        }
+        for (const e of past) {
+          expect(refValid(e.sessionId) && e.sessionId.startsWith("sess_")).toBe(true);
+          expect(e.dir.endsWith(`/${e.sessionId}`)).toBe(true);
         }
 
         for (const call of calls) expect({ call, error: containmentError(call) }).toEqual({ call, error: null });

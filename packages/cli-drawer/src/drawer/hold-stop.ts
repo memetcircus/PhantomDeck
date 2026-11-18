@@ -6,7 +6,8 @@
  *
  * - `onRelease(slot, nav, { held })`: a Short_Press (`held` false), or a hold
  *   that `onHold` did not consume, runs the card press flow of the slot (live
- *   card focus, empty slot `ignored`; past cards follow with task 9.1). A
+ *   card focus, past card resume, empty slot `ignored`; a hold on a past
+ *   card is never consumed, so it acts as a Short_Press). A
  *   consumed hold returns `ignored`. The drawer stays open (R32.1, R32.14).
  * - `onHold(slot, nav)`: reads the slot's card from the snapshot with
  *   `fillSlots`. A card that is not a live `working` or `waiting` card is not

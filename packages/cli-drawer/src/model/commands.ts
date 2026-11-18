@@ -1,5 +1,5 @@
 import type { CatalogueItem } from "./catalogue";
-import { isModelId } from "./ids";
+import { isModelId, isSessionId } from "./ids";
 import { shellQuote } from "./quoting";
 
 /**
@@ -38,6 +38,48 @@ export function buildNewSessionCommand(folder: string, kiroCliPath: string): str
   if (!isAcceptableFolder(folder)) return null;
   if (!isAbsoluteClean(kiroCliPath, Number.MAX_SAFE_INTEGER)) return null;
   return `cd -- ${shellQuote(folder)} && ${shellQuote(kiroCliPath)}`;
+}
+
+/**
+ * The id form `--resume-id` gets (design decision 7, Open Question 13):
+ * `session-id` is the `sess_<uuid>` directory name, `uuid` the bare uuid.
+ * Check C3 confirms the default.
+ */
+export type ResumeIdForm = "session-id" | "uuid";
+export const RESUME_ID_FORMS: readonly ResumeIdForm[] = ["session-id", "uuid"];
+export const DEFAULT_RESUME_ID_FORM: ResumeIdForm = "session-id";
+
+export function isResumeIdForm(value: unknown): value is ResumeIdForm {
+  return value === "session-id" || value === "uuid";
+}
+
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+/**
+ * The id written after `--resume-id` (design "New Session and resume"):
+ * the Session_Id itself for `session-id` (it must pass `isSessionId`); for
+ * `uuid` the Session_Id without `sess_`, which must be a lower-case uuid.
+ * Anything else gives null.
+ */
+export function toResumeId(sessionId: string, form: ResumeIdForm): string | null {
+  if (!isSessionId(sessionId)) return null;
+  if (form === "session-id") return sessionId;
+  if (form !== "uuid" || !sessionId.startsWith("sess_")) return null;
+  const bare = sessionId.slice("sess_".length);
+  return UUID.test(bare) ? bare : null;
+}
+
+/**
+ * `cd -- <q(folder)> && <q(kiroCliPath)> chat --resume-id <q(resumeId)>`
+ * (design, R13.1, R13.2). Null when the folder or executable breaks the rules
+ * of `buildNewSessionCommand`, or `toResumeId` refuses the id. Every value
+ * enters the command only through `shellQuote` (R27.5).
+ */
+export function buildResumeCommand(folder: string, kiroCliPath: string, sessionId: string, form: ResumeIdForm): string | null {
+  const base = buildNewSessionCommand(folder, kiroCliPath);
+  const id = toResumeId(sessionId, form);
+  if (base === null || id === null) return null;
+  return `${base} chat --resume-id ${shellQuote(id)}`;
 }
 
 /**

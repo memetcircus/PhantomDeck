@@ -432,3 +432,99 @@ describe("installCliDrawer with watch ports", () => {
     expect(d.notify).not.toHaveBeenCalled();
   });
 });
+
+describe("CliWatcher past cards (task 9.1)", () => {
+  const PAST_A = "sess_55555555-5555-4555-8555-555555555555";
+  const PAST_B = "sess_66666666-6666-4666-8666-666666666666";
+  const IDE_DIR = "sess_77777777-7777-4777-8777-777777777777";
+  const marker = { kiro: { executionTarget: { kind: "local" } } };
+  function pastDisk(): Map<string, Node> {
+    const f = c2Disk();
+    f.set(join(WS, PAST_A), { dir: true, mtimeMs: 1000 });
+    f.set(join(WS, PAST_A, "session.json"), {
+      text: JSON.stringify({ title: "Old one", lastModifiedAt: new Date(0).toISOString(), workspacePaths: ["/w/a"], _meta: marker }),
+      mtimeMs: 1000,
+    });
+    f.set(join(WS, PAST_B), { dir: true, mtimeMs: 2000 });
+    f.set(join(WS, PAST_B, "session.json"), {
+      text: JSON.stringify({ title: "New one", lastModifiedAt: new Date(7_200_000).toISOString(), workspacePaths: ["/w/b"], _meta: marker }),
+      mtimeMs: 2000,
+    });
+    f.set(join(WS, IDE_DIR), { dir: true, mtimeMs: 3000 });
+    f.set(join(WS, IDE_DIR, "session.json"), {
+      text: JSON.stringify({ title: "ide", lastModifiedAt: new Date(1).toISOString() }),
+      mtimeMs: 3000,
+    });
+    return f;
+  }
+  const wsListings = (calls: { op: string; path: string }[]) => calls.filter((c) => c.op === "readDir" && c.path === WS);
+
+  it("scans nothing while the drawer is closed", async () => {
+    const s = setup(pastDisk());
+    s.watcher.start();
+    await s.watcher.poll();
+    s.advance(60_000);
+    await s.watcher.poll();
+    expect(wsListings(s.disk.calls)).toEqual([]);
+    expect(s.disk.calls.some((c) => c.path.includes(PAST_A) || c.path.includes(PAST_B))).toBe(false);
+    expect(s.watcher.snapshot().past).toEqual([]);
+  });
+
+  it("open: past cards follow the live cards newest first with a time badge; no IDE session, no live id, no tangent", async () => {
+    const s = setup(pastDisk());
+    s.advance(3 * 3_600_000);
+    s.watcher.setDrawerOpen(true);
+    await s.watcher.poll();
+    const snap = s.watcher.snapshot();
+    expect(snap.live.map((l) => l.sessionId)).toEqual([OTHER, PARENT]);
+    expect(snap.past.map((p) => [p.sessionId, p.title, p.badge, p.state])).toEqual([
+      [PAST_B, "New one", "1h", "past"],
+      [PAST_A, "Old one", "3h", "past"],
+    ]);
+  });
+
+  it("scans at most every 10 s while open, and again at once after a reopen", async () => {
+    const s = setup(pastDisk());
+    s.watcher.setDrawerOpen(true);
+    await s.watcher.poll();
+    expect(wsListings(s.disk.calls)).toHaveLength(1);
+    s.advance(WATCH_INTERVAL_MS);
+    await s.watcher.poll();
+    s.advance(WATCH_INTERVAL_MS);
+    await s.watcher.poll();
+    expect(wsListings(s.disk.calls)).toHaveLength(1);
+    expect(s.watcher.snapshot().past).toHaveLength(2);
+    s.advance(10_000);
+    await s.watcher.poll();
+    expect(wsListings(s.disk.calls)).toHaveLength(2);
+    s.watcher.setDrawerOpen(false);
+    await s.watcher.poll();
+    expect(s.watcher.snapshot().past).toEqual([]);
+    s.watcher.setDrawerOpen(true);
+    await s.watcher.poll();
+    expect(wsListings(s.disk.calls)).toHaveLength(3);
+  });
+
+  it("fills only the free slots, and scans nothing with no free slot", async () => {
+    const f = pastDisk();
+    const s = setup(f);
+    // 8 live sessions: PARENT, OTHER and six more leases without a Session_Dir.
+    for (let i = 0; i < 6; i++) {
+      f.set(join(LEASES, `sess_8888888${i}-0000-4000-8000-000000000000.lease`), { text: lease("kiro-cli", 800 + i), mtimeMs: 1 });
+      s.alive.add(800 + i);
+    }
+    s.watcher.setDrawerOpen(true);
+    await s.watcher.poll();
+    expect(s.watcher.snapshot().live).toHaveLength(8);
+    expect(s.watcher.snapshot().past.map((p) => p.sessionId)).toEqual([PAST_B]);
+    // A ninth live session: no free slot, so no scan and no past card.
+    f.set(join(LEASES, `sess_88888889-0000-4000-8000-000000000000.lease`), { text: lease("kiro-cli", 899), mtimeMs: 1 });
+    s.alive.add(899);
+    s.advance(20_000);
+    const before = wsListings(s.disk.calls).length;
+    await s.watcher.poll();
+    expect(s.watcher.snapshot().live).toHaveLength(9);
+    expect(s.watcher.snapshot().past).toEqual([]);
+    expect(wsListings(s.disk.calls)).toHaveLength(before);
+  });
+});
