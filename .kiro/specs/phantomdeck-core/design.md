@@ -1759,6 +1759,8 @@ The router and scheduler properties are the places where a property test is like
 | R4, R5 | Navigation Router; Scene library and scheduler (restore, later keys) |
 | R6, R8 | Hook server |
 | R7, R10 | WorkTracker; PromptGuard |
+| R7.9 | WorkTracker (CLI origin gate: `hooks/origin-gate.ts`, `work/session-origin.ts`) |
+| R7.10 | WorkTracker (Turn watcher: `work/turn-watcher.ts`); tests in `packages/core/test/turn-watcher.test.ts` |
 | R9 | Router view; Scene scheduler exclusion rules |
 | R11, R12, R26 | Health, mood and Stats |
 | R13.1 to R13.8 | Asset build pipeline (steps 1 to 7) |
