@@ -56,9 +56,9 @@ These go beyond or sharpen the approved requirements.
 | Process-table read | on demand: when a new CLI lease pid appears, and at most every 10 s for a lease whose owner is unresolved | The owner and tty of a live pid do not change, so they are cached per `(sessionId, pid)`. Liveness uses `process.kill(pid, 0)`, which starts no process. |
 | Drawer refresh interval | 2000 ms for ordering and live `session.json` reads; 10 s for the past-session scan and the terminal tab list | R9.7 and R26.2. The past list changes only when a session closes, and the tab list is used only to choose which Terminal_App to ask first. A press always reads fresh tab data. |
 | Contributed-key animation tick | 100 ms | Blink is 5 ticks per frame (500 ms, R10.4). The marquee moves `MARQUEE_STEP_PX` (5 px) per tick. Identical consecutive frames are not written, so static cards cost no writes. |
-| Working strip | 36 x 6 px bar, `#8a4dff` at opacity 0.8, at y = 112, moving 4 px per tick across the inner frame (x 20 to 124), then wrapping | Calm motion, about 3.5 s per pass (R10.5). |
+| Working strip | 36 x 6 px bar, `#8a4dff` at opacity 0.8, at y = 80, moving 4 px per tick inside the marquee window (x 24 to 120, 24 positions), then wrapping; the part past x 120 is drawn as a second rect from x 24, so no `clip-path` is needed | Calm motion (R10.5). A card's frame list is padded with resting name frames to a multiple of the state period (10 ticks for the blink, 24 for the strip), so `tick mod length` keeps both phases. |
 | Card blink colors | frame A fill `#ff5a1f`, frame B fill `#6e1406`, both under the bone frame | Orange-red two-frame blink (R10.4). |
-| Approval_Pulse | 6 frames, 150 ms per frame (900 ms cycle): the opener art with an orange `#ff6a00` overlay at opacity 0, 0.12, 0.24, 0.32, 0.24, 0.12 | R23, 4 to 6 frames. Runs on the core opener surface at its own 150 ms interval. |
+| Approval_Pulse | 8 frames, 165 ms per frame (1320 ms cycle): the opener art with an orange `#ff6a00` overlay on the inner area only (no `<tspan>`, no `clip-path`) at opacity 0, 0.15, 0.3, 0.45, 0.5, 0.45, 0.3, 0.15 | R23. Runs on the core opener surface at its own interval. Tuned on the deck: 900 ms was too fast and faint, 1800 ms too slow. |
 | Model_Id pattern | `^[A-Za-z0-9._:-]{1,64}$` | R17.4. Covers the observed ids (for example `auto`, `claude-sonnet-5.5`) and forbids spaces, quotes and control characters. |
 | `--list-models` timeout and output cap | 8000 ms, 1 MiB stdout | Observed 1.2 s. |
 | Model_Catalogue cache | 10 minutes, and at most one command run per Model_Drawer open (R20.5) | A model list changes rarely. A failed run is not cached. |
@@ -476,8 +476,8 @@ type PastEntry = { sessionId: string; title: string; folder: string | null; last
 function classifySessionJson(text: string, maxBytes: number): Omit<PastEntry, 'sessionId' | 'dir'> | null;
 ```
 
-- Runs on drawer open and every 10 s while open (R26.2), never while closed (R26.1).
-- Lists `~/.kiro/sessions/<ws>/` dirents that are directories with names starting `sess_` that pass `isValidSessionId`, then stats `<dir>/session.json`. Unchanged `(path, mtimeMs, size)` reuses the cached classification (R5.6). All reads are async.
+- Runs on drawer open and at most every 10 s while open (R26.2), never while closed (R26.1). It fills only the free Session_Slots (9 minus the live cards); with no free slot nothing is scanned (R5.1).
+- Lists `~/.kiro/sessions/<ws>/` dirents that are directories with names starting `sess_` that pass `isValidSessionId` (skipping `cli`, dot names, symlinks and every CLI_Lease Session_Id), sorts them by directory mtime (stat only), and reads `<dir>/session.json` newest first until enough CLI sessions are found. Unchanged `(path, mtimeMs, size)` reuses the cached classification (R5.6). All reads are async. Reason: the owner's disk held 583 `session.json` files, so statting all of them every 10 s was wasted work.
 - `classifySessionJson` returns an entry only if the text is at most 64 KiB, parses to an object, has `_meta.kiro.executionTarget` as an object, and has a string `lastModifiedAt` that `Date.parse` accepts (R5.2, R5.4). It ignores `status`, `.lock` files and `source` (R5.2). A Tangent_Dir has no marker, so it fails the marker test and never becomes a past card, whether its lease is alive or not (R7.11).
 - A Session_Id that is also live is not listed as past (Past_CLI_Session definition, R9.6).
 - `pastSessionsFolder` in `cli.json` (absolute path, default absent) enables the workspace filter of R5.7: only entries with `folder === pastSessionsFolder` are kept. With no setting, past CLI sessions from all folders are shown (Open Question 10).
@@ -544,13 +544,13 @@ function timeBadge(ageMs: number): string;
 
 `CardRenderer` builds SVG strings with core helpers (`escapeXml`, `estimateWidth`, `valueLine`, `emptyTileSvg`, the cached bone frame data URI from `createStatsFrameLoader` for `frame.png`):
 
-- Layers: background (state color), name line (y 58, font 24, marquee window x 24 to 120 like the Stats Model key), status line (y 92: `WORKING`, `idle` or the time badge), working strip (y 112), then the bone frame on top (R10.1).
+- Layers: background (state color; past cards a slate gradient), name line (font 28, the Stats Model size, marquee window x 24 to 120 like the Stats Model key), working strip (y 80), status line (y 114, font 22: `WORKING`, `idle`, the time badge, or `APPROVE?` at font 20 on a `waiting` card, R10.4), then the bone frame on top (R10.1). Each line is one `<text>`.
 - Name: `title` trimmed, else the base name of `workspacePaths[0]`, else `CLI` (R10.2). No other session text is drawn (R10.9).
 - A name wider than the window scrolls with the core marquee constants (`MARQUEE_STEP_PX`, `MARQUEE_GAP_PX`, `MARQUEE_HOLD_FRAMES`) while the drawer is open (R10.3).
 - `frame(tick)` for a card combines the name offset `tick mod nameFrames`, the blink phase `floor(tick / 5) mod 2` for `waiting` (R10.4), and the strip phase `tick mod stripFrames` for `working` (R10.5). Frames are cached per `(name, state, offsets)`, so a tick builds no new SVG after the first cycle.
-- Model cards use the same builder with the short name (`model_name`, else `model_id`) and the rate line (`formatRate(rate_multiplier)`, for example `1.3x`; unknown draws nothing). The current model gets a lavender `#c9a7ff` inner outline (R19.5, R19.6).
+- Model cards use the same builder with the short name (`model_name`, else `model_id`) and the rate line (font 22, `formatRate(rate_multiplier)`, for example `1.3x`; unknown draws nothing), on a gradient chosen by the `model_id` family. Up and Down share a dark-gold gradient (R10.10). The current model gets a lavender `#c9a7ff` inner outline (R19.5, R19.6).
 - Stopped_Flash: `stoppedFrame(phase)` builds the white and red `STOPPED` frames of "Resolved values" with the bone frame on top, cached like the other frames (R32.10).
-- Voice shows the `voice` art in the normal state and a placeholder `REC` with a red dot in the REC state. Tangent shows `Tangent` in the off state and `↯ TANGENT` in the on state (R8.5, R22.2). The ↯ mark is drawn as an SVG path, not as a text glyph, because the key font may lack U+21AF. The Tangent key reuses the card blink frames and the working strip (see "Tangent toggle").
+- Voice shows the `voice` art in the normal state and a placeholder `REC` with a red dot in the REC state. Tangent shows the owner's `tanjent` art in the off state with no activity; any blink or strip draws a generated tile (`Tangent` off, `↯ TANGENT` on) with the card blink fills or the working strip and the bone frame on top (R8.5, R22.2, R22.13). Voice shows `SEND` in the pending state (R18.3). The ↯ mark is drawn as an SVG path, not as a text glyph, because the key font may lack U+21AF. The Tangent key reuses the card blink frames and the working strip (see "Tangent toggle").
 
 #### Terminal adapters (R12, R13, R14, R16)
 
@@ -585,8 +585,8 @@ Every method runs `execFile('/usr/bin/osascript', ['-l', 'JavaScript', '-e', SCR
 | `CHOOSE_FOLDER` | System Events `chooseFolder({ withPrompt: 'Choose a folder for the new Kiro CLI session', defaultLocation: Path(argv[0]) })`; error -128 means cancelled | same |
 
 - `running()` reads the process table rows (`comm` ending in `/iTerm.app/Contents/MacOS/iTerm2` or `/Terminal.app/Contents/MacOS/Terminal`). No AppleScript call goes to an app that is not running (R26.3).
-- Live card press (R12), run at key-up as a Short_Press since the hold gesture (R32.1, "Hold to stop"): fresh `running()`, then `focusTty` in the app whose cached tab list holds the tty, then the other running app. Ambiguous or missing tty: no focus call and a notification (R12.2, R12.3). The press never sends a keystroke (R12.5) and always ends with `nav.close()` (R12.4).
-- Preferred terminal (R14): `chooseTerminal(setting, itermInstalled)` returns `iterm2` for `iterm2` when installed, `terminal` for `terminal`, `terminal` for `iterm2` when iTerm2 is missing (R14.2), and the default `iterm2` path with one warning for any other value (R14.3). It applies only to `openWindow` (R14.4).
+- Live card press (R12), run at key-up as a Short_Press since the hold gesture (R32.1, "Hold to stop"): fresh `running()`, then `focusTty` in the app whose cached tab list holds the tty, then the other running app. Ambiguous or missing tty: no focus call and a notification (R12.2, R12.3). The press never sends a keystroke (R12.5) and the drawer stays open (R12.4).
+- Preferred terminal (R14): `chooseTerminal(setting, { iterm2, terminal })` takes the installed flags of both apps and returns the preferred app if installed, else the other if installed, else `none`, which gives the "No terminal" notification and no window (R14.2). Any other setting value uses the default `iterm2` path with one warning (R14.3). `installed('terminal')` checks `/System/Applications/Utilities`, `/Applications/Utilities` and `~/Applications`. It applies only to `openWindow` (R14.4), which may launch the chosen app when it is not running (R14.5).
 - The JXA syntax for the iTerm2 and Terminal.app calls is implementation detail. Check task C5 confirms focus on real windows, because the spike only read ttys and tested `select` in iTerm2.
 
 #### Send target and Send_Guard (R16)
@@ -653,22 +653,24 @@ function stopDecision(i: {
 - The Interrupt_Key is not a Fixed_Command and does not change the Voice or Tangent state. A Voice `REC` state for the stopped session stays as it is (Open Question 16 covers drift).
 
 #### Voice toggle (R18)
-
 ```ts
-type VoiceState = { kind: 'normal' } | { kind: 'rec'; sessionId: string; since: number };
+type VoiceState =
+  | { kind: 'normal' }
+  | { kind: 'rec'; sessionId: string; since: number }
+  | { kind: 'pending'; sessionId: string; since: number };   // key shows SEND
 type VoiceEvent =
   | { type: 'press'; target: string | null; guard: 'pass' | 'fail' }
   | { type: 'tick'; now: number }
+  | { type: 'turnStart'; sessionId: string }
   | { type: 'ended'; sessionId: string };
 function voiceStep(s: VoiceState, e: VoiceEvent, now: number): [VoiceState, FixedCommand[]];
 ```
-
-- `normal` + press with `pass`: send `[voice]`, go to `rec { sessionId: target, since: now }` (R18.1). With `fail`: stay `normal`, send nothing (R18.2).
-- `rec` + press: the target is forced to the recording session (the drawer resolves it and focuses its tab). With `pass`: send `[enter]`, go to `normal` (R18.3). With `fail`: stay `rec`, send nothing (R18.4, Open Question 17).
-- `rec` + tick with `now - since >= 120 000`: `normal`, nothing sent (R18.5). The watcher poll delivers the tick.
-- `rec` + `ended` for the recording session: `normal` (R18.6).
+- `normal` + press: first `hasAudioInput`; with no microphone nothing is sent, the state stays `normal`, the IDE no-microphone notification shows and the key gives `alert` (a failed check counts as available, R18.11). With `pass`: send `[voice]`, go to `rec { sessionId: target, since: now }` (R18.1). With `fail`: stay `normal`, send nothing (R18.2).
+- `rec` + press: the target is forced to the recording session. With `pass`: send `[enter]` (recording stops, the text stays), go to `pending` (R18.3). With `fail`: stay, send nothing (R18.4).
+- `pending` + press: the target is forced to the session that started the cycle. With `pass`: send `[enter]`, which submits the user's own dictated text, go to `normal` (R18.9). With `fail`: stay, send nothing. `/voice` is never sent while `pending`, because it works only on an empty input (owner check, kiro-cli 3.3.0).
+- `rec` + tick with `now - since >= 120 000`: `normal`, nothing sent (R18.5). `pending` clears with no send on a new `turn_start` in the session log, on `ended`, or after 10 minutes (R18.10). The watcher poll delivers the tick and the `turnStart` events.
+- `rec` or `pending` + `ended` for its session: `normal` (R18.6).
 - Each press yields at most one command, so at most one Enter (R18.7). The key is separate from the core home Voice key and never uses macOS Dictation (R18.8).
-
 #### Tangent toggle (R22)
 
 ```ts
@@ -687,7 +689,7 @@ function tangentStep(flags: TangentFlags, e: TangentEvent): [TangentFlags, Fixed
 - `ended` removes the entry (R22.4).
 - The key shows `TANGENT` when the flag of the display target is on: the last Send_Target if it is still live, else the newest live session with a tty (R22.2). The target is always a Live_CLI_Session, never a Tangent_Child (R7.20).
 
-The watcher builds the `turnStart` events on every poll from the LogTracker states: one event with `source: 'parent'` from the parent's `lastTurnStartAt`, and one with `source: 'child'` from the `lastTurnStartAt` of each Tangent_Child, skipping null values, in ascending `at` order. Because `turnStart` applies only when `at > changedAt`, sending the same values again on the next poll changes nothing, and the result of one poll does not depend on the order of its events. Presses use `Date.now()` and records use the CLI's `timestamp` from the same Mac clock. A `turn_start` written just before a press but read on the next poll is older than the press and is ignored.
+The watcher builds the `turnStart` events on every poll from the LogTracker states: one event with `source: 'parent'` from the parent's `lastTurnStartAt`, and one with `source: 'child'` from the `lastTurnStartAt` of each Tangent_Child, skipping null values, in ascending `at` order, and on an equal `at` a parent record before a child record, so the child wins a tie (R22.13). The display target also follows the last Send_Target of Voice and Compact. Because `turnStart` applies only when `at > changedAt`, sending the same values again on the next poll changes nothing, and the result of one poll does not depend on the order of its events. Presses use `Date.now()` and records use the CLI's `timestamp` from the same Mac clock. A `turn_start` written just before a press but read on the next poll is older than the press and is ignored.
 
 The flag follows deck presses and is corrected from disk on the next `turn_start` (R22.5, owner decision 2026-11-17, Open Question 22, option 2). Check C2 showed that entering or leaving a tangent writes no record and the child lease stays alive. A tangent entered or left by hand without a prompt therefore stays invisible, and the flag can be wrong until the next turn starts in the parent or in a child. The README states this (R22.6). After a plugin restart the flag starts off for every session until the next `turn_start` or press.
 
@@ -707,7 +709,7 @@ function tangentKeyView(i: {
 
 #### Compact (R21)
 
-A press resolves the target, runs the guard and sends `[compact]`, with no confirmation (R21). The drawer stays open after Voice, Compact and Tangent (R25.3).
+A press resolves the target, runs the guard and sends `[compact]`, with no confirmation (R21). While the Voice key is `pending` for the Send_Target, the send pipeline refuses with `dictation-pending`: nothing is sent or focused, the "Dictation pending" notification shows and the key gives `alert` (R21.3). Tangent uses the same refusal and leaves its flag unchanged (R22.12). The drawer stays open after Voice, Compact and Tangent (R25.3).
 
 #### Model drawer and catalogue (R19, R20)
 
@@ -720,6 +722,7 @@ function pageOfModel(items: readonly CatalogueItem[], currentId: string | null):
 function pageSlots<T>(items: readonly T[], page: number): (T | null)[];  // always length 12
 ```
 
+- Hidden models (R19.12, check C7): on every open the sub-page reads `chat.modelPicker.hiddenModels` (a flat dotted key) from `~/.kiro/settings/cli.json`, never writes it, and drops those ids from the catalogue, except the Send_Target's current model, which stays and is highlighted.
 - Model press: `nav.openSub('model')` at once. `onShow` for the sub-page resolves the display target, reads its `session.json` `modelId` fresh, and starts one catalogue load unless a cached catalogue younger than 10 minutes exists (R20.5). Cards render as plain dark tiles that ignore presses while loading (R20.6).
 - The load runs `execFile(kiroCliPath, ['chat', '--list-models', '-f', 'json'], { cwd: home, timeout: 8000, maxBuffer: 1 MiB })` with stdin ignored (R20.1). `kiroCliPath` comes from `resolveTool('kiro-cli', { extraDirs: ['~/.local/bin' expanded] })` (R27.9).
 - `parseCatalogue` keeps items with a string `model_id` that matches the Model_Id pattern, a string-or-null `model_name`, and a finite-number-or-null `rate_multiplier`, in output order (R20.2, R20.3). Failure, timeout or a parse result of null: no model card and one notification (R20.4).
@@ -738,7 +741,7 @@ function toResumeId(sessionId: string, form: 'session-id' | 'uuid'): string | nu
 ```
 
 - New Session (R15): `chooseFolder(defaultLocation)`. Cancel: nothing, no notification (R15.3). A chosen folder is validated (absolute, at most 1024 characters, no control characters, an existing directory), saved as `lastFolder`, and passed to `buildNewSessionCommand` (R15.2, R15.4). The drawer stays open afterwards, because R15 asks for no close.
-- Past card press (R13): the folder is `workspacePaths[0]`. It must be absolute, free of control characters and an existing directory, else a notification and no window (R13.3). A missing `kiro-cli` gives a notification and no window (R13.4). `toResumeId` returns the Session_Id for `session-id`; for `uuid` it strips `sess_` and requires `^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`. The press always ends with `nav.close()` (R13.5).
+- Past card press (R13): the folder is `workspacePaths[0]`. It must be absolute, free of control characters and an existing directory, else a notification and no window (R13.3). A missing `kiro-cli` gives a notification and no window (R13.4). `toResumeId` returns the Session_Id for `session-id`; for `uuid` it strips `sess_` and requires `^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`. The drawer stays open after the press (R13.5).
 - Folder paths with control characters are refused, because the command is written into an interactive shell, where a newline would split it.
 
 #### Watcher loop and resource limits (R26)
@@ -794,6 +797,8 @@ Title `Kiro CLI`. Texts are fixed and contain no session data:
 | Folder invalid | `The session folder is missing or invalid.` |
 | kiro-cli missing | `kiro-cli was not found.` |
 | Models failed | `Could not load the Kiro CLI model list.` |
+| No terminal | `No supported terminal found. Supported: iTerm2 and Terminal.app.` |
+| Dictation pending | `Send or clear the dictated text first.` |
 
 ## Data Models
 
@@ -899,9 +904,9 @@ The prework classified each acceptance criterion. Criteria that only describe wi
 
 ### Property 13: Voice toggle state machine
 
-*For any* sequence of Voice events (presses with random targets and guard outcomes, clock ticks, session endings), `voiceStep` SHALL send `/voice` only on a passing press in the normal state and then be in REC for that session; SHALL send exactly one Enter only on a passing press in REC for the recording session and then be normal; SHALL send nothing and keep its state on a failing press; SHALL return to normal with nothing sent once 120 000 ms have passed since REC began or when the recording session ends; and SHALL never send more than one command per event.
+*For any* sequence of Voice events (presses with random targets and guard outcomes, clock ticks, new `turn_start` records, session endings), `voiceStep` SHALL send `/voice` only on a passing press in the normal state and then be in REC for that session; SHALL send exactly one Enter on a passing press in REC for the recording session and then be pending (`SEND`); SHALL send exactly one Enter on a passing press in pending for the same session and then be normal; SHALL never send `/voice` while pending; SHALL send nothing and keep its state on a failing press; SHALL return to normal with nothing sent once 120 000 ms have passed since REC began, once 10 minutes have passed in pending, on a new `turn_start` while pending, or when its session ends; and SHALL never send more than one command per event.
 
-**Validates: Requirements 18.1, 18.2, 18.3, 18.4, 18.5, 18.6, 18.7**
+**Validates: Requirements 18.1, 18.2, 18.3, 18.4, 18.5, 18.6, 18.7, 18.9, 18.10**
 
 ### Property 14: Tangent flag state machine
 

@@ -67,7 +67,7 @@ Out of scope on purpose: a deck-owned `kiro-cli acp` session (ACP is deferred an
 - **Fixed_Command**: one of `/voice`, `/compact`, `/tangent` and `/model <model id>`, each followed by Enter, or a single Enter as the Voice stop step.
 - **Model_Id**: the `model_id` string of one item of `kiro-cli chat --list-models -f json`.
 - **Model_Catalogue**: the parsed list of models from that command, in its output order.
-- **Approval_Pulse**: the soft brightness animation of the Kiro CLI key at `(2,3)` (Home_CLI_Key or Working_CLI_Key), 4 to 6 frames per cycle.
+- **Approval_Pulse**: the soft brightness animation of the Kiro CLI key at `(2,3)` (Home_CLI_Key or Working_CLI_Key), eight frames per cycle (values in design).
 - **Core_Change**: a change to `phantomdeck-core` that this spec needs, approved by the owner on 2026-11-14, implemented in this spec's tasks after design, and recorded as a core spec deviation in `docs/spec-deviations.md`.
 - **Native_Notification**: a user-visible macOS notification sent through the Automation_Layer.
 - **Hold_Threshold**: 1000 ms.
@@ -136,7 +136,7 @@ Out of scope on purpose: a deck-owned `kiro-cli acp` session (ACP is deferred an
 
 #### Acceptance Criteria
 
-1. THE CLI_Package SHALL list Past_CLI_Sessions by globbing `~/.kiro/sessions/*/sess_*/session.json`, and SHALL NOT compute the workspace hash.
+1. THE CLI_Package SHALL fill only the free Session_Slots (9 minus the live cards) with Past_CLI_Sessions, newest first, and SHALL scan nothing when no slot is free. It SHALL list the `sess_*` directories of `~/.kiro/sessions/<ws>/` (skipping `cli`, dot names and symlinks, and every CLI_Lease Session_Id), sort them by directory modification time, and read `session.json` newest first until enough CLI sessions are found. It SHALL NOT compute the workspace hash.
 2. THE CLI_Package SHALL classify a Session_Dir as CLI only when `session.json` contains `_meta.kiro.executionTarget` as an object, and SHALL NOT use `status`, `.lock` files or `source` to classify a session.
 3. THE CLI_Package SHALL take the name from `title`, the last-used time from `lastModifiedAt`, and the folder from `workspacePaths[0]`.
 4. IF `session.json` is unreadable, malformed, larger than a size cap set in design, or lacks a string `lastModifiedAt`, THEN THE CLI_Package SHALL skip that Session_Dir.
@@ -232,12 +232,13 @@ Kiro_CLI_Drawer layout:
 1. THE CLI_Package SHALL draw every session card inside the bone frame `assets/icons/frame.png`, as the Stats keys do.
 2. THE CLI_Package SHALL draw on each card a short name from the session `title`, and SHALL use the base name of the session folder when `title` is empty.
 3. WHERE a card name is wider than the card, THE CLI_Package SHALL scroll it as a frame-by-frame marquee while the Kiro_CLI_Drawer is open.
-4. WHILE a card has the Card_State `waiting`, THE CLI_Package SHALL blink the whole card orange-red with two frames at an interval of about 500 ms.
+4. WHILE a card has the Card_State `waiting`, THE CLI_Package SHALL blink the whole card orange-red with two frames at an interval of about 500 ms, and SHALL draw a static `APPROVE?` label below the name in the place of the `WORKING` label. The label invites the user to answer in the terminal; the deck never approves.
 5. WHILE a card has the Card_State `working`, THE CLI_Package SHALL draw a static `WORKING` label and a calm purple strip that slides along the bottom edge of the card.
 6. WHILE a card has the Card_State `idle`, THE CLI_Package SHALL draw the label `idle`.
 7. WHILE a card has the Card_State `past`, THE CLI_Package SHALL draw a time badge for the age of `lastModifiedAt` (Requirement 11).
 8. WHEN the Kiro_CLI_Drawer closes, THE CLI_Package SHALL stop every card animation before the Core restores the parent Screen, and SHALL set no card image afterwards.
 9. THE CLI_Package SHALL draw no prompt text on any card.
+10. THE card text sizes and colours SHALL follow design ("Card rendering"): names at the Stats Model size, status and rate lines below them, and a gradient per model family on model cards, a shared gradient on Up and Down, and a slate gradient on past cards.
 
 ### Requirement 11: Time badge
 
@@ -259,7 +260,7 @@ Kiro_CLI_Drawer layout:
 1. WHEN a live session card is pressed, THE CLI_Package SHALL find the Terminal_Tab whose tty equals the Session_TTY, select that tab, raise its window and activate its Terminal_App.
 2. IF the Session_TTY is an Ambiguous_TTY, THEN THE CLI_Package SHALL focus no tab and SHALL show a Native_Notification that names the reason.
 3. IF no Terminal_Tab in iTerm2 or Terminal.app has the Session_TTY, or the session has no Session_TTY, THEN THE CLI_Package SHALL focus no tab and SHALL show a Native_Notification that the tab was not found.
-4. WHEN a session card press has been handled, THE CLI_Package SHALL close the Kiro_CLI_Drawer, whatever the result.
+4. WHEN a session card press has been handled, THE Kiro_CLI_Drawer SHALL stay open, whatever the result (owner decision after the deck check, 2026-11-16).
 5. THE CLI_Package SHALL send no keystroke on a Short_Press of a session card. The Hold_Gesture of Requirement 32 is the only card gesture that sends a keystroke.
 
 ### Requirement 13: Pressing a past session card
@@ -272,7 +273,7 @@ Kiro_CLI_Drawer layout:
 2. THE CLI_Package SHALL build that command only from fixed text, a Session_Id that passed the session id pattern, and the session folder quoted for the POSIX shell.
 3. IF the session folder does not exist or is not an absolute path, THEN THE CLI_Package SHALL open no window and SHALL show a Native_Notification that names the reason.
 4. IF the `kiro-cli` executable cannot be found, THEN THE CLI_Package SHALL open no window and SHALL show a Native_Notification.
-5. WHEN a past session card press has been handled, THE CLI_Package SHALL close the Kiro_CLI_Drawer, whatever the result.
+5. WHEN a past session card press has been handled, THE Kiro_CLI_Drawer SHALL stay open, whatever the result.
 
 ### Requirement 14: Preferred terminal
 
@@ -281,9 +282,10 @@ Kiro_CLI_Drawer layout:
 #### Acceptance Criteria
 
 1. THE Preferred_Terminal setting SHALL accept `iterm2` and `terminal`, with the default `iterm2`.
-2. IF the Preferred_Terminal is `iterm2` and iTerm2 is not installed, THEN THE CLI_Package SHALL use Terminal.app.
+2. THE CLI_Package SHALL use the Preferred_Terminal if it is installed, else the other supported Terminal_App if that is installed. IF neither is installed, THEN THE CLI_Package SHALL open no window and SHALL show the Native_Notification `No supported terminal found. Supported: iTerm2 and Terminal.app.`
 3. IF the Preferred_Terminal setting holds any other value, THEN THE CLI_Package SHALL use the default and log one warning.
 4. THE Preferred_Terminal SHALL apply to new windows only. Live session card presses (Requirement 12) SHALL focus the tab in whichever Terminal_App holds it.
+5. A new window for New Session or a past session is a user press and MAY launch the chosen Terminal_App when it is not running (Requirement 26.3 covers polling, tab listing, focus and sends only).
 
 ### Requirement 15: New Session key
 
@@ -324,19 +326,19 @@ Kiro_CLI_Drawer layout:
 5. IF a keystroke call fails with a macOS permission error, THEN THE CLI_Package SHALL show a Native_Notification that names the permission (Accessibility or Automation) and the app, and the pressed key SHALL show `showAlert`.
 
 ### Requirement 18: Voice toggle
-
 **User Story:** As a user, I want to dictate into my CLI session with one key, and still decide myself when to send.
-
 #### Acceptance Criteria
-
-1. WHILE the Voice key is in its normal state, WHEN Voice is pressed and the Send_Guard passes, THE CLI_Package SHALL type `/voice` and Enter into the Send_Target and SHALL switch the Voice key to the `REC` state for that Send_Target.
+1. WHILE the Voice key is in its normal state, WHEN Voice is pressed and the Send_Guard passes, THE CLI_Package SHALL check for a microphone, type `/voice` and Enter into the Send_Target and SHALL switch the Voice key to the `REC` state for that Send_Target.
 2. IF the Send_Guard fails on the first press, THEN THE Voice key SHALL stay in its normal state.
-3. WHILE the Voice key is in the `REC` state, WHEN Voice is pressed and the Send_Guard passes for the same Session_Id, THE CLI_Package SHALL send one Enter and SHALL switch the Voice key to its normal state. The transcribed text stays unsent in the input line.
-4. WHILE the Voice key is in the `REC` state, IF the Send_Guard fails for the recording session on a press, THEN THE CLI_Package SHALL send nothing and SHALL keep the `REC` state (proposal).
+3. WHILE the Voice key is in the `REC` state, WHEN Voice is pressed and the Send_Guard passes for the same Session_Id, THE CLI_Package SHALL send one Enter and SHALL switch the Voice key to the `SEND` state (pending). The transcribed text stays unsent in the input line.
+4. WHILE the Voice key is in the `REC` or `SEND` state, IF the Send_Guard fails for the session that started the cycle, THEN THE CLI_Package SHALL send nothing and SHALL keep the state.
 5. WHEN the Voice key has been in the `REC` state for 2 minutes, THE CLI_Package SHALL switch it to its normal state and SHALL send nothing.
 6. WHEN the recording Live_CLI_Session ends, THE CLI_Package SHALL switch the Voice key to its normal state.
 7. THE CLI_Package SHALL send at most one Enter per Voice press.
 8. THE CLI Voice key SHALL be separate from the Core home Voice key (core Requirement 23), and SHALL NOT use macOS Dictation.
+9. WHILE the Voice key is in the `SEND` state, WHEN Voice is pressed and the Send_Guard passes for the same Session_Id, THE CLI_Package SHALL send one Enter, which submits the user's own dictated text, and SHALL switch the Voice key to its normal state. THE CLI_Package SHALL never type `/voice` while dictated text is pending, because `/voice` works only on an empty input (owner check, kiro-cli 3.3.0).
+10. THE `SEND` state SHALL clear with no send on a new `turn_start` in the session log, when the session ends, or after 10 minutes.
+11. IF the microphone check of criterion 1 finds no audio input, THEN THE CLI_Package SHALL send nothing, keep the normal state, show the IDE no-microphone notification and give `alert`. A failed check SHALL count as available.
 
 ### Requirement 19: Model drawer
 
@@ -355,6 +357,7 @@ Kiro_CLI_Drawer layout:
 9. IF the Send_Guard fails on a model card press, THEN THE CLI_Package SHALL send nothing and SHALL stay in the Model_Drawer.
 10. WHEN BACK is pressed in the Model_Drawer, THE CLI_Package SHALL return to the Kiro_CLI_Drawer (Requirement 31.6).
 11. FOR ALL Model_Catalogue lengths n ≥ 0, THE Model_Drawer SHALL have max(1, ceil(n / 12)) pages, and every model SHALL appear on exactly one page.
+12. THE Model_Drawer SHALL drop models listed in `chat.modelPicker.hiddenModels` of `~/.kiro/settings/cli.json` (read again on every open, never written), and SHALL keep and highlight the current model of the Send_Target even when it is hidden, because `--list-models` also lists hidden models (check C7).
 
 ### Requirement 20: Model catalogue
 
@@ -378,6 +381,7 @@ Kiro_CLI_Drawer layout:
 
 1. WHEN Compact is pressed and the Send_Guard passes, THE CLI_Package SHALL type `/compact` and Enter into the Send_Target.
 2. THE Compact key SHALL ask for no confirmation. The CLI compacts at once with no confirmation (spike, kiro-cli 3.3.0).
+3. WHILE the Voice key is in the `SEND` state for the Send_Target, WHEN Compact is pressed, THE CLI_Package SHALL send nothing, focus nothing, show the Native_Notification `Send or clear the dictated text first.` and give `alert` (send pipeline refusal `dictation-pending`), because a slash command works only on an empty input line.
 
 ### Requirement 22: Tangent toggle
 
@@ -396,6 +400,8 @@ Kiro_CLI_Drawer layout:
 9. WHILE no Tangent_Child of the Send_Target of the drawer has an Open_Turn, THE Tangent key SHALL show no blink and no strip.
 10. THE Tangent key SHALL take the `TANGENT` state of criterion 2 from the tangent flag and the activity of criteria 7 to 9 from the Tangent_Child files, and SHALL show both at the same time when both apply.
 11. WHEN the Kiro_CLI_Drawer closes, THE CLI_Package SHALL stop the Tangent key animation before the Core restores the parent Screen, and SHALL set no Tangent key image afterwards.
+12. WHILE the Voice key is in the `SEND` state for the Send_Target, WHEN Tangent is pressed, THE CLI_Package SHALL send nothing, show `Send or clear the dictated text first.`, give `alert` and leave the tangent flag unchanged.
+13. THE Tangent key SHALL show the owner's `tanjent` art in the off state with no activity; any blink or strip SHALL draw a generated tile (`Tangent` off, ↯ and `TANGENT` on) under the bone frame. `turn_start` events of one poll SHALL be applied sorted by time, and on an equal time a parent record before a child record.
 
 ### Requirement 23: Approval alert on the home key
 
@@ -447,7 +453,7 @@ The alert is a visual effect on the existing Kiro CLI key position `(2,3)`. It a
 
 1. WHILE the Kiro_CLI_Drawer is closed, THE CLI_Package SHALL read only Leases, the process table and the `messages.jsonl` of Live_CLI_Sessions.
 2. WHILE the Kiro_CLI_Drawer is open, THE CLI_Package SHALL also read Past_CLI_Sessions and Terminal_App tab ttys, at a refresh interval set in design.
-3. THE CLI_Package SHALL start no AppleScript call to a Terminal_App that is not running.
+3. THE CLI_Package SHALL start no AppleScript call to a Terminal_App that is not running, except the new window of Requirement 14.5.
 4. THE CLI_Package SHALL start child processes only with argument arrays and no shell, except the command that a Terminal_App window runs (Requirements 13 and 15).
 5. THE CLI_Package SHALL run at most one process-table read and one Lease scan at a time.
 

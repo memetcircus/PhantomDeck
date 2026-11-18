@@ -81,7 +81,7 @@ In scope: macOS, Kiro IDE, classic MK.2. Out of scope on purpose: MCP, Windows, 
 #### Acceptance Criteria
 
 1. THE Layout SHALL be one plain-data module in `packages/core` that declares the home page and every drawer, and every consumer (Router, renderer, profile generator, tests) SHALL read positions and key identities only from it.
-2. THE Layout SHALL declare for each key: `id`, `label`, `kind` (`action`, `opener`, `back`, `stat`, `empty`), `art` (an icon file name or none), `action` or `opens`, `excludeFromAnimation`, and `availableFrom` (phase number).
+2. THE Layout SHALL declare for each key: `id`, `label`, `kind` (`action`, `opener`, `back`, `stat`, `empty`, and `custom`, which is allowed only on a page contributed by `phantomdeck-cli`; rule `custom-placement`), `art` (an icon file name or none), `action` or `opens`, `excludeFromAnimation`, and `availableFrom` (phase number).
 3. THE Layout SHALL define exactly 15 positions for the home page and for each drawer, and every unused position SHALL be an explicit `empty` key rendered as a plain dark tile.
 4. THE Layout SHALL place a `back` key at `(0,0)` of every drawer, and no other key at `(0,0)` of any drawer.
 5. THE Layout SHALL define the home page as in the table below, and each drawer as in the tables that follow.
@@ -175,6 +175,7 @@ Note: `new_session.png` exists, so the Sessions drawer's New Session key uses ar
 8. WHEN an `empty` or unavailable key is pressed in a drawer, THE engine SHALL do nothing.
 9. THE drawer definition SHALL support an optional auto-close condition evaluated on each state change, so that `phantomdeck-cli` can close its drawer when the agent leaves the waiting-approval state. THE core SHALL define no approval drawer.
 10. THE drawer engine SHALL accept key contributions for a drawer id from outside the core, and SHALL validate them against the invariants of Requirement 1 (BACK at `(0,0)`, 15 positions).
+11. THE core SHALL offer the extension points X1 to X10 that `phantomdeck-cli` defines in its design ("Core extension points"): drawer contributions with their own press, image, show and hide handlers (X1), a key surface for contributed keys (X2), opener animation hooks (X3), a `CLOSE_DRAWER` event (X4), Working_Screen alerts (X5), one sub-page level inside a contributed drawer (X6), the Renderer order on a view change (X7), `resolveTool` for named executables (X8), a Renderer built from the frozen registry layout (X9) and a hold gesture for contributed keys (X10). Without a contribution, core behavior SHALL be unchanged.
 
 ### Requirement 5: Navigation router
 
@@ -191,8 +192,8 @@ Note: `new_session.png` exists, so the Sessions drawer's New Session key uses ar
 7. WHILE the Screen is `working`, THE Router SHALL accept presses only on Live keys, and SHALL ignore all others without calling any automation.
 8. WHEN Sessions is pressed on `working` (Phase 2), THE Router SHALL move to `drawer(sessions)` with parent `working`.
 9. WHEN BACK is pressed in `drawer(sessions)` whose parent is `working` and work is still active, THE Router SHALL move to `working`.
-10. WHEN a leaf action key is pressed in a drawer, THE Router SHALL keep the drawer open unless the action starts work (Open Question 8).
-11. FOR ALL event sequences, THE Router SHALL end in exactly one valid Screen, SHALL keep a parent depth of at most one, and SHALL NOT lose or duplicate the work flag or the open drawer.
+10. WHEN a leaf action key is pressed in a drawer, THE Router SHALL keep the drawer open unless the action starts work (Open Question 8). Exception: a `CLOSE_DRAWER` event for the open drawer SHALL clear the drawer and keep the mode, so the Deck shows home when idle and the working screen when working; for any other drawer it SHALL change nothing.
+11. FOR ALL event sequences, THE Router SHALL end in exactly one valid Screen, SHALL keep a parent depth of at most one (two inside a contributed drawer that opens a sub-page: `SUB_OPEN` and `SUB_CLOSE`, where BACK in a sub-page clears only the sub-page and every rule that clears or changes the drawer also clears it), and SHALL NOT lose or duplicate the work flag or the open drawer.
 12. THE Router SHALL map a press at a position, given the state, to exactly one result: navigate, run action id, or ignore.
 
 ### Requirement 6: Hook Server security and routes
@@ -227,6 +228,8 @@ Note: `new_session.png` exists, so the Sessions drawer's New Session key uses ar
 6. THE core SHALL tolerate duplicate, repeated and out-of-order hook events: a repeated `prompt-submit` SHALL only restart the timeout, and an `agent-stop` for an idle session SHALL be a no-op.
 7. WHEN a key that submits a prompt fires, THE core SHALL ignore further prompt-submitting keys until the `prompt-submit` event arrives or a guard timeout elapses (value set in design), and SHALL NOT change the Screen during that time.
 8. IF the guard timeout elapses without a `prompt-submit` event, THEN THE core SHALL log one warning that the hooks may not be installed.
+9. WHEN a hook event belongs to a Kiro CLI session (its lease in `~/.kiro/session-leases` has `clientName` `kiro-cli`), THE core SHALL drop it before the store: no working screen, mood, Work session, Stats hook session or New Session marker change. IDE and unknown origins SHALL pass through. Kiro hooks also fire for CLI v3 sessions.
+10. BECAUSE Spec sessions send no `prompt-submit` hook, THE core SHALL also read turn records in `messages.jsonl` as a fallback: a `turn_start` with no later `turn_end` of the same `turnId`, in a file modified within the last 60 s, SHALL be reported once as `prompt-submit` and its end once as `agent-stop`, through the same origin gate. A turn SHALL never be reported twice, so Stop is not undone. Sessions whose `session.json` carries `_meta.kiro.executionTarget` SHALL be skipped.
 
 ### Requirement 8: Hook definitions and install step
 
@@ -234,7 +237,7 @@ Note: `new_session.png` exists, so the Sessions drawer's New Session key uses ar
 
 #### Acceptance Criteria
 
-1. THE repository SHALL contain the PhantomDeck hook definitions under `.kiro/hooks`.
+1. THE repository SHALL contain the PhantomDeck hook template at `packages/streamdeck-plugin/hooks/phantomdeck-hooks.json`, not under `.kiro/hooks`, so that the placeholder copy never runs in this workspace. `.kiro/hooks` holds only the development hooks (`phantomdeck-dev.json`).
 2. THE install step SHALL copy them to `~/.kiro/hooks`, because hooks there are global and fire in every workspace.
 3. THE install step SHALL create or overwrite only the files it owns (name prefix `phantomdeck`), and SHALL NOT read, modify or delete any other file in `~/.kiro/hooks`, including `mxkiro-bridge.json`.
 4. THE install step SHALL be idempotent, SHALL offer a dry run, and SHALL offer an uninstall that removes only the files it owns.
@@ -252,7 +255,7 @@ Note: `new_session.png` exists, so the Sessions drawer's New Session key uses ar
 
 1. WHEN Kiro starts working, THE Deck SHALL leave the open page or drawer and show the working screen.
 2. THE working screen SHALL play the current Mood scene across all 15 positions except Live keys.
-3. THE Live keys SHALL be Sessions at `(0,4)` and Stop at `(2,4)`, shown with their normal icons. In Phase 1 only Stop is live, because the Sessions drawer ships in Phase 2, and the Sessions position shows its scene tile.
+3. THE Live keys SHALL be Sessions at `(0,4)` and Stop at `(2,4)`, shown with their normal icons. In Phase 1 only Stop is live, because the Sessions drawer ships in Phase 2, and the Sessions position shows its scene tile. A contributed drawer that alerts (extension X5) SHALL make its home opener a conditional third live key while the alert lasts: for `phantomdeck-cli` this is the existing Kiro CLI opener at `(2,3)` during a pending CLI approval. A press opens the drawer and BACK returns to the working screen. The rule of exactly two `excludeFromAnimation` keys is unchanged.
 4. WHEN a non-live key is pressed on the working screen, THE Deck SHALL ignore the press, and SHALL NOT send any keystroke or prompt.
 5. WHEN Sessions is pressed on the working screen (Phase 2), THE Deck SHALL open the Sessions drawer with all its keys live and the scene suspended.
 6. WHEN Kiro becomes idle, THE Deck SHALL stop the scene, restore every key and show the home page.
@@ -369,10 +372,10 @@ Proposal: when the user switches to another chat while one session works, the de
 
 1. THE core SHALL hold all prompt, snippet and command texts in one catalogue, keeping the reference texts for Criticize, Refactor, Write Tests, Explain, Fix Bug, Optimize, Review, Document, Simplify, Commit, Git Status, Git Diff, Git Log, Start Spec, Understand Workspace and the six snippets.
 2. WHEN a Snippets key is pressed, THE core SHALL obtain focus with activation-only focus (Requirement 16.9), paste the snippet text prefixed with one space at the cursor, and SHALL NOT press Enter.
-3. WHEN a Kiro Ops key is pressed, THE core SHALL activate Kiro, obtain chat focus through the chat focus strategy (Requirement 16.7), paste the prompt and press Enter. THE core SHALL NOT attach the active file by any extra step, because Kiro 1.4.86 answered a question about the active editor file with no attachment (spike S5). THE prompt texts SHALL refer to the open file in words, for example "this file".
+3. WHEN a Kiro Ops key is pressed, THE core SHALL activate Kiro, send Cmd+1, Cmd+A and Cmd+L (150 ms apart) whatever `chatFocus` says, so that the whole open file is attached and the chat is focused, then paste the prompt and press Enter. No other key SHALL attach a file. Reason: on Kiro 1.4.178, Cmd+L alone attaches nothing without a selection (owner hand test, 2026-11-14). THE prompt texts SHALL refer to the open file in words, for example "this file".
 4. WHEN a Specs key of row 0 (Start Spec, Understand Workspace, Next Task, Update Spec) is pressed, THE core SHALL activate Kiro, obtain chat focus through the chat focus strategy (Requirement 16.7), paste the text and press Enter. WHEN a Git key or Go! is pressed, THE core SHALL obtain focus with activation-only focus (Requirement 16.9), paste the text and press Enter. Go! sends the literal text `Go!`.
 5. THE catalogue SHALL mark Review Changes, PR Description, Resolve Conflicts, Next Task and Update Spec as `verified: false` (quality untested). Their texts are written in design.
-6. THE catalogue SHALL mark the Kiro Ops entries `fileContext: true`, meaning only that the prompt text refers to the active file. The flag SHALL NOT change any keystroke. A test SHALL fail if any flow sends Cmd+L or Cmd+Shift+L other than through the chat focus strategy.
+6. THE catalogue SHALL mark the Kiro Ops entries `fileContext: true`, meaning only that the prompt text refers to the active file. The flag SHALL NOT change any keystroke. A test SHALL fail if any flow sends Cmd+L or Cmd+Shift+L other than through the chat focus strategy or the Kiro Ops file-attach step of criterion 3.
 7. EACH of these flows SHALL follow Requirement 16.
 8. WHEN Git Status is pressed, THE core SHALL obtain focus with activation-only focus (Requirement 16.9), paste a read-only request to show the repository working-tree status, and press Enter. THE request SHALL NOT ask Kiro to attach or inspect the active editor file.
 9. WHEN Git Diff is pressed, THE core SHALL obtain focus with activation-only focus (Requirement 16.9), paste a read-only request to inspect the current raw repository diff, and press Enter. THE request SHALL NOT ask Kiro to attach or inspect the active editor file.
@@ -404,7 +407,7 @@ Proposal: when the user switches to another chat while one session works, the de
 7. THE core SHALL obtain chat focus only through the chat focus strategy, selected by the config field `chatFocus`: `cmdL` presses Cmd+L (default), `assumeFocused` presses nothing, and `cmdShiftL` presses Cmd+Shift+L. On Kiro 1.4.86 (kiro-agent 1.1.718) Cmd+L focuses the chat input of the current session and adds no file chip. Cmd+Shift+L runs the same command with `newSession: true`, so every press opens a new session. No flow SHALL press either shortcut directly.
 8. WHERE `chatFocus` is `assumeFocused`, THE documentation SHALL state that the chat input must already have focus. THE documentation SHALL state that `cmdL` was verified on Kiro 1.4.86 only, that `cmdShiftL` opens a new session on each press, and that Cmd+L while the chat input already has focus is untested (Open Question 2).
 
-9. THE core SHALL provide activation-only focus: it activates Kiro and presses neither Cmd+L nor Cmd+Shift+L. Snippets, Go!, the Git keys, Check Done, Bugfix Spec, Generate Spec, Struct, Voice, Screenshot, Screen Rec and Phone Rec SHALL use it. Kiro Ops, the Ask Kiro basket and the row 0 Specs keys keep the configured strategy of criterion 7. Reason: on the owner's deck (2026-11-12) every flow that pressed Cmd+L attached the active editor file as a context chip, except the row 0 Specs keys, which the owner verified attach no file. The Kiro version of that observation was not recorded; Kiro 1.4.178 was installed on 2026-11-13.
+9. THE core SHALL provide activation-only focus: it activates Kiro and presses neither Cmd+L nor Cmd+Shift+L. Snippets, Go!, the Git keys, Check Done, Bugfix Spec, Generate Spec, Struct, Voice, Screenshot, Screen Rec and Phone Rec SHALL use it. The Ask Kiro basket, the row 0 Specs keys and the Sessions keys keep the configured strategy of criterion 7. Kiro Ops uses its own file-attach step (Requirement 15.3). Reason: on the owner's deck (2026-11-12) every flow that pressed Cmd+L attached the active editor file as a context chip, except the row 0 Specs keys, which the owner verified attach no file. The Kiro version of that observation was not recorded; Kiro 1.4.178 was installed on 2026-11-13.
 
 ### Requirement 17: Ask Kiro clipboard basket
 
@@ -514,7 +517,7 @@ Proposal: when the user switches to another chat while one session works, the de
 1. WHEN Stop is pressed on the working screen, THE core SHALL mark all Work sessions idle and return the Deck to the home page. It SHALL NOT send Cmd+Escape, Ctrl+C or any other keystroke.
 2. THE core SHALL NOT display, log or document Stop as a cancel for IDE work, because Kiro has no cancel shortcut in 1.3.0 (re-check on 1.4.86, Open Question 4).
 3. WHEN Stop is pressed while idle, THE core SHALL do nothing except `showAlert`.
-4. THE core SHALL expose a Stop handler per work source (`ide`, `cli`) and SHALL implement only `ide`. `phantomdeck-cli` registers the `cli` handler that sends a real `session/cancel`.
+4. THE core SHALL expose a Stop handler per work source (`ide`, `cli`) and SHALL implement only `ide`. `phantomdeck-cli` registers no `cli` handler: Model A runs no ACP session and sends no `session/cancel`. The only deck stop for a CLI turn is the hold gesture on a CLI session card (phantomdeck-cli Requirement 32).
 5. THE core SHALL contain no approve or deny key.
 6. THE next README update SHALL describe this behavior, as required by `product.md`.
 
@@ -531,6 +534,7 @@ Proposal: when the user switches to another chat while one session works, the de
 5. THE New Session key SHALL NOT attach the active editor file.
 6. THE keys SHALL work on the Sessions drawer opened from home and from the working screen.
 7. THE Sessions drawer SHALL NOT claim to list sessions. `product.md` says "read-only listing"; the new layout has no listing keys (Open Question 9).
+8. EVERY Sessions key SHALL first focus the chat through the chat focus strategy (Requirement 16.7, default Cmd+L) and then send its shortcut once, because the bindings apply only with chat focus (with a file tab focused, Next Tab switched the file tab). All five shortcuts are verified on Kiro 1.4.178 with the chat focused (`docs/kiro-shortcut-verification.md`).
 
 Candidates (declared bindings, macOS, from `kiro.kiro-agent/package.json` 1.4.86):
 
@@ -552,13 +556,15 @@ Candidates (declared bindings, macOS, from `kiro.kiro-agent/package.json` 1.4.86
 
 1. THE Stats drawer SHALL contain Context %, Media count, Credits this session and Model at row 0 cols 1-4, with BACK at `(0,0)`.
 2. THE Context % and Media count keys SHALL draw the values from the health reader (Requirement 11) as a value on the key image.
-3. THE Credits key SHALL draw the credits spent in the session. The candidate source is the sum of `payload.promptTurnSummaries[].usage` in `usage_summary` records of `messages.jsonl`. This shape was observed in a v3 session on this machine, and whether IDE sessions produce it and what the unit is **are unverified** (Open Question 10).
-4. THE Model key SHALL draw the model of the session. The candidate source is `modelId` in the session's `session.json`, observed as a string.
+3. THE Credits key SHALL draw the credits spent in the session. The candidate source is the sum of `payload.promptTurnSummaries[].usage` in `usage_summary` records of `messages.jsonl`. Only items with `unit` `credit` count (verified on Kiro 1.4.178, `docs/spikes/phase2-stats-sources.md`). Before the first finished turn the key draws `--`.
+4. THE Model key SHALL draw the model of the session from `session.json`: `contextSnapshotModelDisplay.display`, else `modelId` (verified on Kiro 1.4.178). A label too long for the key SHALL scroll as a frame-by-frame marquee while the Stats drawer is open.
 5. WHEN a value is unknown, THE key SHALL draw `--`.
 6. WHILE the Stats drawer is open, THE core SHALL refresh the values at the health poll interval.
 7. THE Stats drawer SHALL NOT contain a remaining-credits key, because no balance source was found.
 8. WHEN a Stats key is pressed, THE core SHALL refresh the values at once.
-9. THE session shown SHALL be the most recent Work session that sent a hook event, otherwise the newest session by mtime.
+9. THE session shown SHALL be, in order: the working session; else the focused Kiro session tab (`sessionPanels.focused` in the workspace `state.vscdb`, read with `/usr/bin/sqlite3` only while the drawer is open; a focused session with no folder yet draws `--`); else the more recent of the last hook session (by hook time) and the newest `sess_*` by activity (newest mtime of `session.json`, `messages.jsonl` and the directory). A hook id that is not found SHALL draw `--`. CLI sessions SHALL never be shown. The focus signal is undocumented Kiro state; when it is unreadable the older rules apply.
+10. AFTER the deck's New Session key sends its keystroke, all four Stats keys SHALL draw `--` until the next hook event or until a `sess_*` newer than the press appears on disk. A working session still wins.
+11. THE four Stats keys SHALL sit inside the bone frame (`assets/icons/frame.png`), with each value line drawn as its own SVG `<text>` at runtime.
 
 ### Requirement 27: Kiro CLI reserved key and stub drawer (Phase 2)
 
@@ -662,12 +668,12 @@ Candidates (declared bindings, macOS, from `kiro.kiro-agent/package.json` 1.4.86
 7. **Multi-session behavior.** Approve the proposal in Requirement 10. Which session Stats shows at idle when the user switches tabs (no signal exists).
 8. **Drawers after a leaf action.** Proposal: the drawer stays open, so snippets can be stacked. Also: when Kiro becomes idle while the Sessions drawer is open from the working screen, the owner's rule returns to home and closes the drawer. Confirm.
 9. **Sessions drawer content.** `product.md` says Sessions is a read-only listing; the new layout has only shortcut keys. Update `product.md`, or add a listing in the free slots? Also confirm a double-press confirmation for Close Session, because Cmd+W outside the chat closes an editor tab or window. Spike S5 showed that Cmd+Shift+L opens a new session on Kiro 1.4.86, so it is a second New Session candidate next to Cmd+T.
-10. **Stats sources.** Whether IDE sessions write `usage_summary` records, and the unit. Whether `modelId` is a display-ready name.
+10. **Stats sources.** Resolved on Kiro 1.4.178 (`docs/spikes/phase2-stats-sources.md`): IDE sessions write `usage_summary` with `unit` `credit`; the Model key prefers `contextSnapshotModelDisplay.display` over `modelId` (Requirement 26.3, 26.4).
 11. **WebSocket server.** Port 9957 is reserved in `tech.md`, but nothing in this spec needs it. The reference `WsServer` was dead code.
 12. **Phone Rec exposure.** Port number (reference used 9849, which could clash). A random URL path segment per run would limit upload by other LAN devices. Does a `video` upload via the iPhone Shortcut work with the content types in Requirement 21.4?
 13. **Voice.** Where the Dictation shortcut is stored (global plugin settings). Whether Kiro should be activated before the shortcut.
 14. **README.** It says macOS and Windows. Windows is out of scope.
-15. **Media count validity.** Whether file-reference attachments (used by all paste flows) appear as `images` in `user` records. If not, the media count and the media mood cannot reflect PhantomDeck's own media. One manual test answers it.
+15. **Media count validity.** Whether file-reference attachments (used by all paste flows) appear as `images` in `user` records. If not, the media count and the media mood cannot reflect PhantomDeck's own media. One manual test answers it. **Resolved (owner decision 2026-11-18):** Screenshot file references do not count as Media (spike S6). The code stays as it is and the README notes it.
 16. **Tooling versions.** Node.js version and Stream Deck SDK patch version are still open (`tech.md`).
 17. **Several workspaces or sessions at once.** The hooks are installed globally on purpose, so the deck reacts to Kiro in every workspace (owner decision). Spike S1 showed that a global hook receives events from all workspaces, and the payload carries `cwd`. Open: what the deck shows when workspace A is still working and workspace B stops (Requirement 10 covers sessions by id; this adds the `cwd` dimension); which session's health drives the mood; whether Stats follows the most recently active workspace; whether a hook event from a workspace the deck has never seen should start the working screen. Decide before task 25.2. The hook server is not changed until then.
 18. **Onfire scene values (deck result of 2026-11-09).**

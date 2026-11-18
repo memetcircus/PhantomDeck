@@ -423,6 +423,16 @@ The scene is "running" exactly when the view contains at least one `scene` cell.
 - `DrawerRegistry.contribute(id, page)` replaces the page of a drawer at start-up. It runs the same validator (BACK at index 0, 15 entries, unique ids). The `kiro-cli` stub page is the default.
 - `DrawerRegistry.setAutoClose(id, predicate)` registers a predicate over a small snapshot. After every state change the store evaluates the predicates for the open drawer and dispatches `AUTO_CLOSE`. The core registers none.
 - Contributions happen before the first `DeckStore` event, so the Router always sees a validated, immutable layout.
+- `phantomdeck-cli` adds ten core extension points, specified in its design ("Core extension points") and summarized here. Without a contribution each one leaves core behavior unchanged.
+  - **X1** `DrawerRegistry.contributeDrawer(c)` (validates `c.page` like `contribute`, stores `onPress`, `imageFor`, `onShow`, `onHide`) and `contribution(id)`. `KeyKind` gains `custom` and `Effect` gains `{ type: 'KEY', drawer, sub, keyId }`; `route` returns it for an available `custom` key in an open drawer and changes no state. `validateLayout` rejects a `custom` key outside a contributed page (rule `custom-placement`). `contrib/host.ts`: `ContributionHost.press(effect)` calls `onPress(keyId, nav)`; a throwing or rejecting handler gives `alert` with one warning.
+  - **X2, X7** `RendererOptions` gains `contribution`, `keyClock` and `logger`; the Renderer owns a `KeyAnimator`. On each view change it runs `keyAnimator.stopAll()`, `onHide` of the contributed view that ends, the scene stop and epoch bump, the key cells (a `custom` key through `imageFor`, then art, then placeholder; a throwing `imageFor` gives the placeholder), the scene start, then `onShow(view, surface)`. The `KeySurface` checks the epoch right before each write and drops writes for keys that are not available `custom` keys of the shown page.
+  - **X3** `onOpenerShow(surface)` and `onOpenerHide()` run around every view in which the drawer's available home opener is a key cell (home, and the working screen while the drawer alerts). The `OpenerSurface` plays through the `KeyAnimator`, is stopped before every view change, writes only while its epoch is current and the key is visible, and `stop()` redraws the normal image.
+  - **X4** `RouterEvent` gains `{ type: 'CLOSE_DRAWER', drawer }`: for the open drawer it clears `drawer` and keeps `mode`; otherwise nothing changes. `nav.close()` calls `DeckStore.closeDrawer` and is ignored once the store epoch differs from the one at press time.
+  - **X5** `RouterState.alerts` (sorted, unique, omitted while empty) and the `ALERT` event. While a contributed drawer alerts, its home opener is a key cell on the working screen and a press opens the drawer; BACK returns to the working screen. `WORK_START` and `WORK_END` keep the alerts; an open drawer stays open when its alert ends; an unknown drawer id is ignored. An alert change bumps the epoch only on the working screen with no drawer open. `ContributionHost.setAlert` dispatches only on a change.
+  - **X6** `Layout.subPages` (empty in `LAYOUT`), optional `RouterState.sub`, events `SUB_OPEN` and `SUB_CLOSE`, `DrawerNav.openSub` and `closeSub`. BACK in a sub-page clears only `sub`; every rule that clears or changes `drawer` also clears `sub`, including `WORK_START`. Parent depth is two only inside a contributed drawer.
+  - **X8** `DefaultExecutableResolver.resolveTool(name, { extraDirs })` for names matching `^[A-Za-z0-9._-]{1,64}$` (`.` and `..` refused): PATH, then the absolute `extraDirs`, then the Homebrew defaults; no shell, no `which`. Returns `found` (with its source), `missing` or `invalid`. The core `ExecutableResolver` interface is unchanged.
+  - **X9** `plugin.ts` builds the Renderer through `createLayoutRenderer`, which reads `drawers.freeze()` instead of the static `LAYOUT`.
+  - **X10** `DrawerContribution.holdMsFor(keyId)` (a positive integer up to 10 000 ms), `onHold` (at most once per key-down, at the threshold) and `onRelease` (once at key-up, with `heldMs` and `held`). `ContributionHost` gains `keyDown`, `keyUp` and `cancel` with an injected timer and clock; a gesture is bound to the key-down epoch and dropped on any epoch change or when the key disappears. Without a threshold `onPress` runs at key-down as before.
 
 ## State flow: hook-driven working, idle and health
 
@@ -486,6 +496,8 @@ Rules:
 `DeckStore` compares `workActive` before and after each event and emits `WORK_START` or `WORK_END` only on a change. Duplicate hook deliveries (workspace copy plus global copy, R8.9) therefore only refresh a deadline.
 
 **Missing session id.** If a hook format carries no stdin (Open Question 3), the server records the session as `'unknown'`. One anonymous session is tracked and health falls back to the newest `sess_*` file (R11.5).
+**CLI origin gate (R7.9).** `hooks/origin-gate.ts` classifies each hook event by the session lease (`~/.kiro/session-leases/<id>.lease`, only `clientName` is read; `work/session-origin.ts`) and drops CLI events before the store. Events run through one queue, so a stop is never processed before the classification of its submit. A lookup that takes longer than 500 ms counts as `unknown`, which passes like `ide`. Core builds the lease value from parts, because the R27.3 test bans the CLI product name in core source.
+**Turn watcher (R7.10).** `work/turn-watcher.ts` scans `~/.kiro/sessions/<ws>/sess_*/messages.jsonl` every 2 s. Only files modified within the last 60 s are read; a file seen for the first time is read from its last 256 KiB (the first partial line is dropped), then incrementally. A turn is open while its `turn_start` has no `turn_end` with the same `payload.turnId`. Each newly open turn is reported once through the origin gate as a submit, and the end of the last open turn once as a stop. A reported turn id is never reported again, so the Stop key's release holds. Sessions whose `session.json` carries `_meta.kiro.executionTarget` are skipped. A duplicate of a hook event only refreshes the same session.
 
 ### PromptGuard (R7.7, R7.8)
 
@@ -528,7 +540,8 @@ export const mood = (ctx: number, media: number, t = THRESHOLDS): Mood =>
 
 The reference called the top level `critical`. Here it is `onfire`.
 
-- **Stats session** (R26.9): the `healthSession` if one exists, else the last session that sent a hook event, else the newest by mtime. Credits sum `usage_summary` records (`payload.promptTurnSummaries[].usage`) with the same incremental reader, extended by one accumulator. Model reads `modelId` from the session's `session.json` once per poll when its mtime changes. Unknown values draw `--`.
+- **Stats session** (R26.9, R26.10): the `healthSession` if one exists; else the focused Kiro tab from `stats/focus-signal.ts` (`sessionPanels.focused` in the workspace `state.vscdb`, key `kiro.kiroAgent` of `ItemTable`, read with `/usr/bin/sqlite3` only while the Stats drawer is open; a focused session with no folder yet draws `--`); else the more recent of the last hook session (by hook time) and the newest `sess_*` by activity (newest mtime of `session.json`, `messages.jsonl` and the directory; `SessionLocator.newestSession`). A hook id that is not found draws `--`. CLI sessions are excluded. After the deck's New Session key (`DeckStore.markNewSession`) all four keys draw `--` until the next hook event or a `sess_*` newer than the press.
+- **Stats values** (R26.3, R26.4, R26.11): credits sum `payload.promptTurnSummaries[].usage` items with `unit` `credit` in `usage_summary` records, with the same incremental reader extended by one accumulator (two decimals below 10, whole numbers from 10). Model reads `session.json` (`contextSnapshotModelDisplay.display`, else `modelId`) when its mtime or size changes. Unknown values draw `--`. The keys sit inside the bone frame (`assets/icons/frame.png`, embedded as an SVG image), each value line is its own `<text>` (no `<tspan>`), and a Model label too long for the key scrolls as a frame-by-frame marquee (`stats/marquee.ts`) while the drawer is open.
 
 ## Hook server (R6, R8)
 
@@ -564,7 +577,7 @@ Nothing logs a request body. The session id is logged at debug only (R29.6).
 
 ### Hook definition and install (R8)
 
-`.kiro/hooks/phantomdeck-hooks.json` is shipped in the global v1 format observed in `~/.kiro/hooks/mxkiro-bridge.json`, with two hooks:
+`packages/streamdeck-plugin/hooks/phantomdeck-hooks.json` is shipped (not under `.kiro/hooks/`, so the `__PORT__` placeholder copy never runs in this workspace) in the global v1 format observed in `~/.kiro/hooks/mxkiro-bridge.json`, with two hooks:
 
 ```json
 {
@@ -1128,18 +1141,19 @@ Rules:
 
 - Flows call `focus.ensure()` and never name a shortcut. The strategy module is the only code that sends Cmd+L or Cmd+Shift+L (R15.6, R16.7).
 - `ensure()` takes the strategy as a constructor argument, so tests inject a fake Automation Layer and assert the exact keystroke list for each value.
-- `fileContext: true` on the Kiro Ops catalogue entries only records that the prompt text refers to the open file. It does not change any keystroke (R15.3, R15.6). The Ops prompt texts say "this file" in words.
+- `fileContext: true` on the Kiro Ops catalogue entries records that the prompt text refers to the open file. The Ops flows attach that file with their own step, Cmd+1, Cmd+A, Cmd+L (150 ms apart), whatever `chatFocus` says (R15.3). The focus scan test allows that step and no other Cmd+L outside the strategy module (R15.6).
 - The config validator (`config.ts`, `defaults.ts`) accepts exactly `cmdL`, `assumeFocused` and `cmdShiftL`, with `cmdL` as the default. The current code accepts only `assumeFocused` and `cmdShiftL` with `assumeFocused` as default, so it needs a change (see tasks).
 - Untested, so the default is provisional: Cmd+L while the chat input already has focus, Cmd+L with the chat panel closed or no open session, and any Kiro version other than 1.4.86. If a later test shows Cmd+L misbehaves in one of these cases, set the default back to `assumeFocused` and update R16.7.
 
-`createMediaChatFocusStrategy` returns the activation-only strategy (R16.9): it activates Kiro and presses nothing. It is used where the owner saw Cmd+L attach the active editor file as a context chip. The configured `chatFocus` strategy still serves Kiro Ops, the Ask Kiro basket and the row 0 Specs keys.
+`createMediaChatFocusStrategy` returns the activation-only strategy (R16.9): it activates Kiro and presses nothing. It is used where the owner saw Cmd+L attach the active editor file as a context chip. The configured `chatFocus` strategy still serves the Ask Kiro basket, the row 0 Specs keys and the Sessions keys.
 
 ### Flow table
 
 | Flow | Steps | Focus | Clipboard |
 |---|---|---|---|
 | Snippet | activate Kiro, `focus.ensure()`, `writeText(' ' + text)`, Cmd+V | activation-only | session |
-| Ops prompt | activate Kiro, `focus.ensure()`, `writeText`, Cmd+V, Return | yes | session |
+| Ops prompt | activate Kiro, Cmd+1, Cmd+A, Cmd+L (150 ms apart), `writeText`, Cmd+V, Return | own file-attach step | session |
+| Sessions shortcut | activate Kiro, `focus.ensure()`, the shortcut once (Cmd+T, Cmd+Opt+Left, Cmd+Opt+Right, Cmd+W or Cmd+F) | configured | none |
 | Git, Go! | activate Kiro, `focus.ensure()`, `writeText`, Cmd+V, Return | activation-only | session |
 | Specs row 0 | activate Kiro, `focus.ensure()`, `writeText`, Cmd+V, Return | configured | session |
 | Check Done, Generate Spec, Bugfix Spec | see the Specs drawer section | activation-only | session |
@@ -1287,7 +1301,7 @@ The focused integration seam uses injected fakes, not the top-level Stream Deck 
 
 ### Stop (R24)
 
-`ActionRunner` receives `RUN stop`. If idle: `showAlert` only. If working: `tracker.STOP_KEY`, which releases the deck through `WORK_END`. A `StopHandlers` map has keys `ide` and `cli`. The core registers `ide` (the tracker call above, no keystroke). `phantomdeck-cli` registers `cli`. The core selects the handler by the source of the current work, always `ide` in this spec.
+`ActionRunner` receives `RUN stop`. If idle: `showAlert` only. If working: `tracker.STOP_KEY`, which releases the deck through `WORK_END`. A `StopHandlers` map has keys `ide` and `cli`. The core registers `ide` (the tracker call above, no keystroke). `phantomdeck-cli` registers no `cli` handler (Model A has no CLI cancel; a CLI turn is stopped only by the hold gesture on its session card), so the map is unchanged. The core selects the handler by the source of the current work, always `ide` in this spec.
 
 ### Phone receiver (R21)
 
