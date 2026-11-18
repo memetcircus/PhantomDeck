@@ -166,6 +166,25 @@ interface Down {
 
 const settle = () => new Promise<void>((r) => setImmediate(r));
 
+/** A verified world with one working card, so a hold sends and a quick press is a Short_Press without luck. */
+const exWorld: World = {
+  sessions: [
+    {
+      sessionId: ID(0), pid: 100, tty: TTYS[0]!, ambiguous: false, app: "iterm2", state: "working",
+      activityMs: 0, title: null, folder: null, modelId: null, children: [],
+    },
+  ],
+  past: 0,
+  fronts: [{ bundleId: TERMINAL_BUNDLE_IDS.iterm2, tty: TTYS[0]! }],
+  focus: "focused",
+  dropLive: false,
+  fresh: [true, true],
+  send: "sent",
+};
+const COVERAGE_EXAMPLES: [World, Action[]][] = [
+  [exWorld, [{ kind: "gesture", slot: 0, ms: 1500, late: false }]],
+  [exWorld, [{ kind: "gesture", slot: 0, ms: 200, late: false }]],
+];
 describe("Hold to stop", () => {
   // Feature: phantomdeck-cli, Property 29: Hold to stop sends at most one Ctrl+C, only to a verified tab with an Open_Turn
   // **Validates: Requirements 31.10, 32.1, 32.2, 32.3, 32.4, 32.6, 32.7, 32.8, 32.9, 32.10, 32.11, 32.12, 32.13, 32.15**
@@ -401,9 +420,9 @@ describe("Hold to stop", () => {
           shortAtAll += d.shortPresses;
         }
       }),
-      { numRuns: 300 },
+      { numRuns: 300, examples: COVERAGE_EXAMPLES },
     );
-    // The generators reach both paths, so the property is not vacuous.
+    // The examples and generators reach both paths, so the property is not vacuous.
     expect(sentAtAll).toBeGreaterThan(0);
     expect(shortAtAll).toBeGreaterThan(0);
   });

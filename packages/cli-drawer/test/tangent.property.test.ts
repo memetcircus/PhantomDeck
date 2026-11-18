@@ -137,9 +137,21 @@ describe("Tangent flag state machine", () => {
           }
         }
       }),
-      { numRuns: 300 },
+      {
+        numRuns: 300,
+        // seen, a passing press, then a later turnStart: a disk correction, so the check never depends on luck.
+        examples: [
+          [
+            [
+              { kind: "seen", id: "sess_a", dt: 0 },
+              { kind: "press", id: "sess_a", pass: true, dt: 100 },
+              { kind: "turnStart", id: "sess_a", source: "parent", rel: "after", d: 10 },
+            ] as Spec[],
+          ],
+        ],
+      },
     );
-    // The generators reach the disk correction, so the turnStart rule is exercised.
+    // The examples and generators reach the disk correction, so the turnStart rule is exercised.
     expect(corrections).toBeGreaterThan(0);
   });
 });

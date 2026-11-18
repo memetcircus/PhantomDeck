@@ -228,6 +228,41 @@ interface KeystrokeCall {
   lastLiveNow: readonly { sessionId: string; tty: string | null }[] | null;
 }
 
+/** Hand-written worlds that guarantee each counted action occurs, so the coverage checks never depend on luck. */
+const baseSession = (state: LiveSession["state"]): LiveSession => ({
+  sessionId: ID(0), pid: 100, tty: "ttys001", ambiguous: false, app: "iterm2", state,
+  activityMs: 0, title: null, folder: null, modelId: null, children: [],
+});
+const basePast: PastSession = {
+  sessionId: "sess_99999990-0000-4000-8000-000000000000", title: "", folder: PAST_FOLDERS[0]!,
+  lastModifiedMs: 1, dir: "/Users/tester/.kiro/sessions/ws/x", state: "past", badge: "1h",
+};
+const exWorld = (state: LiveSession["state"], past: PastSession[] = []): World => ({
+  sessions: [baseSession(state)],
+  fronts: [{ bundleId: TERMINAL_BUNDLE_IDS.iterm2, tty: "ttys001" }],
+  running: [...APPS],
+  focus: { iterm2: "focused", terminal: "focused" },
+  liveNowDrop: [false, false, false, false],
+  liveNowExtra: [],
+  send: "sent",
+  folder: "/Users/tester/Projects/app",
+  openTurn: true,
+  past,
+});
+const COVERAGE_EXAMPLES: [Action[]][] = [
+  [[{ kind: "hold", keyId: SLOT_KEY_IDS[0]!, world: exWorld("working") }]],
+  [[{ kind: "press", keyId: SLOT_KEY_IDS[1]!, world: exWorld("idle", [basePast]) }]],
+  [[
+    { kind: "send", cmd: { name: "compact" }, world: exWorld("idle") },
+    { kind: "press", keyId: CLI_KEY.voice, world: exWorld("idle") },
+    { kind: "press", keyId: CLI_KEY.compact, world: exWorld("idle") },
+    { kind: "press", keyId: CLI_KEY.tangent, world: exWorld("idle") },
+  ]],
+  [[
+    { kind: "modelOpen", world: exWorld("idle") },
+    { kind: "press", keyId: MODEL_CARD_KEY_IDS[0]!, world: exWorld("idle") },
+  ]],
+];
 describe("Only Fixed_Commands are typed", () => {
   // Feature: phantomdeck-cli, Property 10: Only Fixed_Commands are typed
   // **Validates: Requirements 12.5, 16.4, 17.1, 17.2, 17.3, 18.7, 29.4**
@@ -632,9 +667,9 @@ describe("Only Fixed_Commands are typed", () => {
         typedAtAll += calls.length;
         interruptsAtAll += calls.filter((c) => c.kind === "interrupt").length;
       }),
-      { numRuns: 200 },
+      { numRuns: 200, examples: COVERAGE_EXAMPLES },
     );
-    // The generators reach the keystroke port, so the property is not vacuous.
+    // The examples and generators reach the keystroke port, so the property is not vacuous.
     expect(typedAtAll).toBeGreaterThan(0);
     expect(interruptsAtAll).toBeGreaterThan(0);
     // Model cards reach the keystroke port too.

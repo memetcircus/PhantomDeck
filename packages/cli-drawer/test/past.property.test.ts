@@ -123,7 +123,19 @@ describe("Past-session classification (property)", () => {
           }
         },
       ),
-      { numRuns: 300 },
+      {
+        numRuns: 300,
+        // A listed session, so the `hits` check never depends on luck.
+        examples: [
+          [
+            JSON.stringify({ title: "t", lastModifiedAt: "2026-11-01T00:00:00Z", workspacePaths: ["/w/a"], _meta: { kiro: { executionTarget: { kind: "local" } } } }),
+            false,
+            undefined,
+            "completed",
+            "cli",
+          ],
+        ],
+      },
     );
     expect(hits).toBeGreaterThan(0);
   });

@@ -143,6 +143,22 @@ function closedAllowed(w: World): { files: Set<string>; dirs: Set<string> } {
   return { files, dirs };
 }
 
+/** Everything alive and both terminals running, a drawer opened and past cards pressed: osascript and window opens always occur. */
+const exWorld: World = {
+  leases: { [P]: true, [C]: true, [X]: true, [D]: true, [I]: true },
+  alive: { 500: true, 600: true, 700: true, 800: true },
+  running: ["iterm2", "terminal"],
+};
+const COVERAGE_EXAMPLES: [World, Action[]][] = [
+  [
+    exWorld,
+    [
+      { kind: "open" },
+      { kind: "poll", world: exWorld },
+      ...[0, 1, 2, 3, 4, 5].map((slot): Action => ({ kind: "press", slot, world: exWorld })),
+    ],
+  ],
+];
 describe("Process and file access allow list (property)", () => {
   // Feature: phantomdeck-cli, Property 11: Process and file access allow list
   // **Validates: Requirements 2.2, 2.3, 7.16, 26.1, 26.3, 26.4, 27.2**
@@ -249,7 +265,7 @@ describe("Process and file access allow list (property)", () => {
         // The deck never starts kiro-cli here, and never acp or serve anywhere.
         expect(execCalls.some((c) => c.file === KIRO || c.args.includes("acp") || c.args.includes("serve"))).toBe(false);
       }),
-      { numRuns: 200 },
+      { numRuns: 200, examples: COVERAGE_EXAMPLES },
     );
     expect(osaCalls).toBeGreaterThan(0);
     expect(windowsOpened).toBeGreaterThan(0);
