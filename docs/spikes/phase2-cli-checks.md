@@ -149,30 +149,48 @@ Rules for each entry:
 
 ## C3: resume id form
 
-- Status: pending
+- Status: done
 - Open question: 13
 - Check: run `kiro-cli chat --resume-id` with `sess_<uuid>` and with the
   bare uuid on the installed kiro-cli. The result sets the default
   `resumeIdForm`.
-- Date:
-- Kiro IDE version:
-- kiro-cli version:
-- Terminal version:
-- Steps:
+- Date: 2026-11-18
+- Kiro IDE version: 1.4.215
+- kiro-cli version: 3.4.0
+- Terminal version: iTerm2 3.7.7
+- Steps (owner, in iTerm2, from the session's working folder, on one
+  closed v3 CLI session):
+  1. Ran `kiro-cli chat --resume-id sess_<uuid>`. The old conversation
+     resumed.
+  2. Ran `kiro-cli chat --resume-id <uuid>` with the bare uuid. The old
+     conversation resumed as well.
 - Result:
+  - Both forms work on kiro-cli 3.4.0.
+  - The default `resumeIdForm: session-id` (`sess_<uuid>`) stays. No code
+    change.
 
 ## C4: past-session marker after an update
 
-- Status: pending
+- Status: done. Recheck after the next Kiro or kiro-cli update.
 - Open question: 11
 - Check: after the next Kiro or kiro-cli update, confirm that a fresh CLI
   session still has `_meta.kiro.executionTarget`.
-- Date:
-- Kiro IDE version:
-- kiro-cli version:
-- Terminal version:
-- Steps:
+- Date: 2026-11-18
+- Kiro IDE version: 1.4.215
+- kiro-cli version: 3.4.0
+- Terminal version: iTerm2 3.7.7
+- Steps (owner, during the CLI step 9 deck check, plugin `f2eab12`):
+  1. Opened the Kiro CLI drawer and looked at the past session cards.
 - Result:
+  - The past-session scanner keeps only `session.json` files that carry
+    `_meta.kiro.executionTarget`. On these versions it listed recent closed
+    CLI sessions on the deck, including the session used for C3 (the
+    cupofcoffee session).
+  - No IDE session and no tangent appeared among the past cards.
+  - The owner did not separately open a fresh IDE session to inspect its
+    `session.json`. That IDE files lack the marker is inferred from the
+    deck result only.
+  - Recheck after the next Kiro or kiro-cli update.
 
 ## C5: focus by tty and first-run permissions
 

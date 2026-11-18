@@ -342,3 +342,24 @@ Owner results:
    the drawer, BACK returned to the Working_Screen, and after the answer
    the scene tile returned.
 7. PASS. CLI work alone never showed the Working_Screen.
+
+## CLI step 9: past session cards and resume
+
+- Date: 2026-11-18
+- Kiro IDE: 1.4.215
+- kiro-cli: 3.4.0
+- iTerm2: 3.7.7
+- Stream Deck app: 7.6.1
+- Plugin commit: `f2eab12` (show and resume recent CLI sessions)
+- Device: Stream Deck MK.2, classic 15 keys
+- Owner checks C3 and C4: see `docs/spikes/phase2-cli-checks.md`.
+
+Owner results:
+
+1. PASS. The free slots after the live card filled with the most recently
+   closed CLI sessions, newest first, dimmed, each with a time badge.
+2. PASS. No IDE session and no tangent appeared among the past cards.
+3. PASS. Pressing a past card opened a new iTerm2 window that resumed
+   that session. The drawer stayed open.
+4. PASS. The resumed session turned into a live card within seconds.
+5. PASS. Voice, Compact, Tangent and Model still worked.
