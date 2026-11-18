@@ -1,9 +1,11 @@
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   HOOK_FILE_NAME,
+  defaultTemplatePath,
   installHooks,
   isOwnedHookFile,
   uninstallHooks,
@@ -158,5 +160,17 @@ describe("isOwnedHookFile", () => {
     expect(isOwnedHookFile(JSON.stringify({ hooks: [] }))).toBe(false);
     expect(isOwnedHookFile(FOREIGN)).toBe(false);
     expect(isOwnedHookFile("[]")).toBe(false);
+  });
+});
+
+describe("repo hook files", () => {
+  it("keeps no enabled __PORT__ hook under .kiro/hooks and ships the template", () => {
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+    const dir = path.join(root, ".kiro", "hooks");
+    for (const f of readdirSync(dir)) {
+      expect(readFileSync(path.join(dir, f), "utf8")).not.toContain("__PORT__");
+    }
+    const tpl = readFileSync(defaultTemplatePath(), "utf8");
+    expect(tpl).toContain("__PORT__");
   });
 });

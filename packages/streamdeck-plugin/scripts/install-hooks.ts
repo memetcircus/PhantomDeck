@@ -1,7 +1,7 @@
 /**
  * Hook install step (R8).
  *
- * Copies the shipped `.kiro/hooks/phantomdeck-hooks.json` into
+ * Copies the shipped `packages/streamdeck-plugin/hooks/phantomdeck-hooks.json` into
  * `<home>/.kiro/hooks`, replacing `__PORT__` with `httpPort` from the
  * PhantomDeck config. Touches exactly one file, `phantomdeck-hooks.json`. It
  * never lists the hooks directory and never reads, modifies or deletes any
@@ -22,7 +22,7 @@ export interface InstallOptions {
   home?: string;
   /** Path of the PhantomDeck config file. Defaults to the standard location. */
   configPath?: string;
-  /** Path of the shipped template. Defaults to the repo's `.kiro/hooks` copy. */
+  /** Path of the shipped template. Defaults to the copy in `packages/streamdeck-plugin/hooks`. */
   templatePath?: string;
   /** Overrides the port read from the config (used by tests). */
   port?: number;
@@ -47,7 +47,7 @@ export interface InstallResult {
 
 export function defaultTemplatePath(): string {
   const here = path.dirname(fileURLToPath(import.meta.url));
-  return path.resolve(here, "..", "..", "..", ".kiro", "hooks", HOOK_FILE_NAME);
+  return path.resolve(here, "..", "hooks", HOOK_FILE_NAME);
 }
 
 /** True when the text is JSON whose `hooks` array has only names starting with `phantomdeck-`. */

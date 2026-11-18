@@ -63,7 +63,7 @@ npm run pack -w @phantomdeck/streamdeck-plugin
 
 ### 4. Install the hooks
 
-Kiro reports the start and end of each turn through hooks. PhantomDeck ships its hook definitions in [`.kiro/hooks/phantomdeck-hooks.json`](.kiro/hooks/phantomdeck-hooks.json), in the v1 JSON format. The installer copies them to `~/.kiro/hooks/phantomdeck-hooks.json` and writes the HTTP port from your config into the copy.
+Kiro reports the start and end of each turn through hooks. PhantomDeck ships its hook definitions in [`packages/streamdeck-plugin/hooks/phantomdeck-hooks.json`](packages/streamdeck-plugin/hooks/phantomdeck-hooks.json), in the v1 JSON format. The installer copies them to `~/.kiro/hooks/phantomdeck-hooks.json` and writes the HTTP port from your config into the copy.
 
 ```sh
 npm run install-hooks -w @phantomdeck/streamdeck-plugin -- --dry-run
