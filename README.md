@@ -145,6 +145,8 @@ Restart the Stream Deck app after you install it, so the plugin can find the too
 
 The receiver listens only while Phone Rec waits for an upload. It stops after the first valid upload or after 60 seconds. It is the only PhantomDeck listener that accepts connections from the network, because the iPhone must reach it over the LAN. The iPhone and the Mac must be on the same network.
 
+Security note: the receiver accepts uploads from the local network over plain HTTP, protected only by the token in the QR code the deck generates. Use Phone Rec only on a trusted network, such as your home or office Wi-Fi, and not on shared public Wi-Fi in a cafe, hotel or airport.
+
 ### Chat focus
 
 Some keys paste into or send to Kiro's chat. Every value of `chatFocus` first activates Kiro. Then it does one of the following.

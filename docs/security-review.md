@@ -241,6 +241,8 @@ No high or medium finding.
 - Proposal: owner decision. Keep it (accepted LAN exception), or add a
   token rotation option and a minimum length (for example 32 characters)
   for configured tokens.
+- Status: accepted, documented in README (Phone Rec security note,
+  2026-11-18). No code change.
 
 ### F4 (info): guard-to-keystroke window
 
@@ -283,12 +285,13 @@ No high or medium finding.
 
 ## Fixes proposed, not applied (F1 and F2 are fixed)
 
-- F3: owner decision on token rotation and a minimum configured token
-  length.
+- F3: accepted, documented in README (2026-11-18). Token rotation and a
+  minimum configured token length are not planned.
 
 ## Open questions
 
 1. The task asks that every bug a property test found has a journal line
    written by the owner. The Property 29 line exists; its author is not
    recorded in the file.
-2. F3: keep the stable receiver token, or rotate it?
+2. Resolved (2026-11-18): F3 keeps the stable receiver token; accepted,
+   documented in README.

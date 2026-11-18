@@ -1,5 +1,7 @@
 # Implementation Plan
 
+Status (2026-11-18): closed without implementation. The physical Ask Kiro key works on the deck (owner check); the planned verifier and diagnostics were not built and are superseded.
+
 ## Overview
 
 This plan verifies and repairs the physical Ask Kiro path at the deployment boundary. It first demonstrates the stale-bundle failure, then preserves the existing logical behavior, adds canonical artifact checks and safe runtime evidence, and finishes with automated deployment smoke coverage and owner hardware verification.
