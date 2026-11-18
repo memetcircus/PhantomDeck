@@ -277,6 +277,7 @@ describe("live prompt and snippet integration", () => {
   it("reaches every phase-1 prompt and snippet through SlotAction once", async () => {
     const composition = createAskKiroComposition({
       automation: automationFixture(),
+      activeFile: async () => "/Users/me/project/a.ts",
       config,
       logger,
     });

@@ -1,5 +1,6 @@
 import type { AutomationPort, Pasteboard } from "../automation/port";
 import { withClipboard } from "../automation/clipboard-session";
+import { KiroNotRunning } from "../automation/osa-error";
 import type { ChatFocusStrategy } from "../automation/chat-focus";
 import type { Shortcut } from "../automation/shortcut";
 import { PROMPTS, type PromptActionId, type PromptDef } from "../catalogue/prompts";
@@ -35,6 +36,54 @@ export function createPromptSendFlow(
       await withClipboard(automation, async () => {
         await focus.ensure();
         await automation.pasteboard.writeText(prompt.text);
+        await automation.pressShortcut(PASTE);
+        await automation.pressShortcut(RETURN);
+      });
+      return { feedback: "ok" };
+    },
+  };
+}
+
+/** Reads the path of the file in Kiro's active editor, or null when there is none. */
+export type ActiveFileReader = () => Promise<string | null>;
+export const OPS_NO_FILE_TITLE = "Kiro Ops";
+export const OPS_NO_FILE_MESSAGE = "Open a saved file in the Kiro editor first. Nothing was sent.";
+/** Longest path accepted into a `#[[file:...]]` reference. */
+export const OPS_MAX_PATH_LENGTH = 4096;
+/**
+ * The `#[[file:<path>]]` context reference for an absolute path, or null when the path cannot be
+ * written safely: not absolute, too long, a control character, or `]]`, which would end the reference.
+ */
+export function fileContextReference(path: string): string | null {
+  if (!path.startsWith("/") || path.length > OPS_MAX_PATH_LENGTH) return null;
+  if (/[\u0000-\u001f\u007f]/.test(path) || path.includes("]]")) return null;
+  return `#[[file:${path}]]`;
+}
+/**
+ * Flow for one Kiro Ops prompt: attaches the file of Kiro's active editor as a `#[[file:<path>]]`
+ * reference in the pasted text, the same form Kiro records for a file chip. No editor keystroke
+ * (no Cmd+1 or Cmd+A) and no selection. With no usable path the flow sends nothing, notifies and
+ * returns `alert`, so a prompt never goes out without its file.
+ */
+export function createOpsFilePromptFlow(
+  prompt: PromptDef,
+  automation: PromptSendAutomation & Pick<AutomationPort, "activateKiro" | "notify">,
+  focus: PromptSendFocus,
+  activeFile: ActiveFileReader,
+): ActionFlow {
+  return {
+    submitsPrompt: true,
+    run: async (): Promise<FlowResult> => {
+      const path = await activeFile().catch(() => null);
+      const reference = path === null ? null : fileContextReference(path);
+      if (reference === null) {
+        if ((await automation.activateKiro()) !== "ok") throw new KiroNotRunning();
+        await automation.notify(OPS_NO_FILE_TITLE, OPS_NO_FILE_MESSAGE);
+        return { feedback: "alert" };
+      }
+      await withClipboard(automation, async () => {
+        await focus.ensure();
+        await automation.pasteboard.writeText(`${reference} ${prompt.text}`);
         await automation.pressShortcut(PASTE);
         await automation.pressShortcut(RETURN);
       });

@@ -264,6 +264,7 @@ const phoneSetupFlow = createPhoneSetupFlow({
 });
 const askKiroComposition = createAskKiroComposition({
   automation,
+  activeFile: () => automation.activeKiroFilePath(),
   config,
   logger,
   phoneReceiver,

@@ -142,7 +142,7 @@ export type {
   MediaExecutableName,
   ResolvedMediaExecutables,
 } from "./automation/executable-resolver";
-export { ChatFocusStrategy, createChatFocusStrategy, createFileAttachChatFocusStrategy, createMediaChatFocusStrategy } from "./automation/chat-focus";
+export { ChatFocusStrategy, createChatFocusStrategy, createMediaChatFocusStrategy } from "./automation/chat-focus";
 export type { ChatFocusAutomation, ChatFocusConfig } from "./automation/chat-focus";
 export { parseShortcut, formatShortcut, MODIFIERS, NAMED_KEYS } from "./automation/shortcut";
 export type { Shortcut, Modifier, ShortcutParseResult } from "./automation/shortcut";
@@ -150,8 +150,17 @@ export { classifyOsaError, PermissionError, KiroNotRunning, MissingToolError, Un
 export type { MissingToolReason } from "./automation/osa-error";
 export type { OsaError, PermissionKind } from "./automation/osa-error";
 export { ActionRunner, missingToolNotification, PHONE_REC_TOOL_GUIDANCE } from "./flows/action-runner";
-export { createPromptSendFlow, createPromptSendFlows, createPromptFlows } from "./flows/send-prompt";
+export {
+  createOpsFilePromptFlow,
+  createPromptSendFlow,
+  createPromptSendFlows,
+  createPromptFlows,
+  fileContextReference,
+  OPS_NO_FILE_MESSAGE,
+  OPS_NO_FILE_TITLE,
+} from "./flows/send-prompt";
 export type {
+  ActiveFileReader,
   PromptSendActionId,
   PromptSendAutomation,
   PromptSendFocus,

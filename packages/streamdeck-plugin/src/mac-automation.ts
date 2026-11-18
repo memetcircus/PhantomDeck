@@ -90,6 +90,16 @@ const KEY_CODES: Record<string, number> = {
   f7: 98, f8: 100, f9: 101, f10: 109, f11: 103, f12: 111,
 };
 
+/** An absolute path from a `file:` URL, or null for anything else (empty, other schemes, malformed). */
+export function fileUrlToPath(url: string): string | null {
+  if (!url.startsWith("file://")) return null;
+  try {
+    return fileURLToPath(url);
+  } catch {
+    return null;
+  }
+}
+
 const MODIFIER_NAMES = {
   ctrl: "control",
   opt: "option",
@@ -200,6 +210,16 @@ export class MacAutomation implements AutomationPort {
 
   async isKiroFrontmost(): Promise<boolean> {
     return (await this.runScript("frontmost.js", [])) === KIRO_BUNDLE_ID;
+  }
+
+  /**
+   * Path of the file in Kiro's active editor, from the `AXDocument` attribute of its front window
+   * (checked on Kiro 1.4.215). Null when Kiro is not running, has no window, or the value is not a
+   * `file:` URL. The path is never logged.
+   */
+  async activeKiroFilePath(): Promise<string | null> {
+    const out = await this.runScript("active-document.js", [KIRO_BUNDLE_ID]);
+    return fileUrlToPath(out);
   }
 
   async notify(title: string, message: string): Promise<void> {

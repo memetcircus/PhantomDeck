@@ -159,7 +159,7 @@ Some keys paste into or send to Kiro's chat. Every value of `chatFocus` first ac
 
 The Sessions keys use this setting too. Kiro applies its session shortcuts only while the chat has focus.
 
-**Kiro Ops keys** ignore `chatFocus`. They need the open file in the chat, so after activating Kiro they press Cmd+1 (focus the editor), Cmd+A and Cmd+L, then paste the prompt and press Return. On Kiro 1.4.178, Cmd+L alone attached nothing when no text was selected, and this sequence attached the whole open file (owner check, 2026-11-14). No other key sends this sequence.
+**Kiro Ops keys** attach the file of Kiro's active editor. They read its path from the Kiro window (macOS `AXDocument`, needs the Accessibility permission), focus the chat with the configured `chatFocus`, and paste `#[[file:<path>]]` followed by the prompt, then press Return. They press no editor keys and select nothing. With no saved file open, an Ops key sends nothing and shows a notification. If text is selected in the editor, Cmd+L may attach that selection as well.
 
 ## Sessions drawer
 

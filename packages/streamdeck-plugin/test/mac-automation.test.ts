@@ -541,3 +541,14 @@ describe("MacAutomation output caps", () => {
     expect(calls[2]!.options?.maxBuffer).toBe(SCRIPT_MAX_BUFFER);
   });
 });
+
+describe("fileUrlToPath", () => {
+  it("decodes a file URL to an absolute path", async () => {
+    const { fileUrlToPath } = await import("../src/mac-automation");
+    expect(fileUrlToPath("file:///Users/me/My%20Project/a.ts")).toBe("/Users/me/My Project/a.ts");
+  });
+  it.each(["", "https://x/a.ts", "untitled:Untitled-1", "file://host/a.ts"])("returns null for %j", async (url) => {
+    const { fileUrlToPath } = await import("../src/mac-automation");
+    expect(fileUrlToPath(url)).toBeNull();
+  });
+});
