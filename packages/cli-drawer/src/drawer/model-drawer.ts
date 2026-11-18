@@ -34,7 +34,7 @@ import { type CatalogueItem, dropHidden, formatRate, modelShortName } from "../m
 import { toModelId } from "../model/commands";
 import { chooseSendTarget, type FrontTab } from "../model/guard";
 import { canStep, clampPage, pageOfModel, pageSlots, stepPage } from "../model/paging";
-import { buildModelCardFrames, pagerSvg } from "./card-renderer";
+import { buildModelCardFrames, modelFamily, pagerSvg } from "./card-renderer";
 import { type SendOptions, type SendPipeline, sendFeedback } from "./cli-drawer";
 import { MODEL_CARD_KEY_IDS, MODEL_KEY, MODEL_SUB } from "./layout";
 import { CARD_TICK_MS, EMPTY_SLOT_IMAGE } from "./slot-view";
@@ -126,8 +126,8 @@ export function createModelDrawer(deps: ModelDrawerDeps): ModelDrawer {
   const pagerCache = new Map<string, string>();
 
   function cardFrames(item: CatalogueItem): readonly string[] {
-    const spec = { name: modelShortName(item), rate: formatRate(item.rate_multiplier), current: item.model_id === current };
-    const key = `${spec.current ? 1 : 0}\u0000${spec.rate}\u0000${spec.name}`;
+    const spec = { name: modelShortName(item), rate: formatRate(item.rate_multiplier), current: item.model_id === current, modelId: item.model_id };
+    const key = `${modelFamily(item.model_id)}\u0000${spec.current ? 1 : 0}\u0000${spec.rate}\u0000${spec.name}`;
     let hit = frameCache.get(key);
     if (hit === undefined) {
       const bySvg = new Map<string, string>();

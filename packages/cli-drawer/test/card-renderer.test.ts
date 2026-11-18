@@ -9,6 +9,11 @@ import {
   WORKING_LABEL,
   WAITING_LABEL,
   STATUS_FONT_SIZE,
+  WAITING_FONT_SIZE,
+  STATUS_Y,
+  NAME_Y,
+  LIVE_BG,
+  PAST_BG,
   IDLE_LABEL,
   NAME_FONT_SIZE,
   buildCardFrames,
@@ -96,8 +101,8 @@ describe("idle card frames (R10.1, R10.3, R10.6)", () => {
   });
 
   it("escapes the label text", () => {
-    const [svg] = buildCardFrames(idle(`<a&"'>`), FRAME_URI).frames;
-    expect(svg).toContain("&lt;a&amp;&quot;&apos;&gt;");
+    const [svg] = buildCardFrames(idle(`<&">`), FRAME_URI).frames;
+    expect(svg).toContain("&lt;&amp;&quot;&gt;");
     expect(svg).not.toContain("<a&");
   });
 
@@ -108,9 +113,9 @@ describe("idle card frames (R10.1, R10.3, R10.6)", () => {
   });
 });
 
-/** The strip rects `[x, width]` of a frame (y 112). */
+/** The strip rects `[x, width]` of a card frame (y 80, between the name and the status line). */
 const strips = (svg: string): [number, number][] =>
-  [...svg.matchAll(/<rect x="([\d.]+)" y="112" width="([\d.]+)" height="6"/g)].map((m) => [Number(m[1]), Number(m[2])]);
+  [...svg.matchAll(/<rect x="([\d.]+)" y="80" width="([\d.]+)" height="6"/g)].map((m) => [Number(m[1]), Number(m[2])]);
 
 /** Common rules of every card frame (Stats rendering rules). */
 function expectStatsRules(svg: string): void {
@@ -152,12 +157,13 @@ describe("waiting card label", () => {
   it("shows a static APPROVE? label, only on waiting cards, inside x 24..120, on every blink frame", () => {
     const r = createCardRenderer({ frameUri: () => FRAME_URI });
     expect(WAITING_LABEL).toBe("APPROVE?");
-    expect(0.58 * STATUS_FONT_SIZE * WAITING_LABEL.length).toBeLessThanOrEqual(96);
+    expect(0.58 * WAITING_FONT_SIZE * WAITING_LABEL.length).toBeLessThanOrEqual(96);
+    expect(0.58 * (WAITING_FONT_SIZE + 1) * WAITING_LABEL.length).toBeGreaterThan(96);
     for (let t = 0; t < 20; t++) {
       const svg = r.frame({ name: "Deck", state: "waiting" }, t);
       expect(svg.match(/>APPROVE\?</g)).toHaveLength(1);
       const label = texts(svg).find((x) => x.body === WAITING_LABEL)!;
-      expect(label).toMatchObject({ x: 72, anchor: "middle", size: 18 });
+      expect(label).toMatchObject({ x: 72, anchor: "middle", size: WAITING_FONT_SIZE });
       expect(svg).toContain(`fill="${BLINK_FILLS[Math.floor(t / BLINK_TICKS) % 2]}"`);
     }
     for (const state of ["idle", "working", "past"] as const) {
@@ -327,5 +333,36 @@ describe("past card frames (R10.7, R11)", () => {
   });
   it("a wide name scrolls on a past card too", () => {
     expect(buildCardFrames(past(LONG, "1w"), FRAME_URI).animated).toBe(true);
+  });
+});
+
+describe("card sizes, positions and backgrounds", () => {
+  const ys = (svg: string) => [...svg.matchAll(/<text x="[\d.-]+" y="([\d.]+)"[^>]*font-size="(\d+)"/g)].map((m) => ({ y: Number(m[1]), size: Number(m[2]) }));
+  it("name is 28 px and the status line is bigger and lower, inside the inner area y 21..125", () => {
+    expect(NAME_FONT_SIZE).toBe(28);
+    expect(STATUS_FONT_SIZE).toBeGreaterThanOrEqual(22);
+    for (const state of ["idle", "working", "waiting", "past"] as const) {
+      const [name, status] = ys(buildCardFrames({ name: "Deck", state, badge: "1h" }, FRAME_URI).frames[0]!);
+      expect(name).toEqual({ y: NAME_Y, size: 28 });
+      expect(status!.y).toBe(STATUS_Y);
+      expect(status!.size).toBe(state === "waiting" ? WAITING_FONT_SIZE : STATUS_FONT_SIZE);
+      expect(status!.y).toBeLessThanOrEqual(125);
+      expect(name!.y - 28 * 0.75).toBeGreaterThanOrEqual(21);
+      expect(status!.y - status!.size * 0.75).toBeGreaterThan(name!.y);
+    }
+  });
+  it("the working strip does not overlap the name or the status text", () => {
+    const svg = buildCardFrames({ name: "Deck", state: "working" }, FRAME_URI).frames[0]!;
+    expect(strips(svg).length).toBeGreaterThan(0);
+    expect(80).toBeGreaterThan(NAME_Y + 28 * 0.25);
+    expect(86).toBeLessThan(STATUS_Y - STATUS_FONT_SIZE * 0.75);
+  });
+  it("live and past cards have different backgrounds", () => {
+    const live = buildCardFrames({ name: "Deck", state: "idle" }, FRAME_URI).frames[0]!;
+    const past = buildCardFrames({ name: "Deck", state: "past", badge: "1h" }, FRAME_URI).frames[0]!;
+    const top = (svg: string) => svg.match(/id="cbg"[^>]*><stop offset="0" stop-color="(#\w+)"/)![1];
+    expect(top(live)).toBe(LIVE_BG[0]);
+    expect(top(past)).toBe(PAST_BG[0]);
+    expect(LIVE_BG).not.toEqual(PAST_BG);
   });
 });

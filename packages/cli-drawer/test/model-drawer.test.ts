@@ -19,6 +19,12 @@ import {
   CURRENT_OUTLINE,
   NAME_FONT_SIZE,
   pagerSvg,
+  modelFamily,
+  MODEL_FAMILY_BG,
+  PAGER_BG,
+  RATE_FONT_SIZE,
+  RATE_Y,
+  NAME_Y,
 } from "../src/drawer/card-renderer";
 import { createCliDrawer, createSendPipeline } from "../src/drawer/cli-drawer";
 import { CLI_KEY, MODEL_CARD_KEY_IDS, MODEL_KEY, MODEL_SUB, MODEL_SUB_PAGE } from "../src/drawer/layout";
@@ -427,5 +433,37 @@ describe("Model key and Model_Drawer flows (R19, R20)", () => {
     const page = fakeSurface();
     t.drawer.onShow!({ sub: null }, page.surface);
     expect([...page.images.keys()].some((k) => k.startsWith("cli.model."))).toBe(false);
+  });
+});
+
+describe("model card sizes and family colours", () => {
+  it("maps model_id to a family", () => {
+    expect(modelFamily("claude-sonnet-4.5")).toBe("claude");
+    expect(modelFamily("gpt-5")).toBe("gpt");
+    expect(modelFamily("grok-code-fast-1")).toBe("grok");
+    expect(modelFamily("auto")).toBe("auto");
+    for (const id of ["deepseek-3.2", "minimax-m2", "glm-5", "kimi-k2", "qwen3-coder", undefined]) expect(modelFamily(id)).toBe("other");
+  });
+  it("each family has its own background, and the cards use it", () => {
+    const tops = Object.values(MODEL_FAMILY_BG).map((g) => g[0]);
+    expect(new Set(tops).size).toBe(tops.length);
+    for (const [id, fam] of [["claude-x", "claude"], ["gpt-5", "gpt"], ["grok-1", "grok"], ["auto", "auto"], ["glm-5", "other"]] as const) {
+      const svg = buildModelCardFrames({ name: "m", rate: "1x", current: false, modelId: id }, FRAME_URI).frames[0]!;
+      expect(svg).toContain(`stop-color="${MODEL_FAMILY_BG[fam][0]}"`);
+    }
+  });
+  it("name is 28 px and the rate is bigger and lower, inside y 21..125", () => {
+    const svg = buildModelCardFrames({ name: "auto", rate: "1.3x", current: false, modelId: "auto" }, FRAME_URI).frames[0]!;
+    expect(NAME_FONT_SIZE).toBe(28);
+    expect(RATE_FONT_SIZE).toBeGreaterThanOrEqual(22);
+    expect(texts(svg).map((t) => t.size)).toEqual([28, RATE_FONT_SIZE]);
+    expect(RATE_Y).toBeLessThanOrEqual(125);
+    expect(NAME_Y).toBeGreaterThan(21 + 28 * 0.75);
+  });
+  it("Up and Down share one colour that differs from every family; dimmed is still darker", () => {
+    const up = pagerSvg("up", false, FRAME_URI);
+    expect(pagerSvg("down", false, FRAME_URI).match(/stop-color="(#\w+)"/g)![0]).toBe(up.match(/stop-color="(#\w+)"/g)![0]);
+    for (const g of Object.values(MODEL_FAMILY_BG)) expect(g).not.toEqual(PAGER_BG);
+    expect(pagerSvg("up", true, FRAME_URI)).toContain('fill="#000000" fill-opacity="0.6"');
   });
 });

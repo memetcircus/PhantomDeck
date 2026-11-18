@@ -48,11 +48,50 @@ import type { CardState } from "../model/order";
 /** Fallback card name when the session has no title and no folder (R10.2). */
 export const CARD_NAME_FALLBACK = "CLI";
 /** Name line: baseline y and font size (design "Card rendering"). */
-export const NAME_Y = 58;
-export const NAME_FONT_SIZE = 24;
-/** Status line baseline y and font size. */
-export const STATUS_Y = 92;
-export const STATUS_FONT_SIZE = 18;
+export const NAME_Y = 68;
+/** Same size as the scrolling Stats Model value (core `MARQUEE_FONT_SIZE`). */
+export const NAME_FONT_SIZE = 28;
+/**
+ * Status line baseline y and font size, in the empty bottom area above the
+ * inner bottom of the bone frame (y 21 to 125). `APPROVE?` is 8 characters
+ * and 96 px / (8 x 0.58) is 20.7, so it gets the largest size that fits (20).
+ */
+export const STATUS_Y = 114;
+export const STATUS_FONT_SIZE = 22;
+export const WAITING_FONT_SIZE = 20;
+/** Working strip of a card sits between the name and the status line. */
+export const CARD_STRIP_Y = 80;
+
+/** Card backgrounds: vertical gradients `[top, bottom]`, dark enough for bold white text. */
+export type Gradient = readonly [string, string];
+export const LIVE_BG: Gradient = ["#3b1a5e", "#14061f"];
+export const PAST_BG: Gradient = ["#3d4f66", "#161d29"];
+export const MODEL_FAMILY_BG = {
+  claude: ["#8f3b1c", "#2e1208"],
+  gpt: ["#12706a", "#06241f"],
+  grok: ["#2f46b0", "#0c1233"],
+  auto: LIVE_BG,
+  other: ["#4d4d55", "#1c1c21"],
+} as const satisfies Record<string, Gradient>;
+export type ModelFamily = keyof typeof MODEL_FAMILY_BG;
+/** Up and Down keys share one colour (dark gold) that no model family uses. */
+export const PAGER_BG: Gradient = ["#7d5d14", "#2a1d05"];
+/** Family of a model, from its `model_id`. */
+export function modelFamily(modelId: string | undefined): ModelFamily {
+  const id = (modelId ?? "").trim().toLowerCase();
+  if (id.startsWith("claude")) return "claude";
+  if (id.startsWith("gpt")) return "gpt";
+  if (id.startsWith("grok")) return "grok";
+  if (id === "auto") return "auto";
+  return "other";
+}
+/** Full-key vertical gradient drawn first in the body, over the tile's own gradient. */
+function bgLayer(g: Gradient): string {
+  return (
+    `<defs><linearGradient id="cbg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${g[0]}"/><stop offset="1" stop-color="${g[1]}"/></linearGradient></defs>` +
+    `<rect x="0" y="0" width="144" height="144" fill="url(#cbg)"/>`
+  );
+}
 /** Status label of an `idle` card (R10.6). */
 export const IDLE_LABEL = "idle";
 /** Status label of a `working` card (R10.5). */
@@ -120,7 +159,7 @@ function statusLayer(state: CardState, badge: string | undefined): string {
   if (state === "past") return badge === undefined || badge === "" ? "" : valueLine(badge, STATUS_FONT_SIZE, 72, STATUS_Y);
   if (state === "idle") return valueLine(IDLE_LABEL, STATUS_FONT_SIZE, 72, STATUS_Y);
   if (state === "working") return valueLine(WORKING_LABEL, STATUS_FONT_SIZE, 72, STATUS_Y);
-  if (state === "waiting") return valueLine(WAITING_LABEL, STATUS_FONT_SIZE, 72, STATUS_Y);
+  if (state === "waiting") return valueLine(WAITING_LABEL, WAITING_FONT_SIZE, 72, STATUS_Y);
   return "";
 }
 
@@ -129,20 +168,20 @@ function blinkLayer(phase: number): string {
   return `<rect x="0" y="0" width="144" height="144" fill="${BLINK_FILLS[phase % 2]}"/>`;
 }
 
-const stripRect = (x: number, width: number): string =>
-  `<rect x="${x}" y="${STRIP_Y}" width="${width}" height="${STRIP_HEIGHT}" fill="${STRIP_FILL}" fill-opacity="${STRIP_OPACITY}"/>`;
+const stripRect = (x: number, width: number, y: number): string =>
+  `<rect x="${x}" y="${y}" width="${width}" height="${STRIP_HEIGHT}" fill="${STRIP_FILL}" fill-opacity="${STRIP_OPACITY}"/>`;
 
 /**
  * The strip at position `step` (0 to `STRIP_FRAMES - 1`). Its left edge is
  * `24 + 4 * step`; the part past x 120 wraps to x 24, so no pixel leaves the
  * window (R10.5).
  */
-export function stripLayer(step: number): string {
+export function stripLayer(step: number, y: number = STRIP_Y): string {
   const left = MARQUEE_WINDOW_LEFT + ((((step * STRIP_STEP_PX) % WINDOW_WIDTH) + WINDOW_WIDTH) % WINDOW_WIDTH);
   const right = left + STRIP_WIDTH;
-  if (right <= MARQUEE_WINDOW_RIGHT) return stripRect(left, STRIP_WIDTH);
+  if (right <= MARQUEE_WINDOW_RIGHT) return stripRect(left, STRIP_WIDTH, y);
   const over = right - MARQUEE_WINDOW_RIGHT;
-  return stripRect(left, STRIP_WIDTH - over) + stripRect(MARQUEE_WINDOW_LEFT, over);
+  return stripRect(left, STRIP_WIDTH - over, y) + stripRect(MARQUEE_WINDOW_LEFT, over, y);
 }
 
 /** Ticks after which the state layer repeats: 10 for the blink, 24 for the strip, else 1. */
@@ -155,7 +194,7 @@ function statePeriod(state: CardState): number {
 /** Layers of the state at tick `t`: below the name (`under`) and above the status line (`over`). */
 function stateLayers(state: CardState, t: number): { under: string; over: string } {
   if (state === "waiting") return { under: blinkLayer(Math.floor(t / BLINK_TICKS) % 2), over: "" };
-  if (state === "working") return { under: "", over: stripLayer(t % STRIP_FRAMES) };
+  if (state === "working") return { under: "", over: stripLayer(t % STRIP_FRAMES, CARD_STRIP_Y) };
   if (state === "past") {
     return { under: `<rect x="0" y="0" width="144" height="144" fill="${PAST_DIM.fill}" fill-opacity="${PAST_DIM.opacity}"/>`, over: "" };
   }
@@ -181,7 +220,7 @@ export function buildCardFrames(spec: CardSpec, frameUri: string | undefined): C
   const frames = layers.map((name, t) => {
     const { under, over } = stateLayers(spec.state, t);
     // Layers: background, state fill, name, status, strip, then the bone frame on top (normalTileSvg draws it last).
-    const body = under + name + status + over;
+    const body = bgLayer(spec.state === "past" ? PAST_BG : LIVE_BG) + under + name + status + over;
     let svg = bySvg.get(body);
     if (svg === undefined) {
       svg = normalTileSvg(body, frameUri);
@@ -204,6 +243,8 @@ export interface ModelCardSpec {
   /** `formatRate(rate_multiplier)`; empty draws no rate line. */
   readonly rate: string;
   readonly current: boolean;
+  /** `model_id`, which picks the background colour (`modelFamily`). */
+  readonly modelId?: string;
 }
 
 const currentOutline = (): string => {
@@ -220,9 +261,10 @@ const currentOutline = (): string => {
 export function buildModelCardFrames(spec: ModelCardSpec, frameUri: string | undefined): CardFrames {
   const rate = spec.rate === "" ? "" : valueLine(spec.rate, RATE_FONT_SIZE, 72, RATE_Y);
   const outline = spec.current ? currentOutline() : "";
+  const bg = bgLayer(MODEL_FAMILY_BG[modelFamily(spec.modelId)]);
   const bySvg = new Map<string, string>();
   const frames = nameLayers(spec.name).map((name) => {
-    const body = name + rate + outline;
+    const body = bg + name + rate + outline;
     let svg = bySvg.get(body);
     if (svg === undefined) {
       svg = normalTileSvg(body, frameUri);
@@ -255,7 +297,7 @@ export function pagerSvg(dir: "up" | "down", dimmed: boolean, frameUri: string |
   const overlay = dimmed
     ? `<rect x="0" y="0" width="144" height="144" fill="${DIM_OVERLAY.fill}" fill-opacity="${DIM_OVERLAY.opacity}"/>`
     : "";
-  return normalTileSvg(pagerArrow(dir) + label + overlay, frameUri);
+  return normalTileSvg(bgLayer(PAGER_BG) + pagerArrow(dir) + label + overlay, frameUri);
 }
 
 /** Label of the Voice key while it records (R8.5, design "Card rendering"). */
