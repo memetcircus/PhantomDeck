@@ -15,7 +15,7 @@ The implementation is limited to the Phone Rec startup notification, the accepte
 - Property-based tasks use the exact hover format required by the bugfix workflow: `**Property N: Type** - [Title]`. Property 1 is the bug-condition exploration property and Property 2 is the preservation property.
 - OS automation, the clipboard, ffprobe, ffmpeg, the receiver, and Stream Deck feedback are represented by injected fakes or mocks. No test sends a real keystroke, touches the real clipboard, uploads from an iPhone, or runs a real media conversion.
 - The generated runtime bundle at `packages/streamdeck-plugin/com.phantomdeck.deck.sdPlugin/bin/plugin.js` is committed product output and must be rebuilt by the implementation task, never hand-edited. The source map remains normal build output.
-- Do not modify `/Users/akif/Projects/mxkiro` or `/Users/akif/Projects/kirocan-streamdeck`; use them only as read-only behavioral references. Do not copy unsafe shell, logging, HTTP, or clipboard behavior from them.
+- Do not modify `~/Projects/mxkiro` or `~/Projects/kirocan-streamdeck`; use them only as read-only behavioral references. Do not copy unsafe shell, logging, HTTP, or clipboard behavior from them.
 
 ## Tasks
 

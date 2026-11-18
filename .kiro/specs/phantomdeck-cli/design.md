@@ -17,7 +17,7 @@ Sources used for this design:
 - `docs/spikes/cli-acceptance.md`, "CLI step 3", "Follow-ups" (owner decisions of 2026-11-16): hold to stop, the `STOPPED` flash, and the owner check on kiro-cli 3.3.0 that one Ctrl+C at an idle prompt prints "press Ctrl+C or Ctrl+D again to exit" and a second Ctrl+C exits the CLI.
 - `packages/streamdeck-plugin/src/slot-action.ts` (2026-11-16): `onKeyDown` calls `store.press` and hands a `KEY` effect to `ContributionHost.press`; `onKeyUp` reaches only the phone-gesture tracker. Contributed keys get no key-up today.
 - `kiro-cli chat --help` on kiro-cli 3.3.0 (run on 2026-11-14, read-only) lists `--resume-id <SESSION_ID>`. It does not say which id form it accepts.
-- The musedeck reference (`/Users/akif/Projects/musedeck/musedeck`, Apache License 2.0 by its `LICENSE` header and `package.json`). Only its behavior is reused: a folder chooser with a remembered default location, then a new terminal window. Its code builds `osascript -e` shell strings with interpolated paths and is not copied.
+- The musedeck reference (`~/Projects/musedeck/musedeck`, Apache License 2.0 by its `LICENSE` header and `package.json`). Only its behavior is reused: a folder chooser with a remembered default location, then a new terminal window. Its code builds `osascript -e` shell strings with interpolated paths and is not copied.
 
 ### Terms
 

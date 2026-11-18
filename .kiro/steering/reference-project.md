@@ -7,7 +7,7 @@ Rules that apply to all three:
 - Never open or copy `.env` files.
 - Before copying any code, check that repository's LICENSE and keep the attribution the license requires. The license types have not been checked yet.
 
-## 1. kirocan-streamdeck: `/Users/akif/Projects/kirocan-streamdeck`
+## 1. kirocan-streamdeck: `~/Projects/kirocan-streamdeck`
 
 Mac Stream Deck plugin for Kiro IDE. Structure: `packages/core` (device-agnostic core) and `packages/streamdeck-plugin` (Elgato SDK plugin).
 
@@ -29,7 +29,7 @@ Do not reuse:
 - HTTP servers that bind to all interfaces. The photo receiver is the one exception, because the iPhone must reach it over the LAN. Any LAN exception needs a spec decision first.
 - Clipboard overwrites without restore in the file-paste flows.
 
-## 2. musedeck: `/Users/akif/Projects/musedeck/musedeck`
+## 2. musedeck: `~/Projects/musedeck/musedeck`
 
 Stream Deck plugin for another CLI agent (Muse). Take its drawer model and its state-machine-to-UI approach. Leave out its Muse-specific parts.
 
