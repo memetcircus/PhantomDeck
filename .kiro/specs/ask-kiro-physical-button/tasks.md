@@ -22,7 +22,7 @@ Tasks are ordered so the bug-condition and preservation tests exist before the f
 
 ## Tasks
 
-- [ ] 1. Write the bug-condition exploration test before the fix
+- [x] 1. Write the bug-condition exploration test before the fix
   - **Property 1: Bug Condition** - A stale or mismatched deployed bundle is rejected before a physical Ask Kiro press
   - **IMPORTANT**: Write and run this test against the unfixed repository before implementing the verifier or runtime markers. The expected failure confirms the documented deployment gap.
   - **GOAL**: Surface the counterexample in which source integration and profile checks pass while the selected runtime is stale, points outside the manifest `CodePath`, or lacks the live Ask Kiro integration marker.
@@ -33,7 +33,7 @@ Tasks are ordered so the bug-condition and preservation tests exist before the f
   - **EXPECTED OUTCOME**: The exploration test FAILS on the unfixed code. Do not weaken the test to make the unfixed implementation pass.
   - _Requirements: 1.2, 1.3, 1.4_
 
-- [ ] 2. Write preservation property tests before the fix
+- [x] 2. Write preservation property tests before the fix
   - **Property 2: Preservation** - Existing Basket, router, profile, and one-action-per-press behavior remains unchanged
   - **IMPORTANT**: Follow observation-first methodology. Run the current source path on non-buggy inputs and record the existing outcomes before adding diagnostics or packaging checks.
   - **Scoped PBT Approach**: Generate valid and invalid grid coordinates, available and unavailable keys, home and working-screen states, and Basket outcomes (`added`, `empty`, `not-foreground`, `flushed`, `busy`, and failure). Use injected Store, ActionRunner, Basket, Automation, Logger, and DeckPort fakes.
@@ -44,55 +44,55 @@ Tasks are ordered so the bug-condition and preservation tests exist before the f
   - Run on the unfixed code and record that these preservation tests pass before implementation.
   - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.6_
 
-- [ ] 3. Implement the canonical deployment boundary and safe runtime diagnostics
+- [x] 3. Implement the canonical deployment boundary and safe runtime diagnostics
   - **Dependencies**: Tasks 1 and 2 must be complete. Preserve the existing Basket/router behavior covered by Property 2.
   - _Bug_Condition: `isBugCondition(input)` from `design.md`, where a physical Ask Kiro attempt uses the classic deck and active PhantomDeck home page but the running bundle is unverified or any physical-chain boundary count is not exactly one._
   - _Expected_Behavior: `expectedBehavior(result)` from `design.md`, including a verified canonical CodePath bundle, one resolved `ask-kiro` action, one Basket invocation, one existing success notification, and one success key feedback._
   - _Preservation: Preserve the Layout, profile, Basket transaction, feedback wording, notification wording, clipboard restoration, ignored-input behavior, and exactly-once dispatch semantics from `bugfix.md`.
   - _Requirements: 2.1, 2.2, 2.3, 2.4, 2.5, 3.1, 3.2, 3.3, 3.4, 3.5, 3.6_
 
-  - [ ] 3.1 Make the manifest CodePath the only deployable bundle
+  - [x] 3.1 Make the manifest CodePath the only deployable bundle
     - Treat `packages/streamdeck-plugin/com.phantomdeck.deck.sdPlugin` as the canonical deployable directory and resolve `manifest.json` `CodePath` relative to that directory.
     - Verify that the resolved CodePath is `bin/plugin.js` or an equivalent in-root canonical target, exists, is a regular file, and cannot escape the plugin directory.
     - Mark `packages/streamdeck-plugin/dist/plugin.js` as non-deployable; do not copy it into an installed plugin or use it as the runtime entrypoint.
     - Keep manifest, profile archive, canonical bundle, generated assets, icons, and JXA scripts together as one deployment unit.
     - Acceptance tests: missing, outside-root, directory, stale-alternate, and valid canonical CodePath fixtures produce the specified pass/fail results; the verifier reports the resolved CodePath and never selects `dist/plugin.js`.
 
-  - [ ] 3.2 Add package and profile alignment checks
+  - [x] 3.2 Add package and profile alignment checks
     - Extend the existing layout/profile package validation rather than creating an independent profile parser.
     - Continue checking profile name `PhantomDeck`, DeviceType 0, required plugin UUID `com.phantomdeck.deck`, one `com.phantomdeck.deck.slot` action at all 15 positions, and Ask Kiro at `(1,4)` through the shared Layout.
     - Require the canonical CodePath bundle to contain the named live Ask Kiro integration marker, such as `askKiroIntegrationRevision`, and reject the stale pre-wiring bundle.
     - Compute the SHA-256 digest of the final CodePath bundle and print a concise verification record containing the digest, manifest/plugin UUID, profile name, CodePath, and integration revision.
     - Acceptance tests: valid package fixtures pass; mutations to CodePath, bundle marker, UUID, profile action UUID, device type, position count, or Layout alignment fail with the offending field; a valid profile paired with a stale bundle fails the combined check.
 
-  - [ ] 3.3 Add safe startup identity and physical-chain boundary diagnostics
+  - [x] 3.3 Add safe startup identity and physical-chain boundary diagnostics
     - At plugin startup, log one Stream Deck logger info record with the executing bundle SHA-256, integration revision, plugin UUID, profile name, and exactly-one `ask-kiro` catalogue fact.
     - At the valid `SlotAction` key-down boundary, log only grid coordinates and the resolved action id. Add the minimum safe markers for the existing store effect, ActionRunner lookup/invocation, Basket outcome kind, notification attempt count, and feedback kind.
     - Use no prompt text, selected text, clipboard contents, secrets, session paths, or arbitrary raw exception text. Do not write a diagnostic file to `/tmp`.
     - Instrument existing calls without adding retries, replay, a second event listener, a second store dispatch, or a second ActionRunner call.
     - Acceptance tests: startup metadata contains the expected digest and wiring facts; diagnostics redact generated sensitive values; one valid press emits one marker at each boundary; invalid or effect-free presses emit no runner or Basket marker; failure mapping remains safe.
 
-  - [ ] 3.4 Add automated regression coverage for the fixed path
+  - [x] 3.4 Add automated regression coverage for the fixed path
     - Preserve and extend `packages/streamdeck-plugin/test/ask-kiro-integration.test.ts` rather than replacing the existing source integration test.
     - Cover exactly one Basket registration, one valid `(1,4)` key-down, one store press, one `RUN` effect, one ActionRunner invocation, one Basket invocation, one existing `Added to basket (1)` notification, one success feedback, and clipboard restoration through injected fakes.
     - Add property-based coverage for valid/invalid coordinates and effect-free inputs, Basket outcome preservation, safe diagnostic metadata, and aligned/mutated package fixtures.
     - Acceptance tests: `npm test -- --run packages/streamdeck-plugin/test/ask-kiro-integration.test.ts`, the focused package-check tests, the full `npm test`, and `npm run typecheck` pass.
 
-  - [ ] 3.5 Verify the bug-condition exploration test now passes
+  - [x] 3.5 Verify the bug-condition exploration test now passes
     - **Property 1: Expected Behavior** - The verified canonical artifact completes the Ask Kiro chain
     - Re-run the same exploration test from task 1. Do not write a replacement test.
     - Confirm the canonical package passes, stale or mismatched fixtures fail, and the fixed source path reports one complete logical chain.
     - **EXPECTED OUTCOME**: The test PASSES, proving the documented bundle/deployment condition is rejected and the repaired path identifies the live Ask Kiro wiring.
     - _Requirements: 2.1, 2.2, 2.3_
 
-  - [ ] 3.6 Verify preservation tests still pass
+  - [x] 3.6 Verify preservation tests still pass
     - **Property 2: Preservation** - Existing behavior remains unchanged after instrumentation and packaging checks
     - Re-run the same preservation tests from task 2. Do not write replacement tests.
     - Confirm Basket outcomes, queue order, clipboard restoration, notification wording, feedback mapping, router state, profile/Layout alignment, and ignored-input behavior are unchanged.
     - **EXPECTED OUTCOME**: All preservation tests PASS with no duplicate dispatch or retry.
     - _Requirements: 2.4, 2.5, 2.6, 3.1, 3.2, 3.3, 3.4, 3.5, 3.6_
 
-- [ ] 4. Verify an exact canonical deployment with an automated smoke test
+- [x] 4. Verify an exact canonical deployment with an automated smoke test
   - **Dependencies**: Task 3 must pass, including both Property 1 and Property 2.
   - Build the plugin from the repository root, run the package/profile verifier, and copy only the checked canonical `.sdPlugin` directory to a temporary deployment location.
   - Start the plugin boundary with mocked Stream Deck and Automation ports. Assert the startup marker digest equals the digest emitted by the package verifier and that the canonical bundle contains the live integration marker.
@@ -101,7 +101,7 @@ Tasks are ordered so the bug-condition and preservation tests exist before the f
   - Acceptance tests: `npm run build`, the package/profile check, focused integration tests, `npm test`, and `npm run typecheck` pass; the smoke test proves the installed test copy and verified build have the same identity.
   - _Requirements: 1.3, 2.1, 2.2, 2.3, 2.5, 3.1, 3.3_
 
-- [ ] 5. Perform the required manual hardware verification
+- [x] 5. Perform the required manual hardware verification
   - **Dependencies**: Task 4 must pass. Install exactly the checked canonical `.sdPlugin` directory, restart the Stream Deck plugin so no stale process remains, and use the classic 15-key DeviceType 0 deck with the PhantomDeck profile active.
   - Compare the runtime startup marker's bundle SHA-256 and integration revision with the package verifier output. Treat any mismatch as a failed deployment even if the profile renders Ask Kiro.
   - Prepare selectable text and press Ask Kiro at home-page `(row 1, column 4)` exactly once. Confirm the log has one safe key-down marker, one resolved `ask-kiro` effect, one ActionRunner/Basket invocation, one `Added to basket (1)` notification, and one success feedback. Confirm no `No flow wired yet for action ask-kiro` appears after the verified startup marker.
@@ -110,7 +110,7 @@ Tasks are ordered so the bug-condition and preservation tests exist before the f
   - **Manual acceptance test**: owner confirms every item above on the physical deck and records the result. A missing marker, duplicate marker, stale digest, wrong notification, missing feedback, or stale-flow message fails this task and blocks completion.
   - _Requirements: 1.1, 2.1, 2.4, 2.5, 2.6_
 
-- [ ] 6. Checkpoint - confirm the bugfix is complete
+- [x] 6. Checkpoint - confirm the bugfix is complete
   - Confirm the bug-condition exploration test passes after the fix and the preservation property tests pass.
   - Confirm the canonical manifest CodePath, profile, bundle marker, bundle digest, package smoke test, and manual hardware record all agree.
   - Confirm no implementation change rewrote the Basket, router, Layout, profile semantics, or one-action-per-press behavior.
