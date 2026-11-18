@@ -310,3 +310,35 @@ Not covered by this run (listed in task 7.3, no owner result recorded):
 - A refused send stays in the Model drawer.
 - Starting IDE work while the Model drawer is open closes it and shows
   the working screen.
+
+## CLI step 8: approval pulse and the key at (2,3)
+
+- Date: 2026-11-18
+- Kiro IDE: 1.4.215
+- kiro-cli: 3.4.0
+- iTerm2: 3.7.7
+- Stream Deck app: 7.6.1
+- Plugin commits: `753e885` (drawer alerts and opener surface), `ad40778`
+  (approval pulse), tuning `3e56328` and `c425f56`
+- Device: Stream Deck MK.2, classic 15 keys
+- Full `npm test` (run when this result was recorded, at `c425f56`):
+  passed, 177 files, 1782 tests.
+
+Owner results:
+
+1. PASS. With the drawer closed, a held CLI `sw_vers` approval made the
+   home Kiro CLI key pulse within seconds.
+2. PASS after tuning. The first pulse (6 frames, 900 ms, peak 0.32) was
+   too fast and a bit faint. 1800 ms with peak 0.5 (`3e56328`) was too
+   slow. The final pulse, 8 frames × 165 ms = 1320 ms with peak 0.5
+   (`c425f56`), was approved by the owner.
+3. PASS. Pressing the pulsing key opened the Kiro CLI drawer, and the
+   session card showed `APPROVE?`.
+4. PASS. Answering in the terminal stopped the pulse and restored the
+   normal art.
+5. PASS. An approval inside `/tangent` also pulsed the key.
+6. PASS. On the IDE Working_Screen, a pending CLI approval replaced the
+   scene tile at `(2,3)` with the pulsing Kiro CLI key. Pressing it opened
+   the drawer, BACK returned to the Working_Screen, and after the answer
+   the scene tile returned.
+7. PASS. CLI work alone never showed the Working_Screen.
