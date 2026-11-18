@@ -25,10 +25,10 @@ import { cliDeps, REGISTRY_OPTIONS } from "./helpers/deps";
 const ART = "data:image/png;base64,QVJU";
 
 describe("Approval_Pulse frames (R23)", () => {
-  it("eight frames of 225 ms (a 1800 ms cycle), orange overlay at the design opacities over the opener art", () => {
+  it("eight frames of 165 ms (a 1320 ms cycle), orange overlay at the design opacities over the opener art", () => {
     const frames = pulseFrames(ART, undefined);
     expect(frames).toHaveLength(8);
-    expect(PULSE_FRAME_MS * frames.length).toBe(1800);
+    expect(PULSE_FRAME_MS * frames.length).toBe(1320);
     expect(PULSE_FILL).toBe("#ff6a00");
     expect([...PULSE_OPACITIES]).toEqual([0, 0.15, 0.3, 0.45, 0.5, 0.45, 0.3, 0.15]);
     frames.forEach((svg, i) => {
@@ -103,10 +103,10 @@ describe("createApprovalPulse", () => {
     w.set(true);
     w.set(true);
     expect(alerts).toEqual([true]);
-    expect(s.calls).toEqual(["play:225:f0:f1"]);
+    expect(s.calls).toEqual(["play:165:f0:f1"]);
     w.set(false);
     expect(alerts).toEqual([true, false]);
-    expect(s.calls).toEqual(["play:225:f0:f1", "stop"]);
+    expect(s.calls).toEqual(["play:165:f0:f1", "stop"]);
   });
 
   it("onOpenerShow plays at once while waiting; after onOpenerHide nothing is drawn", () => {
@@ -115,10 +115,10 @@ describe("createApprovalPulse", () => {
     w.set(true);
     const s = fakeSurface();
     p.onOpenerShow(s.surface);
-    expect(s.calls).toEqual(["play:225:a:b"]);
+    expect(s.calls).toEqual(["play:165:a:b"]);
     p.onOpenerHide();
     w.set(false);
-    expect(s.calls).toEqual(["play:225:a:b"]);
+    expect(s.calls).toEqual(["play:165:a:b"]);
   });
 });
 
