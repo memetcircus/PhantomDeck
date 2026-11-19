@@ -119,20 +119,7 @@ export function parseSlotList(body: unknown): SlotRow[] | null {
   return rows;
 }
 
-/** The Crew app collapses a row untouched for longer than this (its default `mc-session-stale-collapse-ms`, 7 days). */
-export const SLEEP_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
-/**
- * The Crew app's sleeping rule (dashboard `D$` in `App-*.js`): activity older
- * than 7 days, unless the row is pinned, running, waiting for approval or
- * input, or has sub-agents. A row with no activity time never sleeps. The app
- * also exempts the open session and unread rows; the deck cannot see those.
- */
-export function isSleeping(row: SlotRow, nowMs: number): boolean {
-  if (row.activityMs === undefined) return false;
-  if (row.pinned || row.running || row.pending_approval || row.needs_input || row.subagents) return false;
-  return nowMs - row.activityMs > SLEEP_AFTER_MS;
-}
-/** Drop Bot threads (`mode` `member`), in input order. Sleeping rows stay and sort last. */
+/** Drop Bot threads (`mode` `member`), in input order.  */
 export function visibleRows(rows: readonly SlotRow[]): SlotRow[] {
   return rows.filter((r) => r.mode !== "member");
 }
@@ -153,31 +140,32 @@ export function crewAlert(rows: readonly SlotRow[]): boolean {
 function group(r: SlotRow): number {
   return r.pending_approval ? 0 : r.running ? 1 : 2;
 }
-
-function compareRows(a: SlotRow, b: SlotRow, nowMs: number): number {
-  if (group(a) !== group(b)) return group(a) - group(b);
-  const sa = isSleeping(a, nowMs);
-  if (sa !== isSleeping(b, nowMs)) return sa ? 1 : -1;
-  if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
+/** Newest activity first; a row without a time is oldest; ties by `key` ascending. */
+function byRecency(a: SlotRow, b: SlotRow): number {
   const at = a.activityMs;
   const bt = b.activityMs;
-  if (at !== undefined && bt !== undefined) {
-    if (at !== bt) return bt - at;
-  } else if (at !== undefined) {
-    return -1;
-  } else if (bt !== undefined) {
-    return 1;
+  if (at !== bt) {
+    if (at === undefined) return 1;
+    if (bt === undefined) return -1;
+    return bt - at;
   }
   return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
 }
+/** Other rows (neither approval nor running) shown after the busy ones. */
+export const CREW_RECENT_LIMIT = 6;
 /**
- * Requirement 3.3 (changed, see spec-deviations): pending approval rows first, then
- * running rows, then the Crew app's sidebar order for each group and the rest: awake
- * before sleeping, pinned first, activity time descending (missing last), then `key`
- * ascending. `needs_input` alone gets no group. At most 14 rows.
+ * Requirement 3.3 (changed, see spec-deviations): all pending approval rows, then all
+ * running rows (a row that is both counts as approval), then only the 6 newest other
+ * rows by activity time, pinned rows first among those. Each group sorts by recency.
+ * `needs_input` alone gets no group. At most 14 rows. No awake/sleeping split: the
+ * app's awake state depends on client-only storage.
  */
-export function orderCards(rows: readonly SlotRow[], nowMs: number = Date.now()): SlotRow[] {
-  return [...rows].sort((a, b) => compareRows(a, b, nowMs)).slice(0, CREW_CARD_COUNT);
+export function orderCards(rows: readonly SlotRow[]): SlotRow[] {
+  const sorted = [...rows].sort(byRecency);
+  const busy = [0, 1].flatMap((g) => sorted.filter((r) => group(r) === g));
+  const rest = sorted.filter((r) => group(r) === 2).slice(0, CREW_RECENT_LIMIT);
+  const pinned = rest.filter((r) => r.pinned);
+  return [...busy, ...pinned, ...rest.filter((r) => !r.pinned)].slice(0, CREW_CARD_COUNT);
 }
 /** The trimmed title, else `Crew`. */
 export function crewCardName(title: string | undefined): string {
@@ -186,8 +174,8 @@ export function crewCardName(title: string | undefined): string {
 }
 
 /** Visible, ordered and capped cards of one slot list. Rows with an invalid key are dropped. */
-export function crewCards(rows: readonly SlotRow[], nowMs: number = Date.now()): CrewCard[] {
-  return orderCards(visibleRows(rows).filter((r) => isSlotKey(r.key)), nowMs).map((r) => ({
+export function crewCards(rows: readonly SlotRow[]): CrewCard[] {
+  return orderCards(visibleRows(rows).filter((r) => isSlotKey(r.key))).map((r) => ({
     slotKey: r.key,
     name: crewCardName(r.title),
     state: crewState(r),

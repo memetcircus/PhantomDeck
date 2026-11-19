@@ -252,16 +252,14 @@ describe("crewCards", () => {
     ])!;
     expect(rows.map((r) => r.activityMs)).toEqual([Date.parse("2026-11-07T11:18:40Z"), Date.parse("2026-11-06T00:00:00Z"), Date.parse("2026-10-07T09:56:22+03:00"), undefined]);
   });
-  it("orders busy rows first, then newest first, with sleeping rows (older than 7 days, not busy) after awake ones", () => {
-    const now = Date.parse("2026-11-19T12:00:00Z");
+  it("orders approval rows, then running rows, then only the 6 newest other rows", () => {
     const base = { running: false, needs_input: false, pending_approval: false };
     const rows = parseSlotList([
-      { key: "old", ...base, last_ts: "2026-11-01T00:00:00Z" },
-      { key: "old-busy", ...base, running: true, last_ts: "2026-10-01T00:00:00Z" },
-      { key: "new", ...base, last_ts: "2026-11-18T00:00:00Z" },
-      { key: "newer", ...base, last_ts: "2026-11-19T00:00:00Z" },
+      ...Array.from({ length: 8 }, (_, i) => ({ key: `r${i}`, ...base, last_ts: `2026-11-1${i}T00:00:00Z` })),
+      { key: "old-run", ...base, running: true, last_ts: "2026-01-01T00:00:00Z" },
+      { key: "old-appr", ...base, pending_approval: true, running: true, last_ts: "2026-01-01T00:00:00Z" },
     ])!;
-    expect(crewCards(rows, now).map((c) => c.slotKey)).toEqual(["old-busy", "newer", "new", "old"]);
+    expect(crewCards(rows).map((c) => c.slotKey)).toEqual(["old-appr", "old-run", "r7", "r6", "r5", "r4", "r3", "r2"]);
   });
   it("hides Bot threads and names untitled rows Crew", () => {
     const rows = parseSlotList([
@@ -270,7 +268,7 @@ describe("crewCards", () => {
       { key: "a", title: "Ship it", running: true, needs_input: false, pending_approval: false },
       { key: "c", title: "Ask", running: false, needs_input: false, pending_approval: true },
     ])!;
-    expect(crewCards(rows, Date.parse("2026-11-19T12:00:00Z"))).toEqual([
+    expect(crewCards(rows)).toEqual([
       { slotKey: "c", name: "Ask", state: "waiting" },
       { slotKey: "a", name: "Ship it", state: "working" },
       { slotKey: "b", name: "Crew", state: "idle" },

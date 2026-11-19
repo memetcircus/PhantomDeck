@@ -311,7 +311,7 @@ The Kiro Crew key at row 2, column 0 of the home page opens the Kiro Crew drawer
 
 What the drawer does:
 
-- It shows up to 14 session cards: sessions waiting for an approval first, then running sessions, then the order of the Kiro Crew sidebar (pinned first, then the most recently active; sessions untouched for over 7 days, which the app calls sleeping, come last). A card shows `APPROVE?` and blinks while the session waits for an approval or for your input, and `WORKING` while it runs.
+- It shows up to 14 session cards: sessions waiting for an approval first, then running sessions, then only the 6 most recently active of the other sessions (pinned ones first among those). A card shows `APPROVE?` and blinks while the session waits for an approval or for your input, and `WORKING` while it runs.
 - The Kiro Crew key pulses while a session waits for an approval, on the home page and on the working screen. On the working screen the key replaces its scene tile only while it pulses. Pressing it then opens the drawer, and BACK returns to the working screen.
 - Press a card to open that session in the Kiro Crew app (`kirocrew open`). The drawer stays open.
 - Hold a `WORKING` or `APPROVE?` card for about 1 second to end that turn. The deck sends one stop request to the Gateway and the card flashes `STOPPED`. It sends at most one request per session every 3 seconds. A hold on an idle card acts as a press.
@@ -321,7 +321,7 @@ What the drawer does not do:
 
 - It never approves, rejects, steers or sends prompts. You answer approvals in the Kiro Crew app.
 - Bot threads are hidden. Crew Bots get no card.
-- The app also keeps unread and open sessions out of the sleeping group. The deck cannot see that state, so its top cards can differ from the sidebar.
+- The Kiro Crew app's own sidebar also uses unread and open state that the deck cannot read, so the two lists can differ. The approval blink still reads every session that is not a Bot, even ones the drawer does not show.
 - When the Gateway is unreachable or older than 0.12.0, the key and the drawer show `offline`, and card presses and holds do nothing. PhantomDeck tries again every 15 seconds.
 - PhantomDeck looks for `kirocrew` (on PATH, in `~/.local/bin` or in Homebrew) once, when the plugin starts. If you install Kiro Crew later, restart the plugin.
 - Whether a press opens the right session in the Kiro Crew app has not been checked on the deck yet.

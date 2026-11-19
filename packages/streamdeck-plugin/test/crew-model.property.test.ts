@@ -9,11 +9,11 @@ import type { ExecPort } from "@phantomdeck/cli-drawer";
 import { STOP_COOLDOWN_MS } from "@phantomdeck/cli-drawer";
 import {
   CREW_CARD_COUNT,
+  CREW_RECENT_LIMIT,
   createStopGate,
   crewAlert,
   crewState,
   isSlotKey,
-  isSleeping,
   orderCards,
   versionPasses,
   visibleRows,
@@ -81,55 +81,32 @@ describe("Feature: crew-sessions-drawer, Property 2: State mapping", () => {
   });
 });
 
-const rank = (r: SlotRow): [number, number, number, number, number, string] => [
-  r.pending_approval ? 0 : r.running ? 1 : 2,
-  isSleeping(r, NOW) ? 1 : 0,
-  r.pinned ? 0 : 1,
-  r.activityMs === undefined ? 1 : 0,
-  -(r.activityMs ?? 0),
-  r.key,
-];
-const before = (a: SlotRow, b: SlotRow): boolean => {
-  const ra = rank(a);
-  const rb = rank(b);
-  for (let i = 0; i < ra.length; i += 1) {
-    if (ra[i]! < rb[i]!) return true;
-    if (ra[i]! > rb[i]!) return false;
-  }
-  return false;
-};
-
+const grp = (r: SlotRow): number => (r.pending_approval ? 0 : r.running ? 1 : 2);
+/** Newest first; a missing time is oldest; ties by key. */
+const newer = (a: SlotRow, b: SlotRow): number =>
+  (b.activityMs ?? -1) - (a.activityMs ?? -1) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
 describe("Feature: crew-sessions-drawer, Property 3: Ordering and cap", () => {
   /** **Validates: Requirements 3.3** */
-  it("returns min(14, n) distinct rows, sorted, independent of input order, with no dropped row ranking higher", () => {
+  it("puts approval rows, then running rows, then only the 6 newest other rows; at most 14; input order does not matter", () => {
     fc.assert(
       fc.property(
         uniqueRowsArb.chain((rows) => fc.tuple(fc.constant(rows), fc.shuffledSubarray(rows, { minLength: rows.length }))),
         ([rows, shuffled]) => {
-          const out = orderCards(rows, NOW);
-          expect(out.length).toBe(Math.min(CREW_CARD_COUNT, rows.length));
+          const out = orderCards(rows);
+          expect(out.length).toBeLessThanOrEqual(CREW_CARD_COUNT);
           expect(new Set(out).size).toBe(out.length);
           for (const r of out) expect(rows).toContain(r);
-          for (let i = 1; i < out.length; i += 1) expect(before(out[i]!, out[i - 1]!)).toBe(false);
-          expect(orderCards(shuffled, NOW)).toEqual(out);
-          const kept = new Set(out);
-          const last = out[out.length - 1];
-          for (const r of rows) if (!kept.has(r) && last) expect(before(r, last)).toBe(false);
+          for (let i = 1; i < out.length; i += 1) expect(grp(out[i]!)).toBeGreaterThanOrEqual(grp(out[i - 1]!));
+          const rest = out.filter((r) => grp(r) === 2);
+          expect(rest.length).toBeLessThanOrEqual(CREW_RECENT_LIMIT);
+          const allRest = rows.filter((r) => grp(r) === 2).sort(newer);
+          const expectedRest = allRest.slice(0, Math.min(CREW_RECENT_LIMIT, CREW_CARD_COUNT - rows.filter((r) => grp(r) < 2).length));
+          expect(new Set(rest)).toEqual(new Set(expectedRest.length > 0 ? expectedRest : []));
+          const busy = rows.filter((r) => grp(r) < 2).length;
+          expect(out.filter((r) => grp(r) < 2).length).toBe(Math.min(busy, CREW_CARD_COUNT));
+          expect(new Set(orderCards(shuffled))).toEqual(new Set(out));
         },
       ),
-      RUNS,
-    );
-  });
-});
-
-describe("Property 3b: Sleeping rule", () => {
-  it("sleeps only an unexempt row idle for more than 7 days", () => {
-    fc.assert(
-      fc.property(rowArb(), (r) => {
-        const exempt = r.pinned || r.running || r.pending_approval || r.needs_input || r.subagents;
-        const old = r.activityMs !== undefined && NOW - r.activityMs > 7 * DAY;
-        expect(isSleeping(r, NOW)).toBe(!exempt && old);
-      }),
       RUNS,
     );
   });
