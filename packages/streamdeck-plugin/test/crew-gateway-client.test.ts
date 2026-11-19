@@ -243,17 +243,37 @@ describe("CrewCommands", () => {
 });
 
 describe("crewCards", () => {
-  it("hides Bot threads, orders approval first and names untitled rows Crew", () => {
+  it("reads the Crew app sort key: last_turn_ts, else last_ts, else created", () => {
+    const rows = parseSlotList([
+      { key: "a", running: false, needs_input: false, pending_approval: false, last_turn_ts: "2026-11-07T11:18:40Z", last_ts: "2026-01-01T00:00:00Z" },
+      { key: "b", running: false, needs_input: false, pending_approval: false, last_ts: "2026-11-06T00:00:00Z", created: "2026-01-01T00:00:00Z" },
+      { key: "c", running: false, needs_input: false, pending_approval: false, created: "2026-10-07T09:56:22+03:00" },
+      { key: "d", running: false, needs_input: false, pending_approval: false, last_ts: "nope" },
+    ])!;
+    expect(rows.map((r) => r.activityMs)).toEqual([Date.parse("2026-11-07T11:18:40Z"), Date.parse("2026-11-06T00:00:00Z"), Date.parse("2026-10-07T09:56:22+03:00"), undefined]);
+  });
+  it("orders newest first, with sleeping rows (older than 7 days, not busy) after awake ones", () => {
+    const now = Date.parse("2026-11-19T12:00:00Z");
+    const base = { running: false, needs_input: false, pending_approval: false };
+    const rows = parseSlotList([
+      { key: "old", ...base, last_ts: "2026-11-01T00:00:00Z" },
+      { key: "old-busy", ...base, running: true, last_ts: "2026-10-01T00:00:00Z" },
+      { key: "new", ...base, last_ts: "2026-11-18T00:00:00Z" },
+      { key: "newer", ...base, last_ts: "2026-11-19T00:00:00Z" },
+    ])!;
+    expect(crewCards(rows, now).map((c) => c.slotKey)).toEqual(["newer", "new", "old-busy", "old"]);
+  });
+  it("hides Bot threads and names untitled rows Crew", () => {
     const rows = parseSlotList([
       { key: "m", mode: "member", running: true, needs_input: false, pending_approval: true },
-      { key: "b", title: "  ", running: false, needs_input: false, pending_approval: false, last_activity_ts: 5 },
+      { key: "b", title: "  ", running: false, needs_input: false, pending_approval: false, created: "2026-11-18T00:00:00Z" },
       { key: "a", title: "Ship it", running: true, needs_input: false, pending_approval: false },
       { key: "c", title: "Ask", running: false, needs_input: false, pending_approval: true },
     ])!;
-    expect(crewCards(rows)).toEqual([
-      { slotKey: "c", name: "Ask", state: "waiting" },
-      { slotKey: "a", name: "Ship it", state: "working" },
+    expect(crewCards(rows, Date.parse("2026-11-19T12:00:00Z"))).toEqual([
       { slotKey: "b", name: "Crew", state: "idle" },
+      { slotKey: "a", name: "Ship it", state: "working" },
+      { slotKey: "c", name: "Ask", state: "waiting" },
     ]);
   });
 });

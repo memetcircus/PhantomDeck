@@ -13,6 +13,7 @@ import {
   crewAlert,
   crewState,
   isSlotKey,
+  isSleeping,
   orderCards,
   versionPasses,
   visibleRows,
@@ -23,6 +24,8 @@ import { createCrewCommands } from "../src/crew/commands";
 import { createGatewayClient, type FetchFn } from "../src/crew/gateway-client";
 
 const RUNS = { numRuns: 200 };
+const DAY = 24 * 60 * 60 * 1000;
+const NOW = 20 * DAY;
 
 const rowArb = (keyArb: fc.Arbitrary<string> = fc.string({ minLength: 1, maxLength: 8 })): fc.Arbitrary<SlotRow> =>
   fc.record(
@@ -33,7 +36,9 @@ const rowArb = (keyArb: fc.Arbitrary<string> = fc.string({ minLength: 1, maxLeng
       running: fc.boolean(),
       needs_input: fc.boolean(),
       pending_approval: fc.boolean(),
-      last_activity_ts: fc.integer({ min: 0, max: 50 }),
+      activityMs: fc.integer({ min: 0, max: 20 * DAY }),
+      pinned: fc.boolean(),
+      subagents: fc.boolean(),
     },
     { requiredKeys: ["key", "running", "needs_input", "pending_approval"] },
   );
@@ -77,10 +82,10 @@ describe("Feature: crew-sessions-drawer, Property 2: State mapping", () => {
 });
 
 const rank = (r: SlotRow): [number, number, number, number, string] => [
-  r.pending_approval ? 0 : 1,
-  r.running ? 0 : 1,
-  r.last_activity_ts === undefined ? 1 : 0,
-  -(r.last_activity_ts ?? 0),
+  isSleeping(r, NOW) ? 1 : 0,
+  r.pinned ? 0 : 1,
+  r.activityMs === undefined ? 1 : 0,
+  -(r.activityMs ?? 0),
   r.key,
 ];
 const before = (a: SlotRow, b: SlotRow): boolean => {
@@ -100,12 +105,12 @@ describe("Feature: crew-sessions-drawer, Property 3: Ordering and cap", () => {
       fc.property(
         uniqueRowsArb.chain((rows) => fc.tuple(fc.constant(rows), fc.shuffledSubarray(rows, { minLength: rows.length }))),
         ([rows, shuffled]) => {
-          const out = orderCards(rows);
+          const out = orderCards(rows, NOW);
           expect(out.length).toBe(Math.min(CREW_CARD_COUNT, rows.length));
           expect(new Set(out).size).toBe(out.length);
           for (const r of out) expect(rows).toContain(r);
           for (let i = 1; i < out.length; i += 1) expect(before(out[i]!, out[i - 1]!)).toBe(false);
-          expect(orderCards(shuffled)).toEqual(out);
+          expect(orderCards(shuffled, NOW)).toEqual(out);
           const kept = new Set(out);
           const last = out[out.length - 1];
           for (const r of rows) if (!kept.has(r) && last) expect(before(r, last)).toBe(false);
@@ -116,6 +121,18 @@ describe("Feature: crew-sessions-drawer, Property 3: Ordering and cap", () => {
   });
 });
 
+describe("Property 3b: Sleeping rule", () => {
+  it("sleeps only an unexempt row idle for more than 7 days", () => {
+    fc.assert(
+      fc.property(rowArb(), (r) => {
+        const exempt = r.pinned || r.running || r.pending_approval || r.needs_input || r.subagents;
+        const old = r.activityMs !== undefined && NOW - r.activityMs > 7 * DAY;
+        expect(isSleeping(r, NOW)).toBe(!exempt && old);
+      }),
+      RUNS,
+    );
+  });
+});
 describe("Feature: crew-sessions-drawer, Property 4: Stop cooldown", () => {
   /** **Validates: Requirements 3.5** */
   it("sends only for working or waiting cards, at least 3000 ms apart per slot", () => {

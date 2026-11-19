@@ -15,8 +15,15 @@ export interface SlotRow {
   readonly running: boolean;
   readonly needs_input: boolean;
   readonly pending_approval: boolean;
-  /** Unix time of the last activity; absent when missing, null or not a finite number. */
-  readonly last_activity_ts?: number;
+  /**
+   * Activity time in ms, the Crew app's sort key: `last_turn_ts`, else `last_ts`,
+   * else `created` (ISO strings). Absent when none parses.
+   */
+  readonly activityMs?: number;
+  /** The row is pinned in the Crew app (pinned rows sort first and never sleep). */
+  readonly pinned?: boolean;
+  /** Sub-agents of the row run or wait (such a row never sleeps). */
+  readonly subagents?: boolean;
 }
 
 export type CrewCardState = "waiting" | "working" | "idle";
@@ -63,6 +70,7 @@ export function versionPasses(version: unknown): boolean {
   return true;
 }
 
+const numPositive = (v: unknown): boolean => typeof v === "number" && v > 0;
 /**
  * Keep only the read fields of one raw row. A row without a string `key` or
  * without the three booleans is skipped (null).
@@ -81,11 +89,20 @@ export function parseSlotRow(raw: unknown): SlotRow | null {
     running: boolean;
     needs_input: boolean;
     pending_approval: boolean;
-    last_activity_ts?: number;
+    activityMs?: number;
+    pinned?: boolean;
+    subagents?: boolean;
   } = { key: r.key, running: r.running, needs_input: r.needs_input, pending_approval: r.pending_approval };
   if (typeof r.title === "string") row.title = r.title;
   if (typeof r.mode === "string") row.mode = r.mode;
-  if (typeof r.last_activity_ts === "number" && Number.isFinite(r.last_activity_ts)) row.last_activity_ts = r.last_activity_ts;
+  for (const f of [r.last_turn_ts, r.last_ts, r.created]) {
+    if (typeof f !== "string" || f === "") continue;
+    const ms = Date.parse(f);
+    if (!Number.isNaN(ms)) row.activityMs = ms;
+    break;
+  }
+  if (r.pinned === true) row.pinned = true;
+  if (numPositive(r.subagents_running) || numPositive(r.subagents_queued)) row.subagents = true;
   return row;
 }
 
@@ -102,19 +119,23 @@ export function parseSlotList(body: unknown): SlotRow[] | null {
   return rows;
 }
 
+/** The Crew app collapses a row untouched for longer than this (its default `mc-session-stale-collapse-ms`, 7 days). */
+export const SLEEP_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 /**
- * Sleeping sessions are hidden (Requirement 3.1), but no Slot_Row field is
- * known to mark them (Open Question 1). Always false until one is found.
+ * The Crew app's sleeping rule (dashboard `D$` in `App-*.js`): activity older
+ * than 7 days, unless the row is pinned, running, waiting for approval or
+ * input, or has sub-agents. A row with no activity time never sleeps. The app
+ * also exempts the open session and unread rows; the deck cannot see those.
  */
-export function isSleeping(_row: SlotRow): boolean {
-  return false;
+export function isSleeping(row: SlotRow, nowMs: number): boolean {
+  if (row.activityMs === undefined) return false;
+  if (row.pinned || row.running || row.pending_approval || row.needs_input || row.subagents) return false;
+  return nowMs - row.activityMs > SLEEP_AFTER_MS;
 }
-
-/** Drop Bot threads (`mode` `member`) and sleeping rows, in input order. */
+/** Drop Bot threads (`mode` `member`), in input order. Sleeping rows stay and sort last. */
 export function visibleRows(rows: readonly SlotRow[]): SlotRow[] {
-  return rows.filter((r) => r.mode !== "member" && !isSleeping(r));
+  return rows.filter((r) => r.mode !== "member");
 }
-
 /** Requirement 3.2: pending_approval → waiting, running → working, needs_input → waiting, else idle. */
 export function crewState(row: SlotRow): CrewCardState {
   if (row.pending_approval) return "waiting";
@@ -128,11 +149,12 @@ export function crewAlert(rows: readonly SlotRow[]): boolean {
   return visibleRows(rows).some((r) => r.pending_approval);
 }
 
-function compareRows(a: SlotRow, b: SlotRow): number {
-  if (a.pending_approval !== b.pending_approval) return a.pending_approval ? -1 : 1;
-  if (a.running !== b.running) return a.running ? -1 : 1;
-  const at = a.last_activity_ts;
-  const bt = b.last_activity_ts;
+function compareRows(a: SlotRow, b: SlotRow, nowMs: number): number {
+  const sa = isSleeping(a, nowMs);
+  if (sa !== isSleeping(b, nowMs)) return sa ? 1 : -1;
+  if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
+  const at = a.activityMs;
+  const bt = b.activityMs;
   if (at !== undefined && bt !== undefined) {
     if (at !== bt) return bt - at;
   } else if (at !== undefined) {
@@ -142,15 +164,14 @@ function compareRows(a: SlotRow, b: SlotRow): number {
   }
   return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
 }
-
 /**
- * Requirement 3.3: approval first, then running, then `last_activity_ts`
- * descending (missing last), then `key` ascending. At most 14 rows.
+ * Requirement 3.3 (changed, see spec-deviations): the Crew app's sidebar order.
+ * Awake rows before sleeping ones, pinned first, then activity time descending
+ * (missing last), then `key` ascending. At most 14 rows. Approval no longer sorts first.
  */
-export function orderCards(rows: readonly SlotRow[]): SlotRow[] {
-  return [...rows].sort(compareRows).slice(0, CREW_CARD_COUNT);
+export function orderCards(rows: readonly SlotRow[], nowMs: number = Date.now()): SlotRow[] {
+  return [...rows].sort((a, b) => compareRows(a, b, nowMs)).slice(0, CREW_CARD_COUNT);
 }
-
 /** The trimmed title, else `Crew`. */
 export function crewCardName(title: string | undefined): string {
   const t = typeof title === "string" ? title.replace(/\s+/g, " ").trim() : "";
@@ -158,8 +179,8 @@ export function crewCardName(title: string | undefined): string {
 }
 
 /** Visible, ordered and capped cards of one slot list. Rows with an invalid key are dropped. */
-export function crewCards(rows: readonly SlotRow[]): CrewCard[] {
-  return orderCards(visibleRows(rows).filter((r) => isSlotKey(r.key))).map((r) => ({
+export function crewCards(rows: readonly SlotRow[], nowMs: number = Date.now()): CrewCard[] {
+  return orderCards(visibleRows(rows).filter((r) => isSlotKey(r.key)), nowMs).map((r) => ({
     slotKey: r.key,
     name: crewCardName(r.title),
     state: crewState(r),
