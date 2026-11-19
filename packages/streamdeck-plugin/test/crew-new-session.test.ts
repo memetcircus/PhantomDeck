@@ -26,7 +26,7 @@ const row = (key: string, over: Row = {}): Row => ({
   pending_approval: false,
   ...over,
 });
-const emptyRow = (key: string, over: Row = {}): Row => row(key, { title: "New Session...", messages: [], ...over });
+const emptyRow = (key: string, over: Row = {}): Row => row(key, { title: "New Session\u2026", messages: [], ...over });
 interface Post {
   path: string;
   body: string | undefined;

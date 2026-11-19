@@ -193,8 +193,9 @@ export function crewCards(rows: readonly SlotRow[]): CrewCard[] {
     ...(r.activityMs === undefined ? {} : { activityMs: r.activityMs }),
   }));
 }
-/** Title the Gateway gives a slot until its first message. */
-export const NEW_SESSION_TITLE = "New Session...";
+/** Title the Gateway gives a slot until its first message (live: U+2026; Grid wrote three dots). */
+export const NEW_SESSION_TITLE = "New Session\u2026";
+const isDefaultTitle = (t: string | undefined): boolean => t?.replace("...", "\u2026") === NEW_SESSION_TITLE;
 /**
  * The key of the first unused slot (Grid's `IsEmptyNewSession`): the untouched default
  * title, not running, not orchestrating, no pending approval and no messages.
@@ -204,7 +205,7 @@ export function findEmptySession(rows: readonly SlotRow[]): string | undefined {
   return visibleRows(rows).find(
     (r) =>
       isSlotKey(r.key) &&
-      r.title === NEW_SESSION_TITLE &&
+      isDefaultTitle(r.title) &&
       !r.running &&
       r.orchestrating !== true &&
       !r.pending_approval &&
