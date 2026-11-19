@@ -109,11 +109,19 @@ export class DeckStore {
 
   /** `onEffect` sees only `RUN`; a `KEY` effect is returned for the caller to route (X1). */
   press(pos: Pos): PressEffect | undefined {
+    if (this.openerPressHandled(pos)) return undefined;
     const effect = this.dispatch({ type: "PRESS", pos });
     this.settle();
     return effect;
   }
 
+  /** True when the press would open a drawer whose contribution handles the opener press itself. */
+  private openerPressHandled(pos: Pos): boolean {
+    const [next] = route(this.router, { type: "PRESS", pos }, this.layout, this.opts.phase);
+    if (this.router.drawer !== null || next.drawer === null) return false;
+    const hook = this.opts.registry.contribution(next.drawer)?.onOpenerPress;
+    return hook?.() === "handled";
+  }
   /** A contributed key handler closes its drawer (X4). Ignored unless `drawer` is open. */
   closeDrawer(drawer: DrawerId): void {
     this.dispatch({ type: "CLOSE_DRAWER", drawer });

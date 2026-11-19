@@ -303,6 +303,8 @@ export interface CrewDrawerHandlers {
   readonly newSession?: { run(): Promise<FlowResult> };
   readonly now: () => number;
   readonly logger: Logger;
+  /** Offline opener press: launch the Crew app instead of opening the drawer (see `launch.ts`). */
+  readonly onOpenerPress?: () => "handled" | "default";
   /** Default: a fresh StopGate. */
   readonly gate?: StopGate;
 }
@@ -370,6 +372,7 @@ export function createCrewDrawer(h: CrewDrawerHandlers): DrawerContribution {
     onHide() {
       h.slots.hide();
     },
+    ...(h.onOpenerPress === undefined ? {} : { onOpenerPress: h.onOpenerPress }),
     ...(h.opener === undefined
       ? {}
       : {

@@ -23,6 +23,7 @@ import {
   crewFallbackArt,
   offlineOpenerSvg,
 } from "./crew/drawer";
+import { createCrewLauncher } from "./crew/launch";
 import { createNewSessionFlow } from "./crew/new-session";
 import { createGatewayClient, type FetchFn } from "./crew/gateway-client";
 import { createCrewPoller, createOfflinePoller, type CrewPoller } from "./crew/poller";
@@ -86,7 +87,7 @@ export function installCrewDrawer(deps: CrewDrawerDeps): CrewDrawerHandle {
       ...(deps.fetch === undefined ? {} : { fetch: deps.fetch }),
     });
     commands = createCrewCommands({ kirocrewPath, exec: deps.exec, logger: deps.logger });
-    poller = createCrewPoller({ client, timer: deps.timer, logger: deps.logger });
+    poller = createCrewPoller({ client, timer: deps.timer, logger: deps.logger, now: deps.now });
   }
 
   let pulseUris: readonly string[] | undefined;
@@ -114,6 +115,7 @@ export function installCrewDrawer(deps: CrewDrawerDeps): CrewDrawerHandle {
       ...(client === undefined ? {} : { client }),
       ...(commands === undefined ? {} : { commands }),
       ...(newSession === undefined ? {} : { newSession }),
+      ...(deps.exec === undefined ? {} : { onOpenerPress: createCrewLauncher({ poller, exec: deps.exec, now: deps.now, logger: deps.logger }) }),
       now: deps.now,
       logger: deps.logger,
     }),

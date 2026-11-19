@@ -323,7 +323,7 @@ What the drawer does not do:
 - It never sends messages, approves, rejects or steers. You answer approvals in the Kiro Crew app.
 - Bot threads are hidden. Crew Bots get no card.
 - The Kiro Crew app's own sidebar also uses unread and open state that the deck cannot read, so the two lists can differ. The approval blink still reads every session that is not a Bot, even ones the drawer does not show.
-- When the Gateway is unreachable or older than 0.12.0, the key shows dimmed with no label and the drawer shows `offline`, and card presses and holds do nothing. PhantomDeck tries again every 15 seconds.
+- When the Gateway is unreachable or older than 0.12.0, the key shows dimmed with no label and the drawer shows `offline`, and card presses and holds do nothing. PhantomDeck tries again every 15 seconds. Pressing the dimmed Kiro Crew key opens the Kiro Crew app instead of the drawer (at most once every 5 seconds), and the deck then checks every 2 seconds for 30 seconds so the key returns to normal quickly.
 - PhantomDeck looks for `kirocrew` (on PATH, in `~/.local/bin` or in Homebrew) once, when the plugin starts. If you install Kiro Crew later, restart the plugin.
 - Whether a press opens the right session in the Kiro Crew app has not been checked on the deck yet.
 

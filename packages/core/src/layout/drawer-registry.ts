@@ -41,6 +41,11 @@ export interface DrawerContribution {
   /** Called when that view ends. */
   onOpenerHide?(): void;
   /**
+   * Asked when a press would open this drawer. `"handled"` keeps the drawer closed
+   * (the contribution did something else with the press); `"default"` opens it.
+   */
+  onOpenerPress?(): "handled" | "default";
+  /**
    * Hold threshold in ms for a custom key, read at key-down (X10, R31.10).
    * Undefined, or anything that is not a positive integer up to 10 000, keeps key-down `onPress`.
    */

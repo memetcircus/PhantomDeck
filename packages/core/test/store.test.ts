@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { LAYOUT } from "../src/layout/deck-layout";
 import { DrawerRegistry } from "../src/layout/drawer-registry";
-import { ACTION_IDS, posOfIndex } from "../src/layout/types";
+import { ACTION_IDS, back, custom, posOfIndex } from "../src/layout/types";
 import type { DrawerId, Pos } from "../src/layout/types";
 import { DeckStore } from "../src/store";
 import type { RunEffect, StoreSnapshot } from "../src/store";
@@ -16,7 +16,7 @@ function posOf(id: string): Pos {
   return posOfIndex(i);
 }
 
-function setup(configure?: (r: DrawerRegistry) => void) {
+function setup(configure?: (r: DrawerRegistry) => void, phase = 1) {
   let t = 1000;
   const effects: RunEffect[] = [];
   const changes: StoreSnapshot[] = [];
@@ -24,7 +24,7 @@ function setup(configure?: (r: DrawerRegistry) => void) {
   configure?.(registry);
   const store = new DeckStore({
     registry,
-    phase: 1,
+    phase,
     now: () => t,
     onEffect: (e) => effects.push(e),
     onChange: (s) => changes.push(s),
@@ -122,5 +122,37 @@ describe("DeckStore", () => {
     const { store, effects } = setup();
     store.press(posOf("home.stop"));
     expect(effects).toEqual([{ type: "RUN", action: "stop" }]);
+  });
+});
+describe("DeckStore opener press hook", () => {
+  const contribute = (onOpenerPress?: () => "handled" | "default") => (r: DrawerRegistry) =>
+    r.contributeDrawer({
+      drawer: "crew",
+      page: [{ ...back("crew"), availableFrom: 2 }, ...Array.from({ length: 14 }, (_, i) => custom(`crew.k${i}`, `K${i}`, { phase: 2 }))],
+      onPress: () => ({ feedback: "ignored" }),
+      ...(onOpenerPress === undefined ? {} : { onOpenerPress }),
+    });
+  it("a handled opener press does not open the drawer", () => {
+    const calls: string[] = [];
+    const { store } = setup(contribute(() => (calls.push("x"), "handled")), 2);
+    store.press({ row: 2, col: 0 });
+    expect(calls).toEqual(["x"]);
+    expect(store.getSnapshot().router).toEqual({ mode: "idle", drawer: null });
+  });
+  it("a default answer, or no hook, opens the drawer", () => {
+    const a = setup(contribute(() => "default"), 2);
+    a.store.press({ row: 2, col: 0 });
+    expect(a.store.getSnapshot().router.drawer).toBe("crew");
+    const b = setup(contribute(), 2);
+    b.store.press({ row: 2, col: 0 });
+    expect(b.store.getSnapshot().router.drawer).toBe("crew");
+  });
+  it("is asked only for a press that would open the drawer", () => {
+    const calls: string[] = [];
+    const { store } = setup(contribute(() => (calls.push("x"), "default")), 2);
+    store.press({ row: 0, col: 1 });
+    store.press({ row: 2, col: 0 });
+    store.press({ row: 2, col: 0 }); // inside the drawer: the same cell is a custom key
+    expect(calls).toEqual(["x"]);
   });
 });

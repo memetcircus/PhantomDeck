@@ -20,6 +20,9 @@ import { crewAlert, crewCards, type CrewCard, type CrewSnapshot } from "./model"
 
 export const SLOTS_POLL_MS = 2500;
 export const STATUS_RETRY_MS = 15_000;
+/** After `boost()` the offline status check runs this often, for `STATUS_FAST_WINDOW_MS`. */
+export const STATUS_FAST_MS = 2000;
+export const STATUS_FAST_WINDOW_MS = 30_000;
 
 export const OFFLINE_SNAPSHOT: CrewSnapshot = Object.freeze({ online: false, cards: Object.freeze([]), waiting: false });
 
@@ -36,12 +39,16 @@ export interface CrewPoller {
   stop(): void;
   snapshot(): CrewSnapshot;
   subscribe(listener: CrewListener): () => void;
+  /** Retry the offline status check every 2 s for 30 s (after the Crew app was launched). No effect online. */
+  boost(): void;
 }
 
 export interface CrewPollerDeps {
   readonly client: Pick<GatewayClient, "status" | "slots">;
   readonly timer: Pick<PollTimer, "setTimeout" | "clearTimeout">;
   readonly logger: Logger;
+  /** Default: `Date.now`. */
+  readonly now?: () => number;
 }
 
 const sameCards = (a: readonly CrewCard[], b: readonly CrewCard[]): boolean =>
@@ -52,11 +59,13 @@ const sameSnapshot = (a: CrewSnapshot, b: CrewSnapshot): boolean =>
 
 /** A poller that never starts: the drawer stays Offline (asset build, check-layout, no `kirocrew`). */
 export function createOfflinePoller(): CrewPoller {
-  return { start: () => {}, stop: () => {}, snapshot: () => OFFLINE_SNAPSHOT, subscribe: () => () => {} };
+  return { start: () => {}, stop: () => {}, snapshot: () => OFFLINE_SNAPSHOT, subscribe: () => () => {}, boost: () => {} };
 }
 
 export function createCrewPoller(deps: CrewPollerDeps): CrewPoller {
   const { client, timer, logger } = deps;
+  const now = deps.now ?? Date.now;
+  let fastUntil = 0;
   const listeners = new Set<CrewListener>();
   let snap: CrewSnapshot = OFFLINE_SNAPSHOT;
   let generation = 0;
@@ -94,7 +103,7 @@ export function createCrewPoller(deps: CrewPollerDeps): CrewPoller {
     if (logged !== "offline") logger.info(`crew offline (${reason})`);
     logged = "offline";
     publish(OFFLINE_SNAPSHOT);
-    schedule(g, checkStatus, STATUS_RETRY_MS);
+    schedule(g, checkStatus, now() < fastUntil ? STATUS_FAST_MS : STATUS_RETRY_MS);
   };
 
   async function pollSlots(g: number): Promise<void> {
@@ -144,6 +153,14 @@ export function createCrewPoller(deps: CrewPollerDeps): CrewPoller {
       generation += 1;
       if (handle !== undefined) timer.clearTimeout(handle);
       handle = undefined;
+    },
+    boost() {
+      fastUntil = now() + STATUS_FAST_WINDOW_MS;
+      // Offline with the slow retry pending: replace it with a fast one.
+      if (running && !snap.online && handle !== undefined) {
+        timer.clearTimeout(handle);
+        schedule(generation, checkStatus, STATUS_FAST_MS);
+      }
     },
     snapshot: () => snap,
     subscribe(listener) {
