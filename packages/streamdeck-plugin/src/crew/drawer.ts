@@ -11,7 +11,7 @@
  *   `POST .../stop` through the StopGate (3 s per slot). A hold on an idle
  *   card is not consumed and acts as a press.
  * - Offline: one `offline` card in slot 1, the opener shows the dimmed art
- *   with `offline`, and every press and hold returns `ignored` with no
+ *   with no label, and every press and hold returns `ignored` with no
  *   Gateway call and no `kirocrew` run.
  * - There is no approve, reject, steer or prompt path.
  *
@@ -51,13 +51,10 @@ export const CREW_DRAWER_PAGE: Page = [
 export const CREW_CARD_TICK_MS = 100;
 /** The one card shown while offline: dimmed like a past CLI card, `offline` on the status line. */
 export const OFFLINE_CARD: CardSpec = Object.freeze({ name: "Crew", state: "past", badge: "offline" });
-export const OFFLINE_LABEL = "offline";
 /** Interval of the one-frame offline opener image; one frame, so it is written once. */
 const OFFLINE_FRAME_MS = 1000;
-/** The CLI card `PAST_DIM` layer and status line (card-renderer), repeated here for the opener. */
-const DIM = { fill: "#000000", opacity: 0.45 } as const;
-const STATUS_Y = 114;
-const STATUS_FONT_SIZE = 22;
+/** A heavier dim than the CLI card `PAST_DIM` layer, so the key reads as offline without a label. */
+const DIM = { fill: "#000000", opacity: 0.7 } as const;
 
 const IGNORED: FlowResult = { feedback: "ignored" };
 const OK: FlowResult = { feedback: "ok" };
@@ -77,12 +74,11 @@ export function crewFallbackArt(frameUri: string | undefined): string {
   return svgUri(normalTileSvg(valueLine("Crew", 24, 72, 80), frameUri));
 }
 
-/** The offline opener image (Requirement 1.4): the Crew art under the dim layer with `offline`. */
+/** The offline opener image (Requirement 1.4): the Crew art under a strong dim layer, no label. */
 export function offlineOpenerSvg(artUri: string): string {
   return artSvg(
     artUri,
-    `<rect x="0" y="0" width="144" height="144" fill="${DIM.fill}" fill-opacity="${DIM.opacity}"/>` +
-      valueLine(OFFLINE_LABEL, STATUS_FONT_SIZE, 72, STATUS_Y),
+    `<rect x="0" y="0" width="144" height="144" fill="${DIM.fill}" fill-opacity="${DIM.opacity}"/>`,
   );
 }
 

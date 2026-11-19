@@ -238,7 +238,9 @@ describe("Crew offline (Requirement 1.4)", () => {
     };
     w.drawer.onOpenerShow!(opener);
     expect(frames).toHaveLength(1);
-    expect(Buffer.from(frames[0]!.split(",")[1]!, "base64").toString("utf8")).toContain(">offline<");
+    const offlineSvg = Buffer.from(frames[0]!.split(",")[1]!, "base64").toString("utf8");
+    expect(offlineSvg).not.toContain("offline");
+    expect(offlineSvg).toContain(`fill-opacity="0.7"`);
     const surface = fakeSurface();
     w.drawer.onShow!({ sub: null }, surface);
     // Running animations stop first, before any card is drawn.
