@@ -14,6 +14,7 @@ Built for Kiroween 2026, category Costume Contest. Licensed under Apache-2.0.
 - Home page with drawers. A drawer is a group of related actions, for example snippets, sessions or git.
 - While Kiro works, a working screen replaces any open page or drawer. In Phase 1 only the Stop key stays live. In Phase 2 the Sessions key also stays live, and the Kiro CLI key (0,0) stays live too.
 - CLI work never drives the home working screen, the ghost or Stats (29ae31d). The Kiro CLI key (0,0) stays live on the working screen (owner decision 2026-11-18) and pulses while a CLI approval is pending; that pulse is the only CLI effect there.
+- The Kiro Crew key (2,0) also stays live on the working screen (owner decision 2026-11-19), like the CLI key: it always shows its opener image (normal, dimmed offline, or approval pulse). A press opens the Crew drawer, BACK returns to the working screen, and WORK_END closes the drawer and returns home.
 - When Kiro finishes, the deck returns to the home page.
 - The ghost mood animation plays as a full-deck scene.
 

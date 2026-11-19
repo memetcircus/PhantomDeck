@@ -138,25 +138,22 @@ describe("Crew poll loop (Requirement 2.4)", () => {
   });
 });
 
-describe("Crew approval blink (Requirement 1.3)", () => {
-  it("raises the crew alert while a visible row waits for approval, also with the drawer closed", async () => {
+describe("Crew key live on the working screen", () => {
+  it("raises the crew alert at start and keeps it through approval changes", async () => {
     const w = world();
     w.state.rows = [row("a"), row("bot", { mode: "member", pending_approval: true })];
     w.handle.start();
     await flush();
-    expect(w.setAlert).not.toHaveBeenCalled();
+    expect(w.setAlert).toHaveBeenCalledWith(CREW_DRAWER, true);
     w.state.rows = [row("a", { pending_approval: true })];
     await vi.advanceTimersByTimeAsync(SLOTS_POLL_MS);
-    expect(w.setAlert).toHaveBeenLastCalledWith(CREW_DRAWER, true);
     w.state.rows = [row("a")];
     await vi.advanceTimersByTimeAsync(SLOTS_POLL_MS);
-    expect(w.setAlert).toHaveBeenLastCalledWith(CREW_DRAWER, false);
-    // Only the crew drawer alert: the Kiro CLI opener is not touched.
-    expect(w.setAlert.mock.calls.every(([d]) => d === CREW_DRAWER)).toBe(true);
+    // Never switched off, and only the crew drawer is touched (the Kiro CLI opener is not).
+    expect(w.setAlert.mock.calls.every(([d, on]) => d === CREW_DRAWER && on === true)).toBe(true);
     w.handle.stop();
   });
 });
-
 describe("Crew cards: press and Hold_Stop (Requirements 3.4, 3.5)", () => {
   it("a press runs kirocrew open <slot_key> and keeps the drawer open", async () => {
     const w = world();

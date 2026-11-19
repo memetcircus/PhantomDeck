@@ -90,8 +90,8 @@ export function installCrewDrawer(deps: CrewDrawerDeps): CrewDrawerHandle {
   const pulse = createApprovalPulse({
     watcher: poller,
     frames: () => (pulseUris ??= pulseFrames(artUri(), frameUri()).map(svgUri)),
-    // The core makes (2,0) live on the working screen only while a Crew approval waits.
-    alert: (on) => deps.host.setAlert(CREW_DRAWER, on),
+    // The opener is always live on the working screen (see `start`), so a waiting change only plays or stops the pulse.
+    alert: () => deps.host.setAlert(CREW_DRAWER, true),
   });
   let offline: string | undefined;
   const opener = createCrewOpener({ poller, pulse, offlineImage: () => (offline ??= svgUri(offlineOpenerSvg(artUri()))) });
@@ -109,7 +109,11 @@ export function installCrewDrawer(deps: CrewDrawerDeps): CrewDrawerHandle {
     }),
   );
   return {
-    start: () => poller.start(),
+    start: () => {
+      // Like the Kiro CLI key: (2,0) stays live on the working screen at all times (owner decision 2026-11-19).
+      deps.host.setAlert(CREW_DRAWER, true);
+      poller.start();
+    },
     stop: () => poller.stop(),
     poller,
   };
