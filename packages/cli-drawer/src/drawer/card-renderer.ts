@@ -152,6 +152,9 @@ export interface CardSpec {
 /** Date badge line: bold white, centered, in the empty band between the frame top (y 21) and the name (cap top about y 48). */
 export const DATE_BADGE_Y = 40;
 export const DATE_BADGE_FONT_SIZE = 16;
+/** Crew cards (`dateBadge` set): name baseline centred between the badge (bottom y 40) and the status text (cap top about y 98), and the working strip below it. */
+export const CREW_NAME_Y = 80;
+export const CREW_STRIP_Y = 88;
 
 /** Prebuilt frames of one card. Frame 0 is the resting frame. */
 export interface CardFrames {
@@ -200,9 +203,9 @@ function statePeriod(state: CardState): number {
 }
 
 /** Layers of the state at tick `t`: below the name (`under`) and above the status line (`over`). */
-function stateLayers(state: CardState, t: number): { under: string; over: string } {
+function stateLayers(state: CardState, t: number, stripY: number = CARD_STRIP_Y): { under: string; over: string } {
   if (state === "waiting") return { under: blinkLayer(Math.floor(t / BLINK_TICKS) % 2), over: "" };
-  if (state === "working") return { under: "", over: stripLayer(t % STRIP_FRAMES, CARD_STRIP_Y) };
+  if (state === "working") return { under: "", over: stripLayer(t % STRIP_FRAMES, stripY) };
   if (state === "past") {
     return { under: `<rect x="0" y="0" width="144" height="144" fill="${PAST_DIM.fill}" fill-opacity="${PAST_DIM.opacity}"/>`, over: "" };
   }
@@ -210,16 +213,17 @@ function stateLayers(state: CardState, t: number): { under: string; over: string
 }
 
 /** Name layers: one centered static line, or the marquee layers for a wide name (R10.3). */
-function nameLayers(name: string): string[] {
-  if (nameFits(name)) return [valueLine(name, NAME_FONT_SIZE, 72, NAME_Y)];
-  return marqueeLayers(name, NAME_FONT_SIZE, NAME_Y);
+function nameLayers(name: string, y: number = NAME_Y): string[] {
+  if (nameFits(name)) return [valueLine(name, NAME_FONT_SIZE, 72, y)];
+  return marqueeLayers(name, NAME_FONT_SIZE, y);
 }
 
 /** Builds the frames of one card. `frameUri` is the bone frame PNG data URI (R10.1). */
 export function buildCardFrames(spec: CardSpec, frameUri: string | undefined): CardFrames {
   const status = statusLayer(spec.state, spec.badge);
   const period = statePeriod(spec.state);
-  const names = nameLayers(spec.name);
+  const crew = spec.dateBadge !== undefined;
+  const names = nameLayers(spec.name, crew ? CREW_NAME_Y : NAME_Y);
   const date = spec.dateBadge === undefined || spec.dateBadge === "" ? "" : valueLine(spec.dateBadge, DATE_BADGE_FONT_SIZE, 72, DATE_BADGE_Y);
   const bg = bgLayer(spec.bg ?? (spec.state === "past" ? PAST_BG : LIVE_BG));
   // Pad with resting frames up to a multiple of the period, so every tick
@@ -228,7 +232,7 @@ export function buildCardFrames(spec: CardSpec, frameUri: string | undefined): C
   const layers = [...Array.from({ length: length - names.length }, () => names[0]!), ...names];
   const bySvg = new Map<string, string>();
   const frames = layers.map((name, t) => {
-    const { under, over } = stateLayers(spec.state, t);
+    const { under, over } = stateLayers(spec.state, t, crew ? CREW_STRIP_Y : CARD_STRIP_Y);
     // Layers: background, state fill, name, status, strip, then the bone frame on top (normalTileSvg draws it last).
     const body = bg + under + date + name + status + over;
     let svg = bySvg.get(body);

@@ -12,6 +12,8 @@ import {
   WAITING_FONT_SIZE,
   STATUS_Y,
   NAME_Y,
+  CREW_NAME_Y,
+  CREW_STRIP_Y,
   LIVE_BG,
   PAST_BG,
   IDLE_LABEL,
@@ -390,5 +392,19 @@ describe("optional dateBadge and bg (Crew cards)", () => {
     const r = createCardRenderer({ frameUri: () => FRAME_URI });
     expect(r.frames(spec)).not.toBe(r.frames({ name: "task", state: "working" }));
     expect(r.frames(spec)).toBe(r.frames({ ...spec }));
+  });
+  it("centres the name between the date badge and the status text, for static and scrolling names", () => {
+    for (const name of ["task", "a very long session title that scrolls"]) {
+      const spec: CardSpec = { name, state: "working", dateBadge: "Nov 7" };
+      const frames = buildCardFrames(spec, FRAME_URI).frames;
+      expect(frames.some((f) => f.includes(`y="${CREW_NAME_Y}.0"`))).toBe(true);
+      for (const f of frames) expect(f).not.toContain(`y="${NAME_Y}.0"`);
+    }
+    expect(CREW_NAME_Y).toBe(80);
+    const gapAbove = CREW_NAME_Y - 28 * 0.72 - 40;
+    const gapBelow = STATUS_Y - STATUS_FONT_SIZE * 0.72 - CREW_NAME_Y;
+    expect(Math.abs(gapAbove - gapBelow)).toBeLessThanOrEqual(3);
+    expect(CREW_STRIP_Y).toBeGreaterThan(CREW_NAME_Y);
+    expect(CREW_STRIP_Y + 6).toBeLessThan(STATUS_Y - STATUS_FONT_SIZE * 0.75);
   });
 });
