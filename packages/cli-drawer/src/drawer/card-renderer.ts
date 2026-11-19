@@ -143,7 +143,15 @@ export interface CardSpec {
   readonly state: CardState;
   /** Time badge of a `past` card (`timeBadge`); ignored for live states. */
   readonly badge?: string;
+  /** Optional small title line at the top (Crew cards: the activity date). Absent: nothing is drawn. */
+  readonly dateBadge?: string;
+  /** Optional background gradient. Absent: `LIVE_BG` (`PAST_BG` for a past card). */
+  readonly bg?: Gradient;
 }
+
+/** Date badge line: bold white, centered, in the empty band between the frame top (y 21) and the name (cap top about y 48). */
+export const DATE_BADGE_Y = 40;
+export const DATE_BADGE_FONT_SIZE = 16;
 
 /** Prebuilt frames of one card. Frame 0 is the resting frame. */
 export interface CardFrames {
@@ -212,6 +220,8 @@ export function buildCardFrames(spec: CardSpec, frameUri: string | undefined): C
   const status = statusLayer(spec.state, spec.badge);
   const period = statePeriod(spec.state);
   const names = nameLayers(spec.name);
+  const date = spec.dateBadge === undefined || spec.dateBadge === "" ? "" : valueLine(spec.dateBadge, DATE_BADGE_FONT_SIZE, 72, DATE_BADGE_Y);
+  const bg = bgLayer(spec.bg ?? (spec.state === "past" ? PAST_BG : LIVE_BG));
   // Pad with resting frames up to a multiple of the period, so every tick
   // `t mod length` lands on the state phase `t mod period`.
   const length = Math.ceil(names.length / period) * period;
@@ -220,7 +230,7 @@ export function buildCardFrames(spec: CardSpec, frameUri: string | undefined): C
   const frames = layers.map((name, t) => {
     const { under, over } = stateLayers(spec.state, t);
     // Layers: background, state fill, name, status, strip, then the bone frame on top (normalTileSvg draws it last).
-    const body = bgLayer(spec.state === "past" ? PAST_BG : LIVE_BG) + under + name + status + over;
+    const body = bg + under + date + name + status + over;
     let svg = bySvg.get(body);
     if (svg === undefined) {
       svg = normalTileSvg(body, frameUri);
@@ -402,7 +412,8 @@ export interface CardRenderer {
 
 /** The cache key of a card: state, name and, for a past card, its badge. */
 export function cardKey(spec: CardSpec): string {
-  return spec.state === "past" ? `${spec.state}\u0000${spec.name}\u0000${spec.badge ?? ""}` : `${spec.state}\u0000${spec.name}`;
+  const base = spec.state === "past" ? `${spec.state}\u0000${spec.name}\u0000${spec.badge ?? ""}` : `${spec.state}\u0000${spec.name}`;
+  return spec.dateBadge === undefined && spec.bg === undefined ? base : `${base}\u0000${spec.dateBadge ?? ""}\u0000${spec.bg?.join(",") ?? ""}`;
 }
 
 /** Card renderer with frames cached per `(name, state, badge)`; a tick picks a prebuilt frame and builds no SVG. */

@@ -271,7 +271,7 @@ describe("crewCards", () => {
     expect(crewCards(rows)).toEqual([
       { slotKey: "c", name: "Ask", state: "waiting" },
       { slotKey: "a", name: "Ship it", state: "working" },
-      { slotKey: "b", name: "Crew", state: "idle" },
+      { slotKey: "b", name: "Crew", state: "idle", activityMs: Date.parse("2026-11-18T00:00:00Z") },
     ]);
   });
 });

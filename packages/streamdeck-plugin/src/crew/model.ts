@@ -32,6 +32,8 @@ export interface CrewCard {
   readonly slotKey: string;
   readonly name: string;
   readonly state: CrewCardState;
+  /** Activity time in ms (the sort key); absent when the row has none. */
+  readonly activityMs?: number;
 }
 
 export interface CrewSnapshot {
@@ -179,7 +181,44 @@ export function crewCards(rows: readonly SlotRow[]): CrewCard[] {
     slotKey: r.key,
     name: crewCardName(r.title),
     state: crewState(r),
+    ...(r.activityMs === undefined ? {} : { activityMs: r.activityMs }),
   }));
+}
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
+/** Local calendar day of a time as `YYYY-MM-DD`, or null for a missing or invalid time. */
+export function dayKey(ms: number | undefined): string | null {
+  if (ms === undefined || !Number.isFinite(ms)) return null;
+  const d = new Date(ms);
+  if (Number.isNaN(d.getTime())) return null;
+  const p = (n: number): string => String(n).padStart(2, "0");
+  return `${String(d.getFullYear()).padStart(4, "0")}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+/** Short English month and local day, like the Crew app sidebar (`Nov 7`). Empty for a missing time. */
+export function dateBadge(ms: number | undefined): string {
+  if (dayKey(ms) === null) return "";
+  const d = new Date(ms!);
+  return `${MONTHS[d.getMonth()]} ${d.getDate()}`;
+}
+/**
+ * Dark Halloween card backgrounds `[top, bottom]`, cycled by day rank. No orange or red, so the
+ * approval blink and the STOPPED flash stay clear; all dark enough for bold white text.
+ */
+export const DAY_PALETTE: readonly (readonly [string, string])[] = [
+  ["#3b1a5e", "#14061f"], // violet
+  ["#0f5a4f", "#04201b"], // teal
+  ["#27399e", "#0a1033"], // indigo
+  ["#7a1d6a", "#260620"], // plum
+  ["#4a5a14", "#171d05"], // slime green
+  ["#1b5e7a", "#06222e"], // steel cyan
+];
+/**
+ * Palette index per card: distinct local days among the cards, newest day first, take
+ * the palette in order (cycling). Same day, same index. A card without a time gets null.
+ */
+export function dayColorIndexes(times: readonly (number | undefined)[]): (number | null)[] {
+  const keys = times.map(dayKey);
+  const days = [...new Set(keys.filter((k): k is string => k !== null))].sort().reverse();
+  return keys.map((k) => (k === null ? null : days.indexOf(k) % DAY_PALETTE.length));
 }
 
 export type CrewStopRefusal = "not-active" | "cooldown";

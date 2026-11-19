@@ -366,3 +366,29 @@ describe("card sizes, positions and backgrounds", () => {
     expect(LIVE_BG).not.toEqual(PAST_BG);
   });
 });
+describe("optional dateBadge and bg (Crew cards)", () => {
+  it("leaves CLI card output byte-identical when neither is set", async () => {
+    const { createHash } = await import("node:crypto");
+    const h = createHash("sha256");
+    for (const state of ["idle", "working", "waiting", "past"] as const) {
+      for (const name of ["short", "a very long session title that scrolls"]) {
+        const spec: CardSpec = { name, state, ...(state === "past" ? { badge: "2h" } : {}) };
+        for (const f of buildCardFrames(spec, FRAME_URI).frames) h.update(f);
+      }
+    }
+    // Hash of the frames before the optional fields existed.
+    expect(h.digest("hex")).toBe("efde7bd5affcdcc8ab5d7e8f22956512cc69028dc62945e3123228f644c27f9f");
+  });
+
+  it("draws the date line and the gradient, and keys the cache on them", () => {
+    const bg = ["#0f5a4f", "#04201b"] as const;
+    const spec: CardSpec = { name: "task", state: "working", dateBadge: "Nov 7", bg };
+    for (const f of buildCardFrames(spec, FRAME_URI).frames) {
+      expect(f).toContain(">Nov 7</text>");
+      expect(f).toContain('stop-color="#0f5a4f"');
+    }
+    const r = createCardRenderer({ frameUri: () => FRAME_URI });
+    expect(r.frames(spec)).not.toBe(r.frames({ name: "task", state: "working" }));
+    expect(r.frames(spec)).toBe(r.frames({ ...spec }));
+  });
+});

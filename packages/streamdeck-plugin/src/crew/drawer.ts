@@ -33,7 +33,7 @@ import {
 import { HOLD_MS, type ApprovalPulse, type CardRenderer, type CardSpec } from "@phantomdeck/cli-drawer";
 import type { CrewCommands } from "./commands";
 import type { GatewayClient } from "./gateway-client";
-import { CREW_CARD_COUNT, createStopGate, type CrewCard, type StopGate } from "./model";
+import { CREW_CARD_COUNT, DAY_PALETTE, createStopGate, dateBadge, dayColorIndexes, type CrewCard, type StopGate } from "./model";
 import type { CrewPoller } from "./poller";
 
 export const CREW_DRAWER = "crew" as const;
@@ -90,14 +90,23 @@ type PollerView = Pick<CrewPoller, "snapshot" | "subscribe">;
 
 /** What each slot shows: the card, the offline card in slot 1, or nothing. */
 export function slotSpecs(snapshot: ReturnType<CrewPoller["snapshot"]>): (CardSpec | null)[] {
+  const colors = dayColorIndexes(snapshot.cards.map((c) => c.activityMs));
   return CREW_SLOT_IDS.map((_, i) => {
     if (!snapshot.online) return i === 0 ? OFFLINE_CARD : null;
     const card = snapshot.cards[i];
-    return card === undefined ? null : { name: card.name, state: card.state };
+    if (card === undefined) return null;
+    const badge = dateBadge(card.activityMs);
+    const color = colors[i];
+    return {
+      name: card.name,
+      state: card.state,
+      ...(badge === "" ? {} : { dateBadge: badge }),
+      ...(color == null ? {} : { bg: DAY_PALETTE[color]! }),
+    };
   });
 }
 
-const specKey = (spec: CardSpec | null): string => (spec === null ? "" : `${spec.state}\u0000${spec.name}\u0000${spec.badge ?? ""}`);
+const specKey = (spec: CardSpec | null): string => (spec === null ? "" : `${spec.state}\u0000${spec.name}\u0000${spec.badge ?? ""}\u0000${spec.dateBadge ?? ""}\u0000${spec.bg?.join(",") ?? ""}`);
 
 export interface CrewSlotView {
   show(surface: KeySurface): void;

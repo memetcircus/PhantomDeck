@@ -227,6 +227,6 @@ export {
   voiceRecSvg,
   tangentFrames,
 } from "./drawer/card-renderer";
-export type { CardFrames, CardRenderer, CardRendererOptions, CardSpec } from "./drawer/card-renderer";
+export type { CardFrames, CardRenderer, CardRendererOptions, CardSpec, Gradient } from "./drawer/card-renderer";
 export { CARD_TICK_MS, EMPTY_SLOT_IMAGE, createSlotView } from "./drawer/slot-view";
 export type { SlotView, SlotViewOptions, SlotWatcher } from "./drawer/slot-view";

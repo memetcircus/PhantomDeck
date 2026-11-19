@@ -45,7 +45,7 @@ export interface CrewPollerDeps {
 }
 
 const sameCards = (a: readonly CrewCard[], b: readonly CrewCard[]): boolean =>
-  a.length === b.length && a.every((c, i) => c.slotKey === b[i]!.slotKey && c.name === b[i]!.name && c.state === b[i]!.state);
+  a.length === b.length && a.every((c, i) => c.slotKey === b[i]!.slotKey && c.name === b[i]!.name && c.state === b[i]!.state && c.activityMs === b[i]!.activityMs);
 
 const sameSnapshot = (a: CrewSnapshot, b: CrewSnapshot): boolean =>
   a.online === b.online && a.waiting === b.waiting && sameCards(a.cards, b.cards);
