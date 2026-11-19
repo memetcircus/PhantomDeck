@@ -4,7 +4,7 @@ A Halloween-themed Elgato Stream Deck plugin for macOS. It turns a classic 15-ke
 
 Built for Kiroween 2026, category Costume Contest.
 
-> Work in progress. The [Sessions drawer](#sessions-drawer), the [Stats drawer](#stats-drawer) and the [Kiro CLI drawer](#kiro-cli-drawer) are built and were checked on the deck. Open checks are marked where they apply.
+> Work in progress. The [Sessions drawer](#sessions-drawer), the [Stats drawer](#stats-drawer) and the [Kiro CLI drawer](#kiro-cli-drawer) are built and were checked on the deck. The [Kiro Crew drawer](#kiro-crew-drawer) is built and waits for its deck check. Open checks are marked where they apply.
 
 ## Requirements
 
@@ -13,6 +13,24 @@ Built for Kiroween 2026, category Costume Contest.
 - Kiro IDE. The Cmd+L focus step was checked on Kiro 1.4.86 and 1.4.178, and the Sessions shortcuts on 1.4.178 (see [Chat focus](#chat-focus) and [Sessions drawer](#sessions-drawer)). The installed version on 2026-11-18 is 1.4.215, where these checks were not repeated.
 - Node.js to build the plugin. The manifest declares Node.js 24 for the plugin runtime. The Node.js version for building is still open in the spec.
 - ffmpeg, only if you use Phone Rec for videos.
+
+## Home page
+
+| Row \ Column | 0 | 1 | 2 | 3 | 4 |
+| --- | --- | --- | --- | --- | --- |
+| 0 | Kiro CLI | Voice | Snippets | Kiro Ops | Sessions |
+| 1 | Term to Chat | Git | Specs | Go! | Ask Kiro |
+| 2 | Kiro Crew | Stats | Rec | Screenshot | Stop |
+
+Kiro CLI, Snippets, Kiro Ops, Sessions, Git, Specs, Kiro Crew, Stats and Rec open drawers. The other keys act at once.
+
+The Snippets drawer holds the snippet keys after BACK, and Struct sits apart from them at row 2, column 4:
+
+| Row \ Column | 0 | 1 | 2 | 3 | 4 |
+| --- | --- | --- | --- | --- | --- |
+| 0 | BACK | Be Honest | Don't Code Yet | Show Options | Explain Why |
+| 1 | Keep Short | No Tests | | | |
+| 2 | | | | | Struct |
 
 ## Stop
 
@@ -280,6 +298,33 @@ The first-run permission prompts were not observed on a fresh permission state. 
 ### CLI settings
 
 PhantomDeck reads `~/.config/phantomdeck/cli.json`. Every field is optional. `preferredTerminal` (`iterm2`, the default, or `terminal`) sets the app for New Session and for resumed past sessions. PhantomDeck stores `lastFolder` itself.
+
+## Kiro Crew drawer
+
+The Kiro Crew key at row 2, column 0 of the home page opens the Kiro Crew drawer. It shows your active Kiro Crew sessions. PhantomDeck reads them from the local Kiro Crew Gateway (`http://localhost:5476`, Kiro Crew 0.12.0 or newer). It signs in with a short-lived ticket from `kirocrew token` and keeps the ticket and cookies in memory only.
+
+| Row \ Column | 0 | 1 | 2 | 3 | 4 |
+| --- | --- | --- | --- | --- | --- |
+| 0 | BACK | session 1 | session 2 | session 3 | session 4 |
+| 1 | session 5 | session 6 | session 7 | session 8 | session 9 |
+| 2 | session 10 | session 11 | session 12 | session 13 | session 14 |
+
+What the drawer does:
+
+- It shows up to 14 session cards: sessions waiting for an approval first, then running sessions, then the most recently active ones. A card shows `APPROVE?` and blinks while the session waits for an approval or for your input, and `WORKING` while it runs.
+- The Kiro Crew key pulses while a session waits for an approval, on the home page and on the working screen. On the working screen the key replaces its scene tile only while it pulses. Pressing it then opens the drawer, and BACK returns to the working screen.
+- Press a card to open that session in the Kiro Crew app (`kirocrew open`). The drawer stays open.
+- Hold a `WORKING` or `APPROVE?` card for about 1 second to end that turn. The deck sends one stop request to the Gateway and the card flashes `STOPPED`. It sends at most one request per session every 3 seconds. A hold on an idle card acts as a press.
+- PhantomDeck checks the Gateway every 2.5 seconds while the plugin runs, also while the drawer is closed.
+
+What the drawer does not do:
+
+- It never approves, rejects, steers or sends prompts. You answer approvals in the Kiro Crew app.
+- Bot threads are hidden. Crew Bots get no card.
+- Sleeping sessions are not hidden yet, because no field that marks them is known.
+- When the Gateway is unreachable or older than 0.12.0, the key and the drawer show `offline`, and card presses and holds do nothing. PhantomDeck tries again every 15 seconds.
+- PhantomDeck looks for `kirocrew` (on PATH, in `~/.local/bin` or in Homebrew) once, when the plugin starts. If you install Kiro Crew later, restart the plugin.
+- Whether a press opens the right session in the Kiro Crew app has not been checked on the deck yet.
 
 ## Known limits
 

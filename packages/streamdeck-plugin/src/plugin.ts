@@ -57,6 +57,8 @@ import { createStopComposition } from "./stop-composition";
 import { createLayoutRenderer } from "./layout-wiring";
 import { createCliPorts, createPluginDrawers, installPluginCliDrawer, lateStore } from "./cli-wiring";
 import { DefaultExecutableResolver } from "./executable-resolver";
+import { installPluginCrewDrawer } from "./crew-wiring";
+import { createExec } from "@phantomdeck/cli-drawer";
 
 /** Interval of the work-state clock tick (R7.6). */
 const TICK_INTERVAL_MS = 5000;
@@ -122,6 +124,19 @@ const cliDrawer = installPluginCliDrawer({
   tangentArtUri: createStatsFrameLoader((path) => readFileSync(path), join(generatedKeysDir(pluginDir), "tanjent.png")),
   // The `kiro_cli` opener art under the Approval_Pulse frames, read once.
   kiroCliArtUri: createStatsFrameLoader((path) => readFileSync(path), join(generatedKeysDir(pluginDir), "kiro_cli.png")),
+});
+// The Crew_Drawer replaces its core stub before the store exists too. Its poller starts after the store.
+const crewDrawer = installPluginCrewDrawer({
+  registry: drawers,
+  host: contributions,
+  logger,
+  timer: nodeTimer,
+  now: () => Date.now(),
+  resolveTool: (name, options) => toolResolver.resolveTool(name, options),
+  exec: createExec(),
+  frameUri: statsFrameUri,
+  // The `kiro_crew` opener art under the approval pulse and the offline image, read once.
+  crewArtUri: createStatsFrameLoader((path) => readFileSync(path), join(generatedKeysDir(pluginDir), "kiro_crew.png")),
 });
 
 const readScene = (path: string): Uint8Array => readFileSync(join(generatedScenesDir(pluginDir), path));
@@ -352,5 +367,8 @@ setInterval(() => store.tick(), TICK_INTERVAL_MS).unref();
 // The CLI watcher starts after the store and the renderer exist and stops when the process exits.
 cliDrawer.start();
 process.once("exit", () => cliDrawer.stop());
+// The Crew poller runs while the plugin runs, also with the drawer closed (Requirement 2.4).
+crewDrawer.start();
+process.once("exit", () => crewDrawer.stop());
 
 void streamDeck.connect();

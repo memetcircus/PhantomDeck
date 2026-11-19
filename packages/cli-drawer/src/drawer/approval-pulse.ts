@@ -18,9 +18,15 @@
  */
 import type { OpenerSurface } from "@phantomdeck/core";
 import { PULSE_FRAME_MS } from "./card-renderer";
-import type { CliWatcher } from "./watcher";
-
-export type PulseWatcher = Pick<CliWatcher, "snapshot" | "subscribe">;
+/**
+ * The watcher part the pulse reads: only the `waiting` flag and its changes.
+ * The `CliWatcher` fits, and so does any other poller with the same shape
+ * (the plugin's Crew poller).
+ */
+export interface PulseWatcher {
+  snapshot(): { readonly waiting: boolean };
+  subscribe(listener: (change: { readonly snapshot: { readonly waiting: boolean }; readonly waitingChanged: boolean }) => void): () => void;
+}
 
 export interface ApprovalPulseDeps {
   watcher: PulseWatcher;

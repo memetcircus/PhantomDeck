@@ -21,6 +21,7 @@ import {
   processIsAlive,
 } from "@phantomdeck/cli-drawer";
 import type { CliDrawerDeps, CliDrawerHandle, CliDrawerPorts } from "@phantomdeck/cli-drawer";
+import { CREW_DRAWER, installCrewDrawer } from "./crew-wiring";
 
 /** A fresh registry over the shipped layout. `iconsDir` holds the `<art>.png` files the validation checks. */
 export function createPluginDrawers(iconsDir: string): DrawerRegistry {
@@ -113,6 +114,9 @@ export interface PluginLayout {
  */
 export function pluginLayout(iconsDir: string): PluginLayout {
   const registry = createPluginDrawers(iconsDir);
-  installCliDrawer(inertDeps(registry, createSilentLogger()));
-  return { layout: registry.freeze(), contributedDrawers: [CLI_DRAWER] };
+  const inert = inertDeps(registry, createSilentLogger());
+  installCliDrawer(inert);
+  // No exec port: the Crew_Drawer is Offline and makes no Gateway call.
+  installCrewDrawer({ registry, host: inert.host, logger: inert.logger, timer: inert.timer, now: inert.now, resolveTool: inert.resolveTool });
+  return { layout: registry.freeze(), contributedDrawers: [CLI_DRAWER, CREW_DRAWER] };
 }
