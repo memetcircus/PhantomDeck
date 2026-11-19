@@ -12,6 +12,6 @@ PhantomDeck is judged partly on how thoroughly it uses Kiro. While building it, 
 
 - Custom agents and Kiro powers: use them only if they earn their place during the build (for example a design-language reviewer agent for icons). If used, journal them.
 
-Out of scope on purpose: Windows, Kiro Crew. Do not add them.
+Out of scope on purpose: Windows. Do not add it. Kiro Crew is in scope only as the Crew sessions drawer (owner decision 2026-11-19, spec crew-sessions-drawer).
 
 MCP is allowed only as a development tool that helps Kiro build PhantomDeck (it must not become a product feature). Custom agents and powers are used only if they earn their place.
