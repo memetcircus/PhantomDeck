@@ -81,7 +81,8 @@ describe("Feature: crew-sessions-drawer, Property 2: State mapping", () => {
   });
 });
 
-const rank = (r: SlotRow): [number, number, number, number, string] => [
+const rank = (r: SlotRow): [number, number, number, number, number, string] => [
+  r.pending_approval ? 0 : r.running ? 1 : 2,
   isSleeping(r, NOW) ? 1 : 0,
   r.pinned ? 0 : 1,
   r.activityMs === undefined ? 1 : 0,

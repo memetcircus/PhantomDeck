@@ -149,7 +149,13 @@ export function crewAlert(rows: readonly SlotRow[]): boolean {
   return visibleRows(rows).some((r) => r.pending_approval);
 }
 
+/** 0 pending approval, 1 running (the `working` state), 2 the rest. */
+function group(r: SlotRow): number {
+  return r.pending_approval ? 0 : r.running ? 1 : 2;
+}
+
 function compareRows(a: SlotRow, b: SlotRow, nowMs: number): number {
+  if (group(a) !== group(b)) return group(a) - group(b);
   const sa = isSleeping(a, nowMs);
   if (sa !== isSleeping(b, nowMs)) return sa ? 1 : -1;
   if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
@@ -165,9 +171,10 @@ function compareRows(a: SlotRow, b: SlotRow, nowMs: number): number {
   return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
 }
 /**
- * Requirement 3.3 (changed, see spec-deviations): the Crew app's sidebar order.
- * Awake rows before sleeping ones, pinned first, then activity time descending
- * (missing last), then `key` ascending. At most 14 rows. Approval no longer sorts first.
+ * Requirement 3.3 (changed, see spec-deviations): pending approval rows first, then
+ * running rows, then the Crew app's sidebar order for each group and the rest: awake
+ * before sleeping, pinned first, activity time descending (missing last), then `key`
+ * ascending. `needs_input` alone gets no group. At most 14 rows.
  */
 export function orderCards(rows: readonly SlotRow[], nowMs: number = Date.now()): SlotRow[] {
   return [...rows].sort((a, b) => compareRows(a, b, nowMs)).slice(0, CREW_CARD_COUNT);

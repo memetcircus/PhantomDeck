@@ -113,7 +113,7 @@ describe("Crew poll loop (Requirement 2.4)", () => {
     await vi.advanceTimersByTimeAsync(SLOTS_POLL_MS * 4);
     expect(w.count("GET", "/api/chat/slots")).toBe(6);
     expect(w.count("GET", /^\/api\/chat\/slots\/./)).toBe(0);
-    expect(w.handle.poller.snapshot().cards.map((c) => c.slotKey)).toEqual(["a", "b"]);
+    expect(w.handle.poller.snapshot().cards.map((c) => c.slotKey)).toEqual(["b", "a"]);
     w.handle.stop();
     await vi.advanceTimersByTimeAsync(SLOTS_POLL_MS * 4);
     expect(w.count("GET", "/api/chat/slots")).toBe(6);

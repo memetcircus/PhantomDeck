@@ -311,7 +311,7 @@ The Kiro Crew key at row 2, column 0 of the home page opens the Kiro Crew drawer
 
 What the drawer does:
 
-- It shows up to 14 session cards: sessions in the order of the Kiro Crew sidebar (pinned first, then the most recently active; sessions untouched for over 7 days, which the app calls sleeping, come last). A card shows `APPROVE?` and blinks while the session waits for an approval or for your input, and `WORKING` while it runs.
+- It shows up to 14 session cards: sessions waiting for an approval first, then running sessions, then the order of the Kiro Crew sidebar (pinned first, then the most recently active; sessions untouched for over 7 days, which the app calls sleeping, come last). A card shows `APPROVE?` and blinks while the session waits for an approval or for your input, and `WORKING` while it runs.
 - The Kiro Crew key pulses while a session waits for an approval, on the home page and on the working screen. On the working screen the key replaces its scene tile only while it pulses. Pressing it then opens the drawer, and BACK returns to the working screen.
 - Press a card to open that session in the Kiro Crew app (`kirocrew open`). The drawer stays open.
 - Hold a `WORKING` or `APPROVE?` card for about 1 second to end that turn. The deck sends one stop request to the Gateway and the card flashes `STOPPED`. It sends at most one request per session every 3 seconds. A hold on an idle card acts as a press.

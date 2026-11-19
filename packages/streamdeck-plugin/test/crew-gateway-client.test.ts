@@ -252,7 +252,7 @@ describe("crewCards", () => {
     ])!;
     expect(rows.map((r) => r.activityMs)).toEqual([Date.parse("2026-11-07T11:18:40Z"), Date.parse("2026-11-06T00:00:00Z"), Date.parse("2026-10-07T09:56:22+03:00"), undefined]);
   });
-  it("orders newest first, with sleeping rows (older than 7 days, not busy) after awake ones", () => {
+  it("orders busy rows first, then newest first, with sleeping rows (older than 7 days, not busy) after awake ones", () => {
     const now = Date.parse("2026-11-19T12:00:00Z");
     const base = { running: false, needs_input: false, pending_approval: false };
     const rows = parseSlotList([
@@ -261,7 +261,7 @@ describe("crewCards", () => {
       { key: "new", ...base, last_ts: "2026-11-18T00:00:00Z" },
       { key: "newer", ...base, last_ts: "2026-11-19T00:00:00Z" },
     ])!;
-    expect(crewCards(rows, now).map((c) => c.slotKey)).toEqual(["newer", "new", "old-busy", "old"]);
+    expect(crewCards(rows, now).map((c) => c.slotKey)).toEqual(["old-busy", "newer", "new", "old"]);
   });
   it("hides Bot threads and names untitled rows Crew", () => {
     const rows = parseSlotList([
@@ -271,9 +271,9 @@ describe("crewCards", () => {
       { key: "c", title: "Ask", running: false, needs_input: false, pending_approval: true },
     ])!;
     expect(crewCards(rows, Date.parse("2026-11-19T12:00:00Z"))).toEqual([
-      { slotKey: "b", name: "Crew", state: "idle" },
-      { slotKey: "a", name: "Ship it", state: "working" },
       { slotKey: "c", name: "Ask", state: "waiting" },
+      { slotKey: "a", name: "Ship it", state: "working" },
+      { slotKey: "b", name: "Crew", state: "idle" },
     ]);
   });
 });
