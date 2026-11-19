@@ -32,6 +32,11 @@ export interface GatewayClient {
   status(): Promise<GatewayResult<{ version: string }>>;
   /** `GET /api/chat/slots`, parsed to the read fields. */
   slots(): Promise<GatewayResult<readonly SlotRow[]>>;
+  /**
+   * `POST /api/chat/slots` with the body `{"name": name}` (Grid's `CreateSlot`). The value is the
+   * response `key` when it is a string, else undefined. The caller validates the key.
+   */
+  createSlot(name: string): Promise<GatewayResult<string | undefined>>;
   /** `POST /api/chat/slots/<slotKey>/stop` with no body. An invalid key is `bad-response` with no request. */
   stop(slotKey: string): Promise<GatewayResult<void>>;
 }
@@ -167,7 +172,7 @@ export function createGatewayClient(deps: GatewayClientDeps): GatewayClient {
     return session;
   };
 
-  const api = async (method: "GET" | "POST", path: string): Promise<GatewayResult<Response>> => {
+  const api = async (method: "GET" | "POST", path: string, body?: string): Promise<GatewayResult<Response>> => {
     let reminted = false;
     for (;;) {
       if (cookies.size === 0) {
@@ -176,7 +181,12 @@ export function createGatewayClient(deps: GatewayClientDeps): GatewayClient {
       }
       const raw = await send(path, {
         method,
-        headers: { Origin: GATEWAY_ORIGIN, Cookie: cookieHeader(path) },
+        headers: {
+          Origin: GATEWAY_ORIGIN,
+          Cookie: cookieHeader(path),
+          ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+        },
+        ...(body === undefined ? {} : { body }),
         redirect: "manual",
       });
       if (raw.kind === "offline") return { ok: false, reason: "offline" };
@@ -221,6 +231,13 @@ export function createGatewayClient(deps: GatewayClientDeps): GatewayClient {
       const rows = parseSlotList(await json(r.value));
       if (rows === null) return { ok: false, reason: "bad-response" };
       return { ok: true, value: rows };
+    },
+    async createSlot(name) {
+      const r = await api("POST", "/api/chat/slots", JSON.stringify({ name }));
+      if (!r.ok) return r;
+      const body = await json(r.value);
+      const key = body !== null && typeof body === "object" ? (body as Record<string, unknown>).key : undefined;
+      return { ok: true, value: typeof key === "string" ? key : undefined };
     },
     async stop(slotKey) {
       if (!isSlotKey(slotKey)) return { ok: false, reason: "bad-response" };

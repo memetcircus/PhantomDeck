@@ -2,8 +2,8 @@
  * Pure Crew_Drawer logic (crew-sessions-drawer design "Pure functions"). No I/O.
  *
  * The deck reads only a few fields of a `GET /api/chat/slots` row. Everything
- * else (`messages`, `last_message`, ...) is dropped by `parseSlotRow`, so no
- * session text beyond the title reaches the deck.
+ * else (`last_message`, ...) is dropped by `parseSlotRow`, and `messages` is
+ * reduced to its count, so no session text beyond the title reaches the deck.
  */
 import { inCooldown } from "@phantomdeck/cli-drawer";
 
@@ -24,6 +24,10 @@ export interface SlotRow {
   readonly pinned?: boolean;
   /** Sub-agents of the row run or wait (such a row never sleeps). */
   readonly subagents?: boolean;
+  /** The row's orchestrator is running (such a row is not an empty new session). */
+  readonly orchestrating?: boolean;
+  /** Number of messages of the row (`messages` array length, else `messages` or `total` as a number). Never the text. */
+  readonly messageCount?: number;
 }
 
 export type CrewCardState = "waiting" | "working" | "idle";
@@ -42,8 +46,8 @@ export interface CrewSnapshot {
   readonly waiting: boolean;
 }
 
-/** Card slots of the Crew_Drawer (BACK at index 0, cards at 1 to 14). */
-export const CREW_CARD_COUNT = 14;
+/** Card slots of the Crew_Drawer (BACK at index 0, New Session at 1, cards at 2 to 14). */
+export const CREW_CARD_COUNT = 13;
 
 /** Card name when a row has no usable title. */
 export const CREW_NAME_FALLBACK = "Crew";
@@ -94,6 +98,8 @@ export function parseSlotRow(raw: unknown): SlotRow | null {
     activityMs?: number;
     pinned?: boolean;
     subagents?: boolean;
+    orchestrating?: boolean;
+    messageCount?: number;
   } = { key: r.key, running: r.running, needs_input: r.needs_input, pending_approval: r.pending_approval };
   if (typeof r.title === "string") row.title = r.title;
   if (typeof r.mode === "string") row.mode = r.mode;
@@ -104,6 +110,9 @@ export function parseSlotRow(raw: unknown): SlotRow | null {
     break;
   }
   if (r.pinned === true) row.pinned = true;
+  if (r.orchestrating === true) row.orchestrating = true;
+  const count = Array.isArray(r.messages) ? r.messages.length : typeof r.messages === "number" ? r.messages : r.total;
+  if (typeof count === "number" && Number.isFinite(count)) row.messageCount = count;
   if (numPositive(r.subagents_running) || numPositive(r.subagents_queued)) row.subagents = true;
   return row;
 }
@@ -183,6 +192,30 @@ export function crewCards(rows: readonly SlotRow[]): CrewCard[] {
     state: crewState(r),
     ...(r.activityMs === undefined ? {} : { activityMs: r.activityMs }),
   }));
+}
+/** Title the Gateway gives a slot until its first message. */
+export const NEW_SESSION_TITLE = "New Session...";
+/**
+ * The key of the first unused slot (Grid's `IsEmptyNewSession`): the untouched default
+ * title, not running, not orchestrating, no pending approval and no messages.
+ * Bot threads and rows with an invalid key are never picked.
+ */
+export function findEmptySession(rows: readonly SlotRow[]): string | undefined {
+  return visibleRows(rows).find(
+    (r) =>
+      isSlotKey(r.key) &&
+      r.title === NEW_SESSION_TITLE &&
+      !r.running &&
+      r.orchestrating !== true &&
+      !r.pending_approval &&
+      (r.messageCount ?? 0) === 0,
+  )?.key;
+}
+/** `phantomdeck-yyMMdd-HHmmss` in local time, the name of a created slot. */
+export function newSessionName(ms: number): string {
+  const d = new Date(ms);
+  const p = (n: number): string => String(n).padStart(2, "0");
+  return `phantomdeck-${p(d.getFullYear() % 100)}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
 }
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
 /** Local calendar day of a time as `YYYY-MM-DD`, or null for a missing or invalid time. */

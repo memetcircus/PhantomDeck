@@ -87,7 +87,7 @@ const newer = (a: SlotRow, b: SlotRow): number =>
   (b.activityMs ?? -1) - (a.activityMs ?? -1) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
 describe("Feature: crew-sessions-drawer, Property 3: Ordering and cap", () => {
   /** **Validates: Requirements 3.3** */
-  it("puts approval rows, then running rows, then only the 6 newest other rows; at most 14; input order does not matter", () => {
+  it("puts approval rows, then running rows, then only the 6 newest other rows; at most 13; input order does not matter", () => {
     fc.assert(
       fc.property(
         uniqueRowsArb.chain((rows) => fc.tuple(fc.constant(rows), fc.shuffledSubarray(rows, { minLength: rows.length }))),

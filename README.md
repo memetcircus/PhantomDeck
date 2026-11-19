@@ -305,21 +305,22 @@ The Kiro Crew key at row 2, column 0 of the home page opens the Kiro Crew drawer
 
 | Row \ Column | 0 | 1 | 2 | 3 | 4 |
 | --- | --- | --- | --- | --- | --- |
-| 0 | BACK | session 1 | session 2 | session 3 | session 4 |
-| 1 | session 5 | session 6 | session 7 | session 8 | session 9 |
-| 2 | session 10 | session 11 | session 12 | session 13 | session 14 |
+| 0 | BACK | New Session | session 1 | session 2 | session 3 |
+| 1 | session 4 | session 5 | session 6 | session 7 | session 8 |
+| 2 | session 9 | session 10 | session 11 | session 12 | session 13 |
 
 What the drawer does:
 
-- It shows up to 14 session cards: sessions waiting for an approval first, then running sessions, then only the 6 most recently active of the other sessions (pinned ones first among those). A card shows `APPROVE?` and blinks while the session waits for an approval or for your input, and `WORKING` while it runs.
+- It shows up to 13 session cards: sessions waiting for an approval first, then running sessions, then only the 6 most recently active of the other sessions (pinned ones first among those). A card shows `APPROVE?` and blinks while the session waits for an approval or for your input, and `WORKING` while it runs.
 - The Kiro Crew key pulses while a session waits for an approval, on the home page and on the working screen. On the working screen the key always replaces its scene tile, dimmed while offline, so you can open the drawer while the IDE works. Pressing it opens the drawer, and BACK returns to the working screen. When the IDE turn ends, the deck returns home and closes the drawer.
 - Press a card to open that session in the Kiro Crew app (`kirocrew open`). The drawer stays open.
+- The New Session key creates or reuses an empty Crew session and opens it in the Kiro Crew app. It reuses a session that still has the title `New Session...`, no messages and no running work. Otherwise it creates one named `phantomdeck-<date>-<time>`. A second press within 3 seconds is ignored, and the key is dimmed and does nothing while offline. The deck sends no message to the new session.
 - Hold a `WORKING` or `APPROVE?` card for about 1 second to end that turn. The deck sends one stop request to the Gateway and the card flashes `STOPPED`. It sends at most one request per session every 3 seconds. A hold on an idle card acts as a press.
 - PhantomDeck checks the Gateway every 2.5 seconds while the plugin runs, also while the drawer is closed.
 
 What the drawer does not do:
 
-- It never approves, rejects, steers or sends prompts. You answer approvals in the Kiro Crew app.
+- It never sends messages, approves, rejects or steers. You answer approvals in the Kiro Crew app.
 - Bot threads are hidden. Crew Bots get no card.
 - The Kiro Crew app's own sidebar also uses unread and open state that the deck cannot read, so the two lists can differ. The approval blink still reads every session that is not a Bot, even ones the drawer does not show.
 - When the Gateway is unreachable or older than 0.12.0, the key shows dimmed with no label and the drawer shows `offline`, and card presses and holds do nothing. PhantomDeck tries again every 15 seconds.

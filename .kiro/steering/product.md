@@ -73,7 +73,7 @@ The phases follow the "Delivery phases" section of `.kiro/specs/phantomdeck-core
 ## Scope
 
 - In scope: macOS, Kiro IDE, Kiro CLI, and the classic MK.2.
-- In scope since 2026-11-19 (owner decision): Kiro Crew, limited to the Crew sessions drawer (spec `crew-sessions-drawer`): it shows active Crew sessions, blinks on approval and stops a turn on hold. It never approves, rejects or sends prompts. Crew Bots are not shown.
+- In scope since 2026-11-19 (owner decision): Kiro Crew, limited to the Crew sessions drawer (spec `crew-sessions-drawer`): it shows active Crew sessions, blinks on approval, stops a turn on hold and has a New Session key that creates or reuses an empty session and opens it. It never sends messages, approves, rejects or steers. Crew Bots are not shown.
 - Out of scope on purpose: Windows. MCP is out of scope for the product itself; a development-only capture MCP lives in tools/deck-capture-mcp.
 
 ## Specs

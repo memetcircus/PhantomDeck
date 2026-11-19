@@ -268,9 +268,11 @@ describe("Crew layout and plugin wiring", () => {
   });
 
   it("crew code has no approve, reject, steer or prompt path", () => {
-    const files = ["crew-wiring.ts", "crew/drawer.ts", "crew/poller.ts", "crew/gateway-client.ts", "crew/commands.ts"];
+    const files = ["crew-wiring.ts", "crew/drawer.ts", "crew/poller.ts", "crew/gateway-client.ts", "crew/commands.ts", "crew/new-session.ts"];
     for (const f of files) {
       const text = readFileSync(join(SRC, f), "utf8");
+      // Only /api/chat/slots (list, create) and /api/chat/slots/<key>/stop may appear; never POST /api/chat.
+      expect(text, f).not.toMatch(/\/api\/chat(?!\/slots)/);
       expect(text, f).not.toMatch(/\/(approve|reject|steer|prompt|messages|send)\b/i);
     }
   });

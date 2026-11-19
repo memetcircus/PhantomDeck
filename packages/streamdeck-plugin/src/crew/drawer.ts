@@ -2,7 +2,9 @@
  * The Crew_Drawer contribution (crew-sessions-drawer Requirements 1.3, 1.4,
  * 3.1 to 3.5; design "CrewDrawer contribution", "Approval pulse", "Offline rendering").
  *
- * - Page: BACK at index 0, `crew.slot-1` to `crew.slot-14` at 1 to 14.
+ * - Page: BACK at index 0, New Session at 1 (0,1), `crew.slot-1` to `crew.slot-13` at 2 to 14.
+ * - New Session (online only) reuses an empty Crew session or creates one,
+ *   then runs `kirocrew open` (see `new-session.ts`). Dimmed and inert offline.
  * - Cards are drawn with the cli-drawer card renderer from the poller
  *   snapshot. Each poll redraws only the slots whose card changed.
  * - A press (key-up, not a consumed hold) runs `kirocrew open <slot_key>`.
@@ -13,7 +15,7 @@
  * - Offline: one `offline` card in slot 1, the opener shows the dimmed art
  *   with no label, and every press and hold returns `ignored` with no
  *   Gateway call and no `kirocrew` run.
- * - There is no approve, reject, steer or prompt path.
+ * - There is no approve, reject, steer or prompt path (the only POSTs are create and stop).
  *
  * Card names may be session titles, so nothing here logs them.
  */
@@ -39,11 +41,13 @@ import type { CrewPoller } from "./poller";
 export const CREW_DRAWER = "crew" as const;
 
 export const crewSlotKeyId = (n: number): string => `crew.slot-${n}`;
+export const CREW_NEW_SESSION_ID = "crew.new-session" as const;
 export const CREW_SLOT_IDS: readonly string[] = Array.from({ length: CREW_CARD_COUNT }, (_, i) => crewSlotKeyId(i + 1));
 
-/** BACK at (0,0), then 14 card slots row by row. Every key ships in phase 2. */
+/** BACK at (0,0), New Session at (0,1), then 13 card slots row by row. Every key ships in phase 2. */
 export const CREW_DRAWER_PAGE: Page = [
   { ...back(CREW_DRAWER), availableFrom: 2 },
+  custom(CREW_NEW_SESSION_ID, "New Session", { art: "new_session", phase: 2 }),
   ...CREW_SLOT_IDS.map((id, i) => custom(id, `Crew ${i + 1}`, { phase: 2 })),
 ];
 
@@ -70,8 +74,8 @@ const artSvg = (artUri: string, overlay: string): string =>
   `</svg>`;
 
 /** The generated Crew opener tile, used when the `kiro_crew` art is missing. */
-export function crewFallbackArt(frameUri: string | undefined): string {
-  return svgUri(normalTileSvg(valueLine("Crew", 24, 72, 80), frameUri));
+export function crewFallbackArt(frameUri: string | undefined, label = "Crew"): string {
+  return svgUri(normalTileSvg(valueLine(label, 24, 72, 80), frameUri));
 }
 
 /** The offline opener image (Requirement 1.4): the Crew art under a strong dim layer, no label. */
@@ -112,7 +116,13 @@ export interface CrewSlotView {
   imageFor(keyId: string): string | undefined;
 }
 
-export function createCrewSlotView(opts: { poller: PollerView; renderer: CardRenderer; intervalMs?: number }): CrewSlotView {
+export function createCrewSlotView(opts: {
+  poller: PollerView;
+  renderer: CardRenderer;
+  intervalMs?: number;
+  /** The `new_session` art as a data URI; the New Session key is drawn dimmed from it while offline. */
+  newSessionArt?: () => string;
+}): CrewSlotView {
   const { poller, renderer } = opts;
   const intervalMs = opts.intervalMs ?? CREW_CARD_TICK_MS;
   const index = new Map(CREW_SLOT_IDS.map((id, i) => [id, i]));
@@ -123,6 +133,13 @@ export function createCrewSlotView(opts: { poller: PollerView; renderer: CardRen
   let current: (readonly string[] | null)[] = [];
   let flashes: (object | undefined)[] = [];
   const stopped: (string | undefined)[] = [];
+  let drawnOnline: boolean | undefined;
+  let dimmedArt: string | undefined;
+  const newSessionImage = (online: boolean): string | undefined => {
+    const art = opts.newSessionArt?.();
+    if (art === undefined) return undefined;
+    return online ? art : (dimmedArt ??= svgUri(offlineOpenerSvg(art)));
+  };
   const stoppedUri = (phase: number): string => (stopped[phase] ??= svgUri(renderer.stoppedFrame(phase)));
 
   const framesOf = (spec: CardSpec): readonly string[] => {
@@ -151,6 +168,12 @@ export function createCrewSlotView(opts: { poller: PollerView; renderer: CardRen
     frames[Number.isFinite(tick) && tick > 0 ? Math.floor(tick) % frames.length : 0]!;
 
   function draw(target: KeySurface): void {
+    const online = poller.snapshot().online;
+    if (drawnOnline !== online) {
+      drawnOnline = online;
+      const image = newSessionImage(online);
+      if (image !== undefined) target.setImage(CREW_NEW_SESSION_ID, image);
+    }
     slotSpecs(poller.snapshot()).forEach((spec, i) => {
       const keyId = CREW_SLOT_IDS[i]!;
       const key = specKey(spec);
@@ -178,6 +201,7 @@ export function createCrewSlotView(opts: { poller: PollerView; renderer: CardRen
     drawn = [];
     current = [];
     flashes = [];
+    drawnOnline = undefined;
     target?.stop();
   }
 
@@ -213,6 +237,7 @@ export function createCrewSlotView(opts: { poller: PollerView; renderer: CardRen
       });
     },
     imageFor(keyId) {
+      if (keyId === CREW_NEW_SESSION_ID) return newSessionImage(poller.snapshot().online);
       const i = index.get(keyId);
       if (i === undefined) return undefined;
       const spec = slotSpecs(poller.snapshot())[i];
@@ -274,6 +299,8 @@ export interface CrewDrawerHandlers {
   /** Absent: presses are ignored (asset build, check-layout). */
   readonly client?: Pick<GatewayClient, "stop">;
   readonly commands?: CrewCommands;
+  /** The New Session flow. Absent: the key is ignored (asset build, check-layout). */
+  readonly newSession?: { run(): Promise<FlowResult> };
   readonly now: () => number;
   readonly logger: Logger;
   /** Default: a fresh StopGate. */
@@ -304,7 +331,7 @@ export function createCrewDrawer(h: CrewDrawerHandlers): DrawerContribution {
     drawer: CREW_DRAWER,
     page: CREW_DRAWER_PAGE,
     // BACK is handled by the core; slots have a hold threshold, so the core never calls onPress for them.
-    onPress: () => IGNORED,
+    onPress: (keyId) => (keyId === CREW_NEW_SESSION_ID && h.newSession !== undefined ? h.newSession.run() : IGNORED),
     holdMsFor: (keyId) => (index.has(keyId) ? HOLD_MS : undefined),
     async onHold(keyId) {
       consumed.set(keyId, false);

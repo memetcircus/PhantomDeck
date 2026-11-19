@@ -137,6 +137,8 @@ const crewDrawer = installPluginCrewDrawer({
   frameUri: statsFrameUri,
   // The `kiro_crew` opener art under the approval pulse and the offline image, read once.
   crewArtUri: createStatsFrameLoader((path) => readFileSync(path), join(generatedKeysDir(pluginDir), "kiro_crew.png")),
+  // The `new_session` art of the Crew New Session key, dimmed while offline.
+  newSessionArtUri: createStatsFrameLoader((path) => readFileSync(path), join(generatedKeysDir(pluginDir), "new_session.png")),
 });
 
 const readScene = (path: string): Uint8Array => readFileSync(join(generatedScenesDir(pluginDir), path));

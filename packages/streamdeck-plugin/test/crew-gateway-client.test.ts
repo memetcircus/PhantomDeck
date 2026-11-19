@@ -157,7 +157,7 @@ describe("GatewayClient", () => {
     expect(w.calls).toHaveLength(0);
   });
 
-  it("parses slot rows to the read fields and drops messages", async () => {
+  it("parses slot rows to the read fields and keeps only the message count", async () => {
     const row = {
       key: "s1",
       title: "Fix login",
@@ -173,7 +173,7 @@ describe("GatewayClient", () => {
     const client = createGatewayClient({ kirocrewPath: KIROCREW, exec: w.exec, logger: spyLogger(), fetch: w.fetchFn });
     expect(await client.slots()).toEqual({
       ok: true,
-      value: [{ key: "s1", title: "Fix login", mode: "session", running: true, needs_input: false, pending_approval: false }],
+      value: [{ key: "s1", title: "Fix login", mode: "session", running: true, needs_input: false, pending_approval: false, messageCount: 1 }],
     });
   });
 

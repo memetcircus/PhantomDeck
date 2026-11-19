@@ -23,6 +23,7 @@ import {
   crewFallbackArt,
   offlineOpenerSvg,
 } from "./crew/drawer";
+import { createNewSessionFlow } from "./crew/new-session";
 import { createGatewayClient, type FetchFn } from "./crew/gateway-client";
 import { createCrewPoller, createOfflinePoller, type CrewPoller } from "./crew/poller";
 
@@ -44,6 +45,8 @@ export interface CrewDrawerDeps {
   readonly frameUri?: () => string | undefined;
   /** The built `kiro_crew` opener art (144x144 PNG) as a data URI. */
   readonly crewArtUri?: () => string | undefined;
+  /** The built `new_session` art (144x144 PNG) as a data URI, dimmed on the Crew New Session key while offline. */
+  readonly newSessionArtUri?: () => string | undefined;
   /** Default: `os.homedir()`; `~/.local/bin` is searched for `kirocrew`. */
   readonly home?: string;
 }
@@ -95,7 +98,13 @@ export function installCrewDrawer(deps: CrewDrawerDeps): CrewDrawerHandle {
   });
   let offline: string | undefined;
   const opener = createCrewOpener({ poller, pulse, offlineImage: () => (offline ??= svgUri(offlineOpenerSvg(artUri()))) });
-  const slots = createCrewSlotView({ poller, renderer: createCardRenderer({ frameUri }) });
+  let newArt: string | undefined;
+  const newSessionArt = (): string => (newArt ??= deps.newSessionArtUri?.() ?? crewFallbackArt(frameUri(), "New"));
+  const slots = createCrewSlotView({ poller, renderer: createCardRenderer({ frameUri }), newSessionArt });
+  const newSession =
+    client === undefined || commands === undefined
+      ? undefined
+      : createNewSessionFlow({ poller, client, commands, now: deps.now, logger: deps.logger });
 
   deps.registry.contributeDrawer(
     createCrewDrawer({
@@ -104,6 +113,7 @@ export function installCrewDrawer(deps: CrewDrawerDeps): CrewDrawerHandle {
       opener,
       ...(client === undefined ? {} : { client }),
       ...(commands === undefined ? {} : { commands }),
+      ...(newSession === undefined ? {} : { newSession }),
       now: deps.now,
       logger: deps.logger,
     }),
