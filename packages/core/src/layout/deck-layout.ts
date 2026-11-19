@@ -9,10 +9,21 @@ import type { SessionsActionId, ShortcutDef } from "../catalogue/shortcuts";
  * followed by its keys, and every unused slot is an explicit `empty` key.
  */
 
-/** Fill a drawer: BACK at index 0, the given keys from index 1, empties for the rest. */
-function drawer(id: DrawerId, keys: readonly KeyDef[]): Page {
+/**
+ * Fill a drawer: BACK at index 0, the given keys from index 1, empties for the
+ * rest. `pinned` places a key at a fixed index apart from the others; it must
+ * not collide with BACK or a listed key.
+ */
+function drawer(id: DrawerId, keys: readonly KeyDef[], pinned: Readonly<Record<number, KeyDef>> = {}): Page {
   const page: KeyDef[] = [back(id), ...keys];
   while (page.length < 15) page.push(empty(`${id}.empty-${page.length}`));
+  for (const [at, key] of Object.entries(pinned)) {
+    const index = Number(at);
+    if (!Number.isInteger(index) || index <= keys.length || index >= 15) {
+      throw new Error(`pinned key ${key.id} at ${at} collides or is out of range in drawer ${id}`);
+    }
+    page[index] = key;
+  }
   return page;
 }
 
@@ -44,13 +55,13 @@ export const LAYOUT: Layout = {
     opener("home.ops", "Kiro Ops", "ops", { art: "kiro_ops" }),
     opener("home.sessions", "Sessions", "sessions", { art: "sessions", phase: 2, excludeFromAnimation: true }),
     // Row 1
-    action("home.struct", "Struct", "struct", { art: "struct" }),
+    action("home.term-to-chat", "Term to Chat", "term-to-chat", { art: "term_to_chat" }),
     opener("home.git", "Git", "git", { art: "git" }),
     opener("home.specs", "Specs", "specs", { art: "specs" }),
     action("home.go", "Go!", "go", { art: "go" }),
     action("home.ask-kiro", "Ask Kiro", "ask-kiro", { art: "ask_kiro" }),
     // Row 2
-    action("home.term-to-chat", "Term to Chat", "term-to-chat", { art: "term_to_chat" }),
+    opener("home.crew", "Kiro Crew", "crew", { art: "kiro_crew", ...PHASE_2 }),
     opener("home.stats", "Stats", "stats", { art: "stats", ...PHASE_2 }),
     opener("home.rec", "Rec", "rec", { art: "rec" }),
     action("home.screenshot", "Screenshot", "screenshot", { art: "screenshot" }),
@@ -64,7 +75,10 @@ export const LAYOUT: Layout = {
       action("snippets.explain-why", "Explain Why", "snippet.explain-why", { art: "explain_why" }),
       action("snippets.keep-short", "Keep Short", "snippet.keep-short", { art: "keep_short" }),
       action("snippets.no-tests", "No Tests", "snippet.no-tests", { art: "no_tests" }),
-    ]),
+    ], {
+      // Row 2, col 4: Struct sits apart from the snippet keys.
+      14: action("snippets.struct", "Struct", "struct", { art: "struct" }),
+    }),
     ops: drawer("ops", [
       action("ops.criticize", "Criticize", "ops.criticize", { art: "criticize" }),
       action("ops.refactor", "Refactor", "ops.refactor", { art: "refactor" }),
@@ -116,6 +130,8 @@ export const LAYOUT: Layout = {
     // Stub for phantomdeck-cli, replaced through DrawerRegistry.contribute (R27).
     // It has no action id, so it is an `empty` key that carries a label.
     "kiro-cli": drawer("kiro-cli", [{ ...empty("kiro-cli.stub"), label: "Kiro CLI", availableFrom: 2 }]),
+    // Stub for the Crew sessions drawer, replaced by the plugin's contribution.
+    crew: drawer("crew", [{ ...empty("crew.stub"), label: "Kiro Crew", availableFrom: 2 }]),
   },
   // Sub-pages exist only inside contributed drawers (phantomdeck-cli X6).
   subPages: {},

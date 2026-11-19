@@ -22,6 +22,7 @@ export const DRAWER_IDS = [
   "specs",
   "stats",
   "kiro-cli",
+  "crew",
 ] as const;
 export type DrawerId = (typeof DRAWER_IDS)[number];
 

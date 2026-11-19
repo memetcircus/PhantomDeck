@@ -18,7 +18,7 @@ describe("LY-1: the real layout validates", () => {
     expect(validateLayout(LAYOUT, { iconsDir: ICONS_DIR, flowIds: ACTION_IDS })).toEqual([]);
   });
 
-  it("declares all eight drawers and 15 keys per page", () => {
+  it("declares all nine drawers and 15 keys per page", () => {
     expect(Object.keys(LAYOUT.drawers).sort()).toEqual([...DRAWER_IDS].sort());
     expect(LAYOUT.home).toHaveLength(15);
     for (const d of DRAWER_IDS) expect(LAYOUT.drawers[d]).toHaveLength(15);
@@ -29,8 +29,8 @@ describe("positions match the requirement tables (R1.5)", () => {
   it("home page", () => {
     expect(grid(LAYOUT.home)).toEqual([
       ["Kiro CLI", "Voice", "Snippets", "Kiro Ops", "Sessions"],
-      ["Struct", "Git", "Specs", "Go!", "Ask Kiro"],
-      ["Term to Chat", "Stats", "Rec", "Screenshot", "Stop"],
+      ["Term to Chat", "Git", "Specs", "Go!", "Ask Kiro"],
+      ["Kiro Crew", "Stats", "Rec", "Screenshot", "Stop"],
     ]);
   });
 
@@ -43,6 +43,7 @@ describe("positions match the requirement tables (R1.5)", () => {
       ["Sessions", "sessions"],
       ["Git", "git"],
       ["Specs", "specs"],
+      ["Kiro Crew", "crew"],
       ["Stats", "stats"],
       ["Rec", "rec"],
     ]);
@@ -50,7 +51,7 @@ describe("positions match the requirement tables (R1.5)", () => {
 
   const B = "Back";
   const expected: Record<string, string[][]> = {
-    snippets: [[B, "Be Honest", "Don't Code Yet", "Show Options", "Explain Why"], ["Keep Short", "No Tests", ".", ".", "."], [".", ".", ".", ".", "."]],
+    snippets: [[B, "Be Honest", "Don't Code Yet", "Show Options", "Explain Why"], ["Keep Short", "No Tests", ".", ".", "."], [".", ".", ".", ".", "Struct"]],
     ops: [[B, "Criticize", "Refactor", "Write Tests", "Explain"], ["Fix Bug", "Optimize", "Review", "Document", "Simplify"], [".", ".", ".", ".", "."]],
     rec: [[B, "Screen Rec", "Phone Rec", ".", "."], [".", ".", ".", ".", "."], [".", ".", ".", ".", "."]],
     git: [[B, "Commit", "Review Changes", "PR Description", "Resolve Conflicts"], ["Git Status", "Git Diff", "Git Log", ".", "."], [".", ".", ".", ".", "."]],
@@ -59,6 +60,7 @@ describe("positions match the requirement tables (R1.5)", () => {
     stats: [[B, "Context %", "Media count", "Credits this session", "Model"], [".", ".", ".", ".", "."], [".", ".", ".", ".", "."]],
     // The stub key carries a label but is not a plain empty tile.
     "kiro-cli": [[B, "Kiro CLI", ".", ".", "."], [".", ".", ".", ".", "."], [".", ".", ".", ".", "."]],
+    crew: [[B, "Kiro Crew", ".", ".", "."], [".", ".", ".", ".", "."], [".", ".", ".", ".", "."]],
   };
 
   for (const [id, rows] of Object.entries(expected)) {
@@ -76,12 +78,13 @@ describe("positions match the requirement tables (R1.5)", () => {
     expect(excluded).toEqual([["home", 4, "Sessions"], ["home", 14, "Stop"]]);
   });
 
-  it("uses availableFrom 2 for Sessions, Stats and Kiro CLI content, and 1 for the rest of Phase 1", () => {
+  it("uses availableFrom 2 for Sessions, Stats, Kiro CLI and Kiro Crew content, and 1 for the rest of Phase 1", () => {
     const phase2 = (page: Page) => page.filter((k) => k.availableFrom === 2).map((k) => k.label);
-    expect(phase2(LAYOUT.home)).toEqual(["Kiro CLI", "Sessions", "Stats"]);
+    expect(phase2(LAYOUT.home)).toEqual(["Kiro CLI", "Sessions", "Kiro Crew", "Stats"]);
     expect(phase2(LAYOUT.drawers.sessions)).toEqual(["New Session", "Previous Tab", "Next Tab", "Close Session", "Find in Chat"]);
     expect(phase2(LAYOUT.drawers.stats)).toHaveLength(4);
     expect(phase2(LAYOUT.drawers["kiro-cli"])).toEqual(["Kiro CLI"]);
+    expect(phase2(LAYOUT.drawers.crew)).toEqual(["Kiro Crew"]);
     for (const d of ["snippets", "ops", "rec", "git", "specs"] as const) expect(phase2(LAYOUT.drawers[d])).toEqual([]);
   });
 });
@@ -95,7 +98,7 @@ describe("art versus placeholders match R3 (R3.7)", () => {
     const withArt = pages.flatMap(([p, page]) => page.filter((k) => k.art !== undefined).map((k) => `${p}:${k.label}=${k.art}`));
     const backs = DRAWER_IDS.map((d) => `${d}:Back=back`);
     const rest = [
-      "home:Screenshot=screenshot", "home:Struct=struct", "home:Go!=go", "home:Ask Kiro=ask_kiro", "home:Term to Chat=term_to_chat", "home:Stop=stop",
+      "home:Screenshot=screenshot", "snippets:Struct=struct", "home:Kiro Crew=kiro_crew", "home:Go!=go", "home:Ask Kiro=ask_kiro", "home:Term to Chat=term_to_chat", "home:Stop=stop",
       "home:Voice=voice", "home:Snippets=snippets", "home:Kiro Ops=kiro_ops", "home:Sessions=sessions", "home:Git=git",
       "home:Specs=specs", "home:Stats=stats", "home:Rec=rec", "home:Kiro CLI=kiro_cli",
       "snippets:Be Honest=be_honest", "snippets:Don't Code Yet=dont_code_yet", "snippets:Show Options=show_options",
@@ -118,6 +121,7 @@ describe("art versus placeholders match R3 (R3.7)", () => {
     expect([...placeholders].sort()).toEqual(
       [
         "kiro-cli:Kiro CLI",
+        "crew:Kiro Crew",
       ].sort(),
     );
   });

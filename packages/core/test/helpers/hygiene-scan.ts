@@ -161,7 +161,7 @@ export function scanFocusShortcuts(root: string): FocusShortcutViolation[] {
 export interface CliReferenceViolation {
   file: string;
   line: number;
-  rule: "acp" | "kiro-cli" | "approval" | "acp-method" | "cli-process";
+  rule: "acp" | "kiro-cli" | "approval" | "acp-method" | "cli-process" | "crew";
   text: string;
 }
 
@@ -174,6 +174,9 @@ const CLI_RULES: Array<{ rule: CliReferenceViolation["rule"]; re: RegExp }> = [
   { rule: "approval", re: /approv/i },
   // ACP method and permission names.
   { rule: "acp-method", re: /request_permission|session\/(?:cancel|prompt|new|load)|allow_once|reject_once/ },
+  // Kiro Crew Gateway code belongs to the plugin, never to core: the
+  // `kirocrew` binary, the Gateway port and its chat API (crew-sessions-drawer).
+  { rule: "crew", re: /kirocrew|\b5476\b|\/api\/chat/i },
 ];
 
 /**

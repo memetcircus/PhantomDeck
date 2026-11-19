@@ -158,8 +158,11 @@ describe("live Ask Kiro integration", () => {
     };
     const slot = createSlot(store, runner);
 
-    slot.onWillAppear(slotEvent("struct", { row: 1, column: 0 }, feedback) as never);
-    slot.onKeyDown(slotEvent("struct", { row: 1, column: 0 }, feedback) as never);
+    // Struct lives in the Snippets drawer at row 2, col 4 (crew-sessions-drawer R1.1).
+    store.press({ row: 0, col: 2 });
+    expect(store.getSnapshot().router).toEqual({ mode: "idle", drawer: "snippets" });
+    slot.onWillAppear(slotEvent("struct", { row: 2, column: 4 }, feedback) as never);
+    slot.onKeyDown(slotEvent("struct", { row: 2, column: 4 }, feedback) as never);
     await settleAction();
 
     expect(composition.catalogue.get("struct")).toBeDefined();
