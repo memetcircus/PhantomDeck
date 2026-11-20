@@ -33,28 +33,164 @@ Positions are written (row, column), counted from 0 at the top left. Bold keys o
 | Position | Key | What it does |
 | :---: | :--- | :--- |
 | (0, 0) | **Kiro CLI** | Opens the [Kiro CLI drawer](#kiro-cli-drawer). Stays live on the working screen and pulses while a CLI session waits for an approval. |
-| (0, 1) | Voice | Focuses the Kiro chat and sends the dictation shortcut (Control+Option+D by default). Shows a notification if the shortcut is not set up or no microphone is found. |
+| (0, 1) | Voice | Starts macOS dictation into the Kiro chat input (Control+Option+D by default). See [Voice](#voice). |
 | (0, 2) | **Snippets** | Opens the [Snippets drawer](#snippets-drawer). |
 | (0, 3) | **Kiro Ops** | Opens the [Kiro Ops drawer](#kiro-ops-drawer). |
 | (0, 4) | **Sessions** | Opens the [Sessions drawer](#sessions-drawer). Stays live on the working screen and pulses while an IDE session waits for an approval. |
-| (1, 0) | Term to Chat | Sends Kiro's terminal-to-chat shortcut (Cmd+Shift+R), removes the phrase Kiro adds in front, and leaves the terminal text in the chat input unsent. |
+| (1, 0) | Term to Chat | Puts the selected Kiro terminal text into the chat input, unsent. See [Term to Chat](#term-to-chat). |
 | (1, 1) | **Git** | Opens the [Git drawer](#git-drawer). |
 | (1, 2) | **Specs** | Opens the [Specs drawer](#specs-drawer). |
 | (1, 3) | Go! | Pastes the prompt "Go!" into the chat and submits it. |
-| (1, 4) | Ask Kiro | Collects selected text into a basket. A press with nothing selected pastes the basket into the Kiro chat without submitting. See below. |
+| (1, 4) | Ask Kiro | Adds the selected text to a basket. A press with nothing selected pastes the basket into the chat. See [Ask Kiro](#ask-kiro). |
 | (2, 0) | **Kiro Crew** | Opens the [Kiro Crew drawer](#kiro-crew-drawer). Stays live on the working screen. |
 | (2, 1) | **Stats** | Opens the [Stats drawer](#stats-drawer). |
 | (2, 2) | **Rec** | Opens the [Rec drawer](#rec-drawer). |
-| (2, 3) | Screenshot | Starts an interactive screen capture, converts it to JPEG and pastes it into the chat as a file reference. Escape cancels. |
+| (2, 3) | Screenshot | Captures part of the screen and pastes it into the chat as a file reference. See [Screenshot](#screenshot). |
 | (2, 4) | Stop | Live on the working screen. Returns the deck to the home page. See [Stop](#stop). |
 
 </div>
 
-Ask Kiro: each press copies the current selection. A non-empty selection is added to the basket. An empty selection with a non-empty basket pastes the basket items, separated by blank lines, after focusing the chat. It does this only while Kiro is the frontmost app. The basket is kept in memory only, and your clipboard is restored afterwards.
+## Using the keys
+
+Steps for the keys that need more than one press. Drawer keys that only submit a fixed prompt are covered by [Prompt keys](#prompt-keys-kiro-ops-git-and-specs).
+
+Most keys that paste into Kiro bring Kiro to the front but do not move the cursor. These keys assume the chat input already has focus, so click into it first: Voice, Go!, Struct, Screenshot, Screen Rec, Phone Rec, the snippet keys, the Git keys, and Check Done, Bugfix Spec and Generate Spec. The Ask Kiro paste, the Kiro Ops keys and the other Specs keys focus the chat themselves with the `chatFocus` setting (Cmd+L by default, see [Chat focus](docs/setup.md#chat-focus)). Every paste flow restores your clipboard afterwards.
+
+### Voice
+
+1. One time: in macOS open System Settings > Keyboard > Dictation and set the Dictation shortcut to Control+Option+D. To use another shortcut, set the same value in macOS and in `dictationShortcut` in `~/.config/phantomdeck/config.json` ([Dictation shortcut](docs/setup.md#dictation-shortcut-voice-key)).
+2. Connect a microphone and click into Kiro's chat input.
+3. Press Voice. The deck brings Kiro to the front and sends the shortcut, so macOS starts dictation.
+4. Speak. macOS types the words into the chat input. Nothing is sent: read the text, then press Return yourself.
+
+You will see a notification if the shortcut is not valid or no microphone is found. The deck sends the shortcut once per press and does not watch dictation. How dictation stops is macOS behaviour: use macOS's own way to end it, for example the shortcut again or Escape. This was not checked on the deck and is not recorded in the acceptance notes.
+
+### Term to Chat
+
+1. In Kiro, select the text in the terminal that you want to send. What Kiro sends when nothing is selected was not checked.
+2. Keep the chat input empty. Kiro must be the frontmost app.
+3. Press Term to Chat. The deck sends Cmd+Shift+R, then selects all the chat input, removes the phrase "Help me with this terminal output" that Kiro adds in front, and pastes the cleaned text back.
+4. Add your question and press Return yourself.
+
+The terminal text lands in the chat input and is not sent. If the input does not start with Kiro's phrase, the key shows an alert and a notification "Kiro terminal text was not found". Because the deck selects all and pastes over the input, text that was already in it is replaced.
+
+### Go! key
+
+1. Click into the chat input.
+2. Press Go!.
+
+The deck pastes "Go!" and presses Return. Text already in the input is sent with it.
+
+### Ask Kiro
+
+1. Select text in any app: the editor, a browser, a terminal. The deck copies the selection with Cmd+C in the frontmost app.
+2. Press Ask Kiro. The selection is added to the basket. You see a checkmark on the key and a notification "Added to basket (1)".
+3. Select another piece of text, in the same or another app, and press Ask Kiro again. The count goes up. The code has no basket size limit.
+4. Switch to Kiro and click into the chat input, with nothing selected.
+5. Press Ask Kiro. The deck focuses the chat and pastes every item in order, separated by blank lines. It shows "Flushed N item(s)" and empties the basket.
+6. Type your question and press Return yourself. The deck never submits.
+
+With an empty selection and an empty basket, the key shows an alert and the notification "Nothing selected". With items in the basket and an empty selection while Kiro is not frontmost, you get "Switch to Kiro first" and the basket is kept. If the paste fails, the items go back into the basket. The basket lives in memory only, so restarting the plugin empties it. If you press with the editor focused and nothing selected, Kiro may copy the current line, which would add that line (untested). The first deck check of this key was blocked, see [Known limits](#known-limits).
+
+### Screenshot
+
+1. Click into the chat input.
+2. Press Screenshot. The macOS crosshair appears (`screencapture -i`). The Screen Recording permission is needed.
+3. Drag to select an area, or press Space and click a window, then release.
+4. The deck converts the image to JPEG (at most 1920 px wide), brings Kiro to the front and pastes it as a file reference. The chat input shows the attachment. Nothing is submitted.
+
+Escape cancels: nothing is pasted and the key shows an alert. The picture is stored in a private temporary folder (`phantomdeck-` plus a random suffix under the system temp directory, not a fixed path) and deleted about 30 seconds after the paste. The flow holds the key busy until then. The clipboard is restored after the paste.
+
+### Struct
+
+1. Type a rough prompt in the chat input. Do not press Return.
+2. Make sure Kiro is the frontmost app and press Struct (in the Snippets drawer).
+3. The deck selects the whole input, copies it, wraps it in a fixed "rewrite this as a clear, structured prompt" instruction and submits that.
+
+Kiro then answers with the rewritten prompt in the chat. The input is not rewritten in place. An empty input gives an alert, and a Kiro that is not in front gives an alert with the notification "Switch to Kiro first".
+
+### Snippet keys
+
+1. Click into the chat input.
+2. Open Snippets and press a key, for example Be Honest.
+3. The instruction is pasted at the cursor, with one space in front. Add your own text and press Return yourself.
+
+Press several snippet keys to combine them. Only Struct submits.
+
+### Prompt keys (Kiro Ops, Git and Specs)
+
+1. Open the drawer and press a key. The deck pastes a one-line prompt and presses Return.
+2. Kiro Ops keys need a saved file open in Kiro's editor. The deck pastes a reference to that file in front of the prompt. With no file open, nothing is sent and a notification explains why.
+3. Git keys and Specs keys attach no file. Bugfix Spec is the exception that does not submit: it pastes a template for you to fill in.
+
+Click into the chat input first for the keys listed at the top of this section. The result shows in the Kiro chat. If the chat input already holds text, the prompt is added to it and the whole input is submitted.
+
+### Stop key
+
+1. While Kiro works, the working screen is up. Press Stop at (2, 4).
+2. The deck returns to the home page and treats the work as idle.
+
+Kiro keeps working: Stop sends no keystroke and cancels nothing. To stop a Kiro CLI turn, hold its card instead ([Kiro CLI keys](#kiro-cli-keys)). Pressing Stop while the deck is idle shows an alert. More in [Stop](#stop).
+
+### Screen Rec
+
+1. Click into the chat input, then open Rec and press Screen Rec.
+2. A dialog asks for a mode: quick (5 frames, 0.5 s apart, about 2 s) or long (10 frames, 0.8 s apart, about 7 s). Cancel the dialog to do nothing.
+3. Do what you want to show on screen while the deck captures the frames. Each frame is a whole-screen capture.
+4. The deck converts the frames to JPEG (at most 1280 px wide) and pastes them one after another as file references. Nothing is submitted.
+
+### Phone Rec
+
+1. One time: set up the iPhone Shortcut ([iPhone Shortcut for Phone Rec](docs/setup.md#iphone-shortcut-for-phone-rec)). Hold Phone Rec for about 0.75 s to show the QR code. `ffmpeg` must be installed.
+2. Click into the chat input, open Rec and press Phone Rec. A notification tells you to run the Shortcut "PhantomDeck Record".
+3. On the iPhone run the Shortcut and record a short clip, then stop recording. It uploads over your local network.
+4. The deck extracts frames from the video and pastes up to 8 of them, spread over the clip, as file references. A photo is pasted as it is. Nothing is submitted.
+
+The deck waits 60 seconds for the upload, then gives up. A second press while it waits or processes shows an alert.
+
+### Sessions keys
+
+1. Click anywhere in Kiro. Open the Sessions drawer.
+2. Press New Session, Previous Tab, Next Tab, Close Session or Find in Chat.
+3. The deck brings Kiro to the front, focuses the chat (Cmd+L by default) and sends the shortcut once.
+
+The drawer stays open, so you can press Next Tab several times. Close Session closes the tab at once with no confirmation.
+
+### Sessions approval jump
+
+1. When a Kiro IDE session waits for a tool approval, the Sessions key pulses, also on the working screen.
+2. Press the Sessions key. The deck focuses the chat and steps tab by tab, by the shortest way round, to the waiting session. It checks after each step that the focus moved.
+3. Approve or reject in Kiro yourself. The deck never answers.
+
+If the jump fails, the drawer opens and the key shows an alert. With no waiting session, a press opens the drawer. No deck check of the jump is recorded.
+
+### Kiro CLI keys
+
+These work on `kiro-cli` sessions you run in iTerm2 or Terminal.app. The deck types only into a tab it has verified.
+
+- **New Session:** press it, choose a folder in the dialog, and a new terminal window opens with `kiro-cli` in that folder. Its card appears after about 15 seconds.
+- **Card press:** a short press on a live card focuses that terminal tab. A press on a dimmed past card resumes that session in a new window. The drawer stays open.
+- **Voice:** press 1 starts recording (`REC`). Speak. Press 2 stops and keeps your text unsent (`SEND`). Press 3 submits it with Enter. If you do not want to send it, do not press a third time.
+- **Model:** press Model, then a model card. The deck types `/model <id>` into the target tab. Up and Down page through the list.
+- **Compact:** types `/compact` and Enter. It compacts at once, with no confirmation.
+- **Tangent:** types `/tangent` and Enter. Press again to leave the tangent.
+- **Hold to stop:** hold a `WORKING` or `APPROVE?` card for about 1 second. The card shows `STOPPED` after one Ctrl+C. A hold on an idle card only focuses the tab.
+
+A command key types into the session of the frontmost terminal tab when that tab runs one live `kiro-cli`. Otherwise it picks the live session with the newest activity and focuses its tab first. Check [What the deck types](#what-the-deck-types) for the safety checks. Approvals are answered in your terminal.
+
+### Kiro Crew keys
+
+1. Press the Kiro Crew key and then a session card to open that session in the Kiro Crew app.
+2. Hold a `WORKING` or `APPROVE?` card for about 1 second to end that turn with one stop request.
+3. Press New Session to create or reuse an empty Crew session and open it.
+4. If Kiro Crew is offline the key is dimmed. Press it to launch the Kiro Crew app, then press it again once it is running.
+
+The deck never sends messages, approves, rejects or steers.
 
 ## Snippets drawer
 
 <p align="center"><img src="docs/media/snippets_submenu.png" width="560" alt="Snippets drawer with prompt snippet keys"></p>
+Steps: [Snippet keys](#snippet-keys) and [Struct](#struct).
 
 The snippet keys insert a short instruction into the chat input and do not submit it, so you can add your own text and press Return yourself. Each paste starts with one space. Struct is the only key here that submits.
 
@@ -70,6 +206,7 @@ The snippet keys insert a short instruction into the chat input and do not submi
 ## Kiro Ops drawer
 
 <p align="center"><img src="docs/media/kiro_ops_submenu.png" width="560" alt="Kiro Ops drawer with nine prompt keys"></p>
+Steps: [Prompt keys](#prompt-keys-kiro-ops-git-and-specs).
 
 Every Ops key submits a one-line prompt about "this file". The deck reads the path of the file in Kiro's active editor from the Kiro window, focuses the chat, pastes a file reference followed by the prompt, then presses Return. With no saved file open, an Ops key sends nothing and shows a notification. Details are in [Chat focus](docs/setup.md#chat-focus).
 
@@ -87,6 +224,7 @@ Every Ops key submits a one-line prompt about "this file". The deck reads the pa
 ## Git drawer
 
 <p align="center"><img src="docs/media/git_submenu.png" width="560" alt="Git drawer with seven prompt keys"></p>
+Steps: [Prompt keys](#prompt-keys-kiro-ops-git-and-specs).
 
 Every Git key submits a prompt to the Kiro chat. None attaches a file. The three read-only keys end with "Do not change anything".
 
@@ -102,6 +240,7 @@ Every Git key submits a prompt to the Kiro chat. None attaches a file. The three
 ## Specs drawer
 
 <p align="center"><img src="docs/media/specs_submenu.png" width="560" alt="Specs drawer with seven spec-driven prompt keys"></p>
+Steps: [Prompt keys](#prompt-keys-kiro-ops-git-and-specs).
 
 Six Specs keys submit a prompt. Bugfix Spec inserts a template and does not submit. None attaches a file.
 
@@ -117,6 +256,7 @@ Six Specs keys submit a prompt. Bugfix Spec inserts a template and does not subm
 ## Rec drawer
 
 <p align="center"><img src="docs/media/rec_submenu.png" width="560" alt="Rec drawer with the Screen Rec and Phone Rec keys"></p>
+Steps: [Screen Rec](#screen-rec) and [Phone Rec](#phone-rec).
 
 Neither key submits. They paste image frames into the chat input.
 
@@ -129,6 +269,7 @@ Every paste flow saves your clipboard first and restores it afterwards. Kiro IDE
 ## Sessions drawer
 
 <p align="center"><img src="docs/media/sessions_submenu.png" width="560" alt="Sessions drawer with five Kiro IDE session shortcut keys"></p>
+Steps: [Sessions keys](#sessions-keys) and [Sessions approval jump](#sessions-approval-jump).
 
 The Sessions key at row 0, column 4 of the home page opens the Sessions drawer. The drawer holds shortcut keys for Kiro IDE chat sessions. It does not list sessions.
 
@@ -165,6 +306,7 @@ The Stats key at row 2, column 1 of the home page shows four values for one Kiro
 ## Kiro CLI drawer
 
 <p align="center"><img src="docs/media/kiro_cli_submenu.png" width="560" alt="Kiro CLI drawer with command keys and session cards"></p>
+Steps: [Kiro CLI keys](#kiro-cli-keys).
 
 The Kiro CLI key at row 0, column 0 of the home page opens the Kiro CLI drawer. The drawer works with the `kiro-cli` sessions you run yourself in iTerm2 or Terminal.app (Model A). It reads the session leases in `~/.kiro/session-leases/` and the session logs in `~/.kiro/sessions/`, and finds each session's tab by its tty. PhantomDeck starts no hidden Kiro session and does not use ACP. You answer approvals and type prompts in your own terminal.
 
@@ -211,6 +353,7 @@ Settings and first-run notes are in [docs/setup.md](docs/setup.md#kiro-cli-drawe
 ## Kiro Crew drawer
 
 <p align="center"><img src="docs/media/kiro_crew_submenu.png" width="560" alt="Kiro Crew drawer with session cards and a New Session key"></p>
+Steps: [Kiro Crew keys](#kiro-crew-keys).
 
 The Kiro Crew key at row 2, column 0 opens a drawer of your active Kiro Crew sessions. PhantomDeck reads them from the local Kiro Crew Gateway (Kiro Crew 0.12.0 or newer), see [Kiro Crew requirements](docs/setup.md#kiro-crew-requirements).
 
