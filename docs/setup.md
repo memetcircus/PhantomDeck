@@ -6,7 +6,7 @@ This page holds the install, build and configuration details. The [README](../RE
 
 - macOS 13 or newer. PhantomDeck runs on macOS only. Windows is not supported.
 - Elgato Stream Deck app and a classic 15-key Stream Deck MK.2. No other device is supported.
-- Kiro IDE. The Cmd+L focus step was checked on Kiro 1.4.86 and 1.4.178, and the Sessions shortcuts on 1.4.178 (see [Chat focus](#chat-focus) and [Sessions drawer](../README.md#sessions-drawer)). The installed version on 2026-11-18 is 1.4.215, where these checks were not repeated.
+- Kiro IDE. The Cmd+L focus step was checked on Kiro 1.4.86 and 1.4.178, and the Sessions shortcuts on 1.4.178 (see [Chat focus](#chat-focus) and [Sessions drawer](../README.md#sessions-drawer)). The installed version on 2026-11-20 is 1.4.236, where only Next Tab and the tab order were checked.
 - Node.js to build the plugin. The manifest declares Node.js 24 for the plugin runtime. The Node.js version for building is still open in the spec.
 - ffmpeg, only if you use Phone Rec for videos.
 
@@ -122,7 +122,7 @@ Restart the Stream Deck app after you install it, so the plugin can find the too
 
 ### iPhone Shortcut for Phone Rec
 
-> Not yet verified on hardware. The Phone Rec check with an iPhone (task 20.3) is still pending. Check each step on your own iPhone.
+> The owner checked Phone Rec on the deck with an iPhone (task 20.3, [phase1-acceptance](spikes/phase1-acceptance.md), 2026-11-13). Check each step on your own iPhone.
 
 1. On the deck, hold the Phone Rec key for 750 ms. PhantomDeck shows a QR code with the Upload URL. The URL contains a secret token, so do not share the code or the URL. The URL uses your Mac's `.local` name when one is available, and a LAN address otherwise.
 2. On the iPhone, scan the QR code and copy the Upload URL into a Shortcut.
@@ -165,7 +165,7 @@ PhantomDeck reads `~/.config/phantomdeck/cli.json`. Every field is optional. `pr
 
 - Kiro Crew 0.12.0 or newer, running locally. PhantomDeck reads sessions from the local Kiro Crew Gateway (`http://localhost:5476`). It signs in with a short-lived ticket from `kirocrew token` and keeps the ticket and cookies in memory only.
 - PhantomDeck looks for the `kirocrew` command (on PATH, in `~/.local/bin` or in Homebrew) once, when the plugin starts. If you install Kiro Crew later, restart the plugin.
-- When the Gateway is unreachable or older than 0.12.0, the Kiro Crew key shows dimmed and the drawer shows `offline`. See the [Kiro Crew drawer](../README.md#kiro-crew-drawer).
+- When the Gateway is unreachable or older than 0.12.0, the Kiro Crew key shows dimmed and a press starts the Kiro Crew app instead of opening the drawer. See the [Kiro Crew drawer](../README.md#kiro-crew-drawer).
 
 ## Development tools
 

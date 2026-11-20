@@ -2,13 +2,8 @@
 
 A Halloween-themed Stream Deck MK.2 control panel for Kiro IDE, Kiro CLI and Kiro Crew on macOS. Built for Kiroween 2026, category Costume Contest.
 
-<p align="center">
-  <img src="docs/media/deck-photo.jpg" width="48%" alt="The physical Stream Deck MK.2 showing the PhantomDeck working screen">
-  <img src="docs/media/working-screen.gif" width="48%" alt="Animation of the working screen: a pumpkin chases a ghost across the keys">
-</p>
+<p align="center"><img src="docs/media/working-screen.gif" width="640" alt="Animation of the working screen on a Stream Deck MK.2: a pumpkin chases a ghost across the 15 keys"></p>
 <p align="center"><em>The working screen on a real MK.2: a pumpkin chases a ghost across the 15 keys while Kiro works.</em></p>
-
-> Work in progress. The [Sessions drawer](#sessions-drawer), the [Stats drawer](#stats-drawer) and the [Kiro CLI drawer](#kiro-cli-drawer) are built and were checked on the deck. The [Kiro Crew drawer](#kiro-crew-drawer) is built and waits for its deck check. Open checks are marked where they apply.
 
 ## Why
 
@@ -28,86 +23,98 @@ The limits are deliberate. The deck has no approve or deny key, and Stop never c
 
 ## Home page
 
-![The PhantomDeck home page in the Stream Deck app](docs/media/main.png)
+<p align="center"><img src="docs/media/main.png" width="560" alt="The PhantomDeck home page in the Stream Deck app, 15 keys in 3 rows"></p>
 
-| Row \ Column | 0 | 1 | 2 | 3 | 4 |
-| --- | --- | --- | --- | --- | --- |
-| 0 | Kiro CLI | Voice | Snippets | Kiro Ops | Sessions |
-| 1 | Term to Chat | Git | Specs | Go! | Ask Kiro |
-| 2 | Kiro Crew | Stats | Rec | Screenshot | Stop |
+<div align="center">
 
-Kiro CLI, Snippets, Kiro Ops, Sessions, Git, Specs, Kiro Crew, Stats and Rec open drawers. The other keys act at once: Voice sends the dictation shortcut, Term to Chat inserts terminal text into the chat without sending it, Go! and Ask Kiro send prompts, Screenshot attaches a screenshot as a file reference and Stop is described [below](#stop). Ask Kiro collects selected text into a basket and sends it when the selection is empty. Every drawer has BACK at row 0, column 0. The key layout lives in [`packages/core/src/layout/deck-layout.ts`](packages/core/src/layout/deck-layout.ts).
+| Row | 0 | 1 | 2 | 3 | 4 |
+| :---: | :---: | :---: | :---: | :---: | :---: |
+| **0** | **Kiro CLI** | Voice | **Snippets** | **Kiro Ops** | **Sessions** |
+| **1** | Term to Chat | **Git** | **Specs** | Go! | Ask Kiro |
+| **2** | **Kiro Crew** | **Stats** | **Rec** | Screenshot | Stop |
+
+</div>
+
+The bold keys (Kiro CLI, Snippets, Kiro Ops, Sessions, Git, Specs, Kiro Crew, Stats and Rec) open drawers. The other keys act at once: Voice sends the dictation shortcut, Term to Chat inserts terminal text into the chat without sending it, Go! and Ask Kiro send prompts, Screenshot attaches a screenshot as a file reference and Stop is described [below](#stop). Ask Kiro collects selected text into a basket and sends it when the selection is empty. Every drawer has BACK at row 0, column 0. The key layout lives in [`packages/core/src/layout/deck-layout.ts`](packages/core/src/layout/deck-layout.ts).
 
 ## Snippets drawer
 
-![Snippets drawer](docs/media/snippets_submenu.png)
+<p align="center"><img src="docs/media/snippets_submenu.png" width="560" alt="Snippets drawer with prompt snippet keys"></p>
 
 Six prompt-snippet keys follow BACK: Be Honest, Don't Code Yet, Show Options, Explain Why, Keep Short and No Tests. Struct sits apart from them at row 2, column 4.
 
-| Row \ Column | 0 | 1 | 2 | 3 | 4 |
-| --- | --- | --- | --- | --- | --- |
-| 0 | BACK | Be Honest | Don't Code Yet | Show Options | Explain Why |
-| 1 | Keep Short | No Tests | | | |
-| 2 | | | | | Struct |
+<div align="center">
+
+| Row | 0 | 1 | 2 | 3 | 4 |
+| :---: | :---: | :---: | :---: | :---: | :---: |
+| **0** | BACK | Be Honest | Don't Code Yet | Show Options | Explain Why |
+| **1** | Keep Short | No Tests | | | |
+| **2** | | | | | Struct |
+
+</div>
 
 ## Kiro Ops drawer
 
-![Kiro Ops drawer](docs/media/kiro_ops_submenu.png)
+<p align="center"><img src="docs/media/kiro_ops_submenu.png" width="560" alt="Kiro Ops drawer with nine prompt keys"></p>
 
 Nine prompt keys: Criticize, Refactor, Write Tests, Explain, Fix Bug, Optimize, Review, Document and Simplify. They attach the file of Kiro's active editor: the deck reads its path from the Kiro window, focuses the chat, pastes a file reference followed by the prompt, then presses Return. With no saved file open, an Ops key sends nothing and shows a notification. Details are in [Chat focus](docs/setup.md#chat-focus).
 
 ## Git drawer
 
-![Git drawer](docs/media/git_submenu.png)
+<p align="center"><img src="docs/media/git_submenu.png" width="560" alt="Git drawer with seven prompt keys"></p>
 
 Seven prompt keys: Commit, Review Changes, PR Description, Resolve Conflicts, Git Status, Git Diff and Git Log.
 
 ## Specs drawer
 
-![Specs drawer](docs/media/specs_submenu.png)
+<p align="center"><img src="docs/media/specs_submenu.png" width="560" alt="Specs drawer with seven spec-driven prompt keys"></p>
 
 Seven prompt keys for spec-driven work: Start Spec, Understand Workspace, Next Task, Update Spec, Check Done, Bugfix Spec and Generate Spec.
 
 ## Rec drawer
 
-![Rec drawer](docs/media/rec_submenu.png)
+<p align="center"><img src="docs/media/rec_submenu.png" width="560" alt="Rec drawer with the Screen Rec and Phone Rec keys"></p>
 
 - **Screen Rec** captures a few frames of the screen, converts them to JPEG and pastes each as a file reference.
-- **Phone Rec** receives a video from an iPhone Shortcut, extracts frames with `ffmpeg` and pastes them. The setup is in [iPhone Shortcut for Phone Rec](docs/setup.md#iphone-shortcut-for-phone-rec) and is not yet verified on hardware.
+- **Phone Rec** receives a video from an iPhone Shortcut, extracts frames with `ffmpeg` and pastes them. The owner checked Phone Rec on the deck with an iPhone ([docs/spikes/phase1-acceptance.md](docs/spikes/phase1-acceptance.md), 2026-11-13). The setup is in [iPhone Shortcut for Phone Rec](docs/setup.md#iphone-shortcut-for-phone-rec).
 
 Every paste flow saves your clipboard first and restores it afterwards. Kiro IDE does not accept raw clipboard images, so the deck pastes file references.
 
 ## Sessions drawer
 
-![Sessions drawer](docs/media/sessions_submenu.png)
+<p align="center"><img src="docs/media/sessions_submenu.png" width="560" alt="Sessions drawer with five Kiro IDE session shortcut keys"></p>
 
 The Sessions key at row 0, column 4 of the home page opens the Sessions drawer. The drawer holds shortcut keys for Kiro IDE chat sessions. It does not list sessions.
 
-| Row \ Column | 0 | 1 | 2 | 3 | 4 |
-| --- | --- | --- | --- | --- | --- |
-| 0 | BACK | New Session | Previous Tab | Next Tab | Close Session |
-| 1 | Find in Chat | | | | |
+<div align="center">
+
+| Row | 0 | 1 | 2 | 3 | 4 |
+| :---: | :---: | :---: | :---: | :---: | :---: |
+| **0** | BACK | New Session | Previous Tab | Next Tab | Close Session |
+| **1** | Find in Chat | | | | |
+
+</div>
 
 Each key activates Kiro, focuses the chat with the [Chat focus](docs/setup.md#chat-focus) step (Cmd+L by default), then presses one Kiro shortcut once: Cmd+T, Cmd+Opt+Left, Cmd+Opt+Right, Cmd+W and Cmd+F.
 
-- The owner checked each shortcut by hand on Kiro 1.4.178 with the chat input focused, and then all five keys on the deck (2026-11-13). The results are in [docs/kiro-shortcut-verification.md](docs/kiro-shortcut-verification.md). Kiro 1.4.215 was not checked.
+- The owner checked each shortcut by hand on Kiro 1.4.178 with the chat input focused, and then all five keys on the deck (2026-11-13). The results are in [docs/kiro-shortcut-verification.md](docs/kiro-shortcut-verification.md). On Kiro 1.4.236 only Next Tab and the tab order were checked (2026-11-20).
 - Close Session closes the tab with one press and no confirmation. New Session attaches no file chip.
 - The Sessions key stays live on the working screen. BACK then returns to the working screen.
-- The Sessions key pulses while any Kiro IDE session waits for a tool approval. The deck never approves or denies. A session that waited longer than 30 minutes with no log activity does not pulse. The pulse is not verified on the deck yet.
-- While a session waits, a press on the Sessions key jumps to that session's tab: the deck focuses the chat, then presses Next Tab or Previous Tab one tab at a time and checks after each press that the focus moved. On any failure it opens the drawer and shows the alert. It sends no other key and never approves anything. The tab order was checked once on Kiro 1.4.236 (see [docs/spikes/phase2-session-tab-signal.md](docs/spikes/phase2-session-tab-signal.md)).
+- The Sessions key pulses while any Kiro IDE session waits for a tool approval. The deck never approves or denies. A session that waited longer than 30 minutes with no log activity does not pulse. No deck check of the pulse is recorded.
+- While a session waits, a press on the Sessions key jumps to that session's tab: the deck focuses the chat, then presses Next Tab or Previous Tab one tab at a time and checks after each press that the focus moved. On any failure it opens the drawer and shows the alert. It sends no other key and never approves anything. The tab order was checked once on Kiro 1.4.236 (see [docs/spikes/phase2-session-tab-signal.md](docs/spikes/phase2-session-tab-signal.md)). No deck check of the jump itself is recorded.
 
 ## Stats drawer
 
-![Stats drawer](docs/media/stats_submenu.png)
+<p align="center"><img src="docs/media/stats_submenu.png" width="560" alt="Stats drawer showing Context, Media, Credits and Model"></p>
 
 The Stats key at row 2, column 1 of the home page shows four values for one Kiro IDE session: Context, Media, Credits and Model. There is no remaining-credits key, because no source for a credit balance was found. The keys draw their values as text on a bone frame at runtime.
 
 - Context is a percentage from `session_metadata` `contextUsage`. Media counts user `images`. Credits sums `usage_summary` items with `unit` `credit` (two decimals below 10, `--` before the first finished turn). Model comes from `session.json`. A value that cannot be read shows `--`. The sources were checked on Kiro 1.4.178 ([docs/spikes/phase2-stats-sources.md](docs/spikes/phase2-stats-sources.md)).
-- Stats shows the working session, else the Kiro tab that has focus (read from undocumented workspace state), else the last hook session, then the newest session on disk. Kiro CLI sessions never drive Stats.
+- Stats shows the working session, else the Kiro tab that has focus (read from undocumented workspace state), else the last hook session, then the newest session on disk. Kiro CLI and Kiro Crew sessions never drive Stats.
 
 ## Kiro CLI drawer
 
-![Kiro CLI drawer](docs/media/kiro_cli_submenu.png)
+<p align="center"><img src="docs/media/kiro_cli_submenu.png" width="560" alt="Kiro CLI drawer with command keys and session cards"></p>
 
 The Kiro CLI key at row 0, column 0 of the home page opens the Kiro CLI drawer. The drawer works with the `kiro-cli` sessions you run yourself in iTerm2 or Terminal.app (Model A). It reads the session leases in `~/.kiro/session-leases/` and the session logs in `~/.kiro/sessions/`, and finds each session's tab by its tty. PhantomDeck starts no hidden Kiro session and does not use ACP. You answer approvals and type prompts in your own terminal.
 
@@ -118,7 +125,7 @@ Each feature below passed a check on the Stream Deck MK.2 with kiro-cli 3.3.0 or
 - **Voice** cycles through three presses: `/voice` and Enter (`REC`), Enter to stop and keep your dictated text unsent (`SEND`), Enter to submit your own dictated text. **Compact** types `/compact` and Enter. **Tangent** types `/tangent` and Enter. The Tangent flag follows the deck's own presses. If you type `/tangent` by hand, the key catches up when the next turn starts.
 - **Model** opens the Model drawer, which lists the models from `kiro-cli chat --list-models -f json` (without the models you hid with `/model edit`). A model card types `/model <id>` and Enter, and the drawer stays open with the outline on the new model.
 
-![Model drawer](docs/media/kiro_cli_submenu_model.png)
+<p align="center"><img src="docs/media/kiro_cli_submenu_model.png" width="560" alt="Model drawer listing the Kiro CLI models"></p>
 
 ### Hold to stop
 
@@ -141,19 +148,20 @@ Settings and first-run notes are in [docs/setup.md](docs/setup.md#kiro-cli-drawe
 
 ## Kiro Crew drawer
 
-![Kiro Crew drawer](docs/media/kiro_crew_submenu.png)
+<p align="center"><img src="docs/media/kiro_crew_submenu.png" width="560" alt="Kiro Crew drawer with session cards and a New Session key"></p>
 
 The Kiro Crew key at row 2, column 0 opens a drawer of your active Kiro Crew sessions. PhantomDeck reads them from the local Kiro Crew Gateway (Kiro Crew 0.12.0 or newer), see [Kiro Crew requirements](docs/setup.md#kiro-crew-requirements).
 
 - It shows up to 13 session cards: approvals first, then running sessions, then the 6 most recently active others. A card shows `APPROVE?` and blinks while the session waits for an approval or your input, and `WORKING` while it runs.
 - The key pulses while a session waits for an approval, also on the working screen, where it replaces its scene tile.
 - A press opens that session in the Kiro Crew app. New Session creates or reuses an empty Crew session and opens it. Hold a `WORKING` or `APPROVE?` card for about 1 second to end that turn with one stop request.
-- It never sends messages, approves, rejects or steers. Crew Bots get no card. Offline, the key is dimmed and the drawer shows `offline`.
-- Whether a press opens the right session in the Kiro Crew app has not been checked on the deck yet. Kiro Crew turns do not open the working screen, the ghost or Stats.
+- It never sends messages, approves, rejects or steers. Crew Bots get no card. Offline, the key is dimmed and a press starts the Kiro Crew app instead of opening the drawer. If the Gateway goes offline while the drawer is open, the drawer shows `offline`.
+- Kiro Crew turns do not open the working screen, the ghost or Stats.
+- The owner checked the approval blink, hold to stop, opening the right session, New Session and the offline key on the deck ([docs/spikes/crew-acceptance.md](docs/spikes/crew-acceptance.md), 2026-11-19 and 2026-11-20). Keeping Crew turns off the working screen (d0ed41d) has not been seen on the deck yet. The Crew app decides which sessions are awake from client-only state, so the deck's list can differ from the app's sidebar.
 
 ## Working screen
 
-![Working screen animation](docs/media/working-screen.gif)
+The animation at the top of this page shows the working screen.
 
 When a Kiro IDE turn starts, the working screen replaces any open page or drawer. A hook (`UserPromptSubmit`) starts it, and the `Stop` hook ends it. For spec sessions, which send no submit hook, a turn watcher reads `turn_start` and `turn_end` records instead. The deck plays one scene as a full-deck animation. A ghost flees across the keys while a pumpkin chases it. There are three scenes: normal, worried and on fire. The mood follows session health read from Kiro's session logs (context usage and media count) and applies only while Kiro works. Screenshot file references do not count as media.
 
@@ -172,7 +180,7 @@ Stop stays live while Kiro works. What it does depends on where the work comes f
 
 Every entry below is recorded in [docs/kiro-usage-journal.md](docs/kiro-usage-journal.md) or visible in the repository.
 
-- **Spec-driven development.** Three main specs in [`.kiro/specs/`](.kiro/specs/): `phantomdeck-core`, `phantomdeck-cli` and `crew-sessions-drawer`, plus the focused specs `ask-kiro-physical-button`, `phone-rec-video-paste` and `stop-working-animation`. The core and CLI specs went requirements, then design, then tasks, with owner approval between phases. The CLI plan was rebuilt as one code task plus one physical deck check per button, and the crew spec was written with Quick Spec. In "fix mode", hardware findings are fixed directly and each deviation from the spec gets one line in [docs/spec-deviations.md](docs/spec-deviations.md). The deviations were folded into the core spec at the Phase 1 checkpoint (2026-11-13).
+- **Spec-driven development.** Three main specs in [`.kiro/specs/`](.kiro/specs/): `phantomdeck-core`, `phantomdeck-cli` and `crew-sessions-drawer`, plus the focused specs `ask-kiro-physical-button`, `phone-rec-video-paste` and `stop-working-animation`. The core and CLI specs went requirements, then design, then tasks, with owner approval between phases. The CLI plan was rebuilt as one code task plus one physical deck check per button, and the crew spec was written with Quick Spec. In "fix mode", hardware findings are fixed directly and each deviation from the spec gets one line in [docs/spec-deviations.md](docs/spec-deviations.md). The deviations were folded into the core spec at the Phase 1 checkpoint (2026-11-13) and again on 2026-11-18 and 2026-11-20.
 - **Steering.** Ten files in [`.kiro/steering/`](.kiro/steering/) carry product decisions, Kiro facts and do-not-repeat rules. The reference-project and tech rules against keystroke automation flagged the conflict with typing CLI commands before any CLI code existed (journal, 2026-11-14), which led to the narrow fixed-command exception. Steering and a core hygiene scan kept all Crew code out of `packages/core` across later fixes (2026-11-20).
 - **Agent hooks.** Development hooks in [`.kiro/hooks/phantomdeck-dev.json`](.kiro/hooks/phantomdeck-dev.json): `phantomdeck-validate-manifest` and `phantomdeck-check-icons` (on file save) and `phantomdeck-run-tests` (after a task). The product's own hooks, `phantomdeck-working` (`UserPromptSubmit`) and `phantomdeck-idle` (`Stop`), are in [`packages/streamdeck-plugin/hooks/phantomdeck-hooks.json`](packages/streamdeck-plugin/hooks/phantomdeck-hooks.json) and report working and idle state to the deck. Running the icon hook locally showed that a first check passed a text file named `.png`, so it now checks the PNG signature.
 - **Property-based testing.** fast-check properties cover the scene scheduler, the clipboard basket, the router, session parsing and the CLI drawer (29 correctness properties for the CLI spec). A crew ordering property failed first against the old code (1 failed, 6 passed) before its fix. One CLI property failed about 1 in 8 runs, and a fixed-seed replay showed a bug in the test model, not the product. A hardware check, not a property, found the Voice bug where the third press submitted `/voice` with the dictated text, because the test fakes did not model it.
@@ -208,17 +216,23 @@ npm run check:docs       # README and docs rules and links
 npm run check-layout -w @phantomdeck/streamdeck-plugin
 ```
 
-The journal records 182 test files and 1825 tests passing on 2026-11-18.
+The last recorded full run, for the Phase 2 acceptance, passed 182 test files and 1825 tests on 2026-11-18 ([docs/spikes/phase2-acceptance.md](docs/spikes/phase2-acceptance.md)).
+
+## Status
+
+- **Done and checked on the deck:** every Phase 1 key (2026-11-13), the Sessions and Stats drawers and the Kiro CLI drawer (Phase 2 acceptance, 2026-11-18), and the Kiro Crew drawer (2026-11-19 and 2026-11-20). All tasks of the `phantomdeck-core`, `phantomdeck-cli` and `crew-sessions-drawer` specs are checked.
+- **Changed since those checks, with no deck check recorded:** the Sessions key pulse and jump, and keeping Crew turns off the working screen.
+- Open items are listed under [Known limits](#known-limits).
 
 ## Known limits
 
 - PhantomDeck runs on macOS only.
-- The Sessions shortcuts and the Stats sources were checked on Kiro 1.4.178, not on the installed 1.4.215. Stats follows the focused Kiro tab through undocumented Kiro state.
+- The Sessions shortcuts and the Stats sources were checked on Kiro 1.4.178. The installed Kiro is 1.4.236, where only Next Tab and the tab order were checked. Stats follows the focused Kiro tab through undocumented Kiro state.
 - The Kiro CLI drawer supports iTerm2 and Terminal.app only. A `kiro-cli` in another terminal, such as the Kiro IDE terminal, gets a card, but the tab is not found and the command keys type nothing.
-- The iPhone Shortcut for Phone Rec is not yet verified on hardware. The QR long-press time is 750 ms in the code, while the notification says "1 second".
+- The QR long-press time for Phone Rec is 750 ms in the code, while the notification says "1 second".
 - Stop does not cancel Kiro IDE work. See [Stop](#stop).
 - Screenshot keys attach images as file references. Kiro does not add these to the session's `images`, so they do not count toward Media in Stats or the ghost mood.
-- The Ask Kiro basket hardware check was blocked on 2026-11-10 ([docs/spikes/phase1-basket.md](docs/spikes/phase1-basket.md)).
+- The first Ask Kiro basket check was blocked on 2026-11-10 ([docs/spikes/phase1-basket.md](docs/spikes/phase1-basket.md)). The owner later tested every Phase 1 key on the deck, Ask Kiro included, and all passed (2026-11-13), but no separate record covers the two-selection flush and the clipboard restore.
 
 ## Prior work
 
