@@ -296,13 +296,16 @@ No high or medium finding.
 2. Resolved (2026-11-18): F3 keeps the stable receiver token; accepted,
    documented in README.
 
-# Security review: Crew surface and hook server
+## Security review: Crew surface and hook server
+
 - Date: 2026-11-20 (from `date`)
 - Scope: the Kiro Crew surface added since `32f2e43` (Gateway client,
   poller, Crew drawer, `kirocrew` lookup and launch) and the hook server
   rules (loopback bind, POST only, no `Origin`).
 - Reviewer: Kiro agent (worker). No live Gateway call was made.
-## Result
+
+### Result
+
 - No high or medium findings in PhantomDeck code.
 - Two low findings, both fixed:
   - L1, `5859ac0`: a Gateway that kept answering 401 or 403 made every
@@ -314,7 +317,9 @@ No high or medium finding.
     PATH, and refuses a file or parent directory that is group- or
     world-writable. One fixed info line is logged, with no path. The
     `kiro-cli` lookup is unchanged (the new behavior is behind options).
-## Verified, no change needed
+
+### Verified, no change needed
+
 - The Crew card name reaches the SVG only through `escapeXml`: static
   names and the marquee both go through `valueLine` in
   `packages/core/src/images/gauge.ts`. `0476410` adds a test with
@@ -322,7 +327,9 @@ No high or medium finding.
 - `HOOK_BIND_HOST` in `packages/core/src/hooks/server.ts` is `127.0.0.1`,
   and test HS-1 in `packages/core/test/hook-server.test.ts` checks the
   bound address.
-## Known risk: npm audit
+
+### Known risk: npm audit
+
 - `npm audit --omit=dev`: 3 high findings in one chain. `zod` below 4.6.6
   (GHSA-mrhx-c7xc-m3w5, memory exhaustion when validating oversized
   constrained collections) through `@elgato/utils` and `@elgato/streamdeck`,
@@ -332,7 +339,9 @@ No high or medium finding.
 - Assessed low in practice: zod validates messages from the local Stream
   Deck app.
 - Recheck when Elgato ships an SDK update.
-## Polling decision
+
+### Polling decision
+
 - Polling `/api/chat/slots` every 2.5 s stays. Measured: about 50 KB and
   7 ms per request, 0.06 ms to parse. There is no lighter route, no
   ETag or 304 and no compression. The undocumented `/api/ws` push was not
