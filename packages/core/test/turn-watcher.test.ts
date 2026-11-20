@@ -37,7 +37,7 @@ const start = (id: string) => JSON.stringify({ id: `${id}-turn-start`, payload: 
 const end = (id: string) => JSON.stringify({ id: `${id}-turn-end`, payload: { type: "turn_end", turnId: id, stopReason: "end_turn" } }) + "\n";
 const other = JSON.stringify({ payload: { type: "assistant", content: "x" } }) + "\n";
 
-function setup(fs: FakeFs, clock = { t: 1000 }, extra: { tailBytes?: number } = {}) {
+function setup(fs: FakeFs, clock = { t: 1000 }, extra: { tailBytes?: number; isExcludedSession?: (json: unknown) => boolean } = {}) {
   const events: string[] = [];
   const watcher = createTurnWatcher({
     fs,
@@ -135,6 +135,17 @@ describe("createTurnWatcher", () => {
     expect(events).toEqual([]);
   });
 
+  it("skips sessions the injected predicate excludes and still reports the others", () => {
+    const fs = new FakeFs();
+    const isExcludedSession = (json: unknown) => (json as { agentMode?: string } | null)?.agentMode === "x-excluded";
+    fs.write(`${DIR}/session.json`, JSON.stringify({ agentMode: "x-excluded" }), 1000);
+    fs.write(LOG, start("t1"), 1000);
+    fs.write(`${ROOT}/ws1/sess_b/session.json`, JSON.stringify({ agentMode: "vibe" }), 1000);
+    fs.write(`${ROOT}/ws1/sess_b/messages.jsonl`, start("t2"), 1000);
+    const { events, watcher } = setup(fs, { t: 1000 }, { isExcludedSession });
+    watcher.poll();
+    expect(events).toEqual(["start:sess_b"]);
+  });
   it("drops the partial first line after a tail seek", () => {
     const fs = new FakeFs();
     const filler = JSON.stringify({ payload: { type: "assistant", content: "y".repeat(200) } }) + "\n";

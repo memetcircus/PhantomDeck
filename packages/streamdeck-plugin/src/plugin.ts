@@ -47,6 +47,7 @@ import {
   createNodeTimer,
   defaultSessionsRoot,
 } from "./health-wiring";
+import { createCrewSessionLookup, isCrewSession } from "./crew-exclusion";
 import { createNodeFocusSignal, createNodeLeaseFs } from "./focus-wiring";
 import { MacAutomation } from "./mac-automation";
 import { ProfileManager } from "./profile-manager";
@@ -156,7 +157,12 @@ const library = createSceneLibrary(
 );
 
 // Kiro hooks also fire for Kiro CLI sessions. The session lease says which client owns a session.
-const sessionOrigins = createSessionOriginClassifier({ fs: createNodeLeaseFs(), now: () => Date.now() });
+// Kiro Crew sessions are excluded through an injected predicate (owner decision 2026-11-20).
+const sessionOrigins = createSessionOriginClassifier({
+  fs: createNodeLeaseFs(),
+  now: () => Date.now(),
+  isExcluded: createCrewSessionLookup(defaultSessionsRoot()),
+});
 let lastEpoch = 0;
 let lastWorkActive = false;
 let renderer: Renderer | undefined;
@@ -327,7 +333,7 @@ library.preload(store.getSnapshot().mood);
 function logWork(kind: "start" | "stop", source: "hook" | "watcher", id: string): void {
   logger.info(`work ${kind} source=${source} session=${id.replace(/^sess_/, "").slice(0, 8)}`);
 }
-// CLI sessions never drive the working screen, mood or Stats (IDE and unknown origins pass through).
+// CLI and Kiro Crew sessions never drive the working screen, mood or Stats (IDE and unknown origins pass through).
 const hookGate = createOriginGate({
   classifier: sessionOrigins,
   logger,
@@ -344,6 +350,7 @@ const turnWatcher = createTurnWatcher({
   fs: healthFs,
   root: defaultSessionsRoot(),
   now: () => Date.now(),
+  isExcludedSession: isCrewSession,
   onStart: (id) => {
     logWork("start", "watcher", id);
     void hookGate.onSubmit(id);

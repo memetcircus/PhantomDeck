@@ -14,7 +14,7 @@ Built for Kiroween 2026, category Costume Contest. Licensed under Apache-2.0.
 - Home page with drawers. A drawer is a group of related actions, for example snippets, sessions or git.
 - While Kiro works, a working screen replaces any open page or drawer. In Phase 1 only the Stop key stays live. In Phase 2 the Sessions key also stays live, and the Kiro CLI key (0,0) stays live too.
 - CLI work never drives the home working screen, the ghost or Stats (29ae31d). The Kiro CLI key (0,0) stays live on the working screen (owner decision 2026-11-18) and pulses while a CLI approval is pending; that pulse is the only CLI effect there.
-- The Kiro Crew key (2,0) also stays live on the working screen (owner decision 2026-11-19), like the CLI key: it always shows its opener image (normal, dimmed offline, or approval pulse). A press opens the Crew drawer, BACK returns to the working screen, and WORK_END closes the drawer and returns home.
+- The Kiro Crew key (2,0) also stays live on the working screen (owner decision 2026-11-19), like the CLI key: it always shows its opener image (normal, dimmed offline, or approval pulse). A press opens the Crew drawer, BACK returns to the working screen, and WORK_END closes the drawer and returns home. Kiro Crew turns themselves never open the working screen (owner decision 2026-11-20, see Open question 11).
 - When Kiro finishes, the deck returns to the home page.
 - The ghost mood animation plays as a full-deck scene.
 
@@ -73,7 +73,7 @@ The phases follow the "Delivery phases" section of `.kiro/specs/phantomdeck-core
 ## Scope
 
 - In scope: macOS, Kiro IDE, Kiro CLI, and the classic MK.2.
-- In scope since 2026-11-19 (owner decision): Kiro Crew, limited to the Crew sessions drawer (spec `crew-sessions-drawer`): it shows active Crew sessions, blinks on approval, stops a turn on hold and has a New Session key that creates or reuses an empty session and opens it. It never sends messages, approves, rejects or steers. Crew Bots are not shown.
+- In scope since 2026-11-19 (owner decision): Kiro Crew, limited to the Crew sessions drawer (spec `crew-sessions-drawer`): it shows active Crew sessions, blinks on approval, stops a turn on hold and has a New Session key that creates or reuses an empty session and opens it. It never sends messages, approves, rejects or steers. Crew Bots are not shown. Crew turns never open the IDE working screen, the ghost or Stats (owner decision 2026-11-20).
 - Out of scope on purpose: Windows. MCP is out of scope for the product itself; a development-only capture MCP lives in tools/deck-capture-mcp.
 
 ## Specs
@@ -95,4 +95,4 @@ The phases follow the "Delivery phases" section of `.kiro/specs/phantomdeck-core
 8. Phase 1 scope: approve the proposal in requirements.md (its Open Question 1), which puts the drawer engine into Phase 1.
 9. Resolved: the drawer stays shortcut-only (Requirement 25.7), and Close Session is a single press with no confirmation (owner decision, `docs/kiro-shortcut-verification.md`).
 10. Resolved: New Session uses Cmd+T (owner choice, verified on Kiro 1.4.178 with no file chip).
-11. Resolved (owner decision 2026-11-18): Kiro Crew and sub-agent sessions may open the IDE working screen through hooks or the turn watcher. There is no filter; this is accepted behavior.
+11. Resolved (owner decision 2026-11-20, reverses 2026-11-18 for Kiro Crew only): Kiro Crew sessions (`session.json` `agentMode` starting with `kirocrew`, or a `kirocrew*` entry in `_meta.kiro.customAgents`) are ignored by the hook origin gate, the turn watcher and Stats. Kiro IDE sub-agent sessions (for example `wf-coder`, `wf-planner`) have other agent modes, are distinguishable and still open the working screen, as do spec sessions. Core gets the rule as an injected predicate from the plugin.

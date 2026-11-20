@@ -7,7 +7,7 @@
  * Each newly open turn is reported once through `onStart`, and the end of the last open turn once through
  * `onEnd`. A turn is never reported twice, so the Stop key's release is not undone by the next poll.
  * Only files modified within `activeWindowMs` are read, so a turn left open by a crash is ignored.
- * Sessions whose `session.json` carries `_meta.kiro.executionTarget` (terminal sessions) are skipped.
+ * Sessions whose `session.json` carries `_meta.kiro.executionTarget` (terminal sessions) are skipped, and so are sessions the injected `isExcludedSession` matches.
  * This module never logs and never returns file contents.
  */
 import type { FileStat } from "../health/reader";
@@ -28,6 +28,8 @@ export interface TurnWatcherOptions {
   onStart: (id: string) => void;
   /** The last open turn of session `id` ended. */
   onEnd: (id: string) => void;
+  /** Parsed `session.json` of a session to skip like a terminal session (the surface supplies the rule). */
+  isExcludedSession?: (sessionJson: unknown) => boolean;
   /** Only `messages.jsonl` files modified within this window are read. Default 60 s. */
   activeWindowMs?: number;
   /** Bytes read from the end of a file seen for the first time. Default 256 KiB. */
@@ -126,7 +128,7 @@ export function createTurnWatcher(opts: TurnWatcherOptions): TurnWatcher {
       if (text === null) return false;
       const value: unknown = JSON.parse(text);
       const meta = (value as { _meta?: { kiro?: { executionTarget?: unknown } } } | null)?._meta;
-      skip = meta?.kiro?.executionTarget !== undefined && meta.kiro.executionTarget !== null;
+      skip = (meta?.kiro?.executionTarget !== undefined && meta.kiro.executionTarget !== null) || opts.isExcludedSession?.(value) === true;
     } catch {
       return false;
     }

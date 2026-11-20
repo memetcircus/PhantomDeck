@@ -189,6 +189,42 @@ describe("origin gate with the real store", () => {
   });
 });
 
+describe("injected session exclusion", () => {
+  const excludedIds = new Set(["sess_excl"]);
+  const make = () => {
+    const leases = new FakeLeases();
+    const classifier = createSessionOriginClassifier({
+      fs: leases,
+      now: () => 0,
+      isExcluded: async (id) => excludedIds.has(id),
+    });
+    return { leases, classifier };
+  };
+  it("classifies an excluded session as excluded, also when its lease says IDE, and peek remembers it", async () => {
+    const { leases, classifier } = make();
+    leases.files.set("sess_excl.lease", lease("kiro-ide"));
+    expect(await classifier.classify("sess_excl")).toBe("excluded");
+    expect(classifier.peek("sess_excl")).toBe("excluded");
+    expect(await classifier.classify("sess_ide")).toBe("unknown");
+    leases.files.set("sess_ok.lease", lease("kiro-ide"));
+    expect(await classifier.classify("sess_ok")).toBe("ide");
+  });
+  it("the hook gate ignores submit and stop of an excluded session and passes an IDE session", async () => {
+    const { classifier } = make();
+    const calls: string[] = [];
+    const gate = createOriginGate({
+      classifier,
+      logger: recordingLogger().logger,
+      onSubmit: (id) => void calls.push(`submit:${id}`),
+      onStop: (id) => void calls.push(`stop:${id}`),
+    });
+    gate.onSubmit("sess_excl");
+    gate.onStop("sess_excl");
+    gate.onSubmit("sess_sub");
+    await new Promise<void>((r) => setTimeout(r, 20));
+    expect(calls).toEqual(["submit:sess_sub"]);
+  });
+});
 describe("locator skips excluded sessions for Stats", () => {
   it("returns the newest session that is not excluded", () => {
     const mt: Record<string, number> = { "/r/ws": 0, "/r/ws/sess_old": 1, "/r/ws/sess_old/messages.jsonl": 10, "/r/ws/sess_cli": 1, "/r/ws/sess_cli/messages.jsonl": 99 };

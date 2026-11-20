@@ -5,7 +5,8 @@
  */
 import { candidateDirNames, isValidSessionId } from "./session-id";
 
-export type SessionOrigin = "cli" | "ide" | "unknown";
+/** `excluded`: the injected `isExcluded` predicate matched. Such sessions never drive working, mood or Stats. */
+export type SessionOrigin = "cli" | "ide" | "excluded" | "unknown";
 
 /** Lease file port. Tests inject a fake. */
 export interface LeaseFs {
@@ -38,8 +39,13 @@ function originOf(text: string): SessionOrigin {
   }
 }
 
-export function createSessionOriginClassifier(opts: { fs: LeaseFs; now: () => number }): SessionOriginClassifier {
-  const { fs, now } = opts;
+export function createSessionOriginClassifier(opts: {
+  fs: LeaseFs;
+  now: () => number;
+  /** Generic exclusion supplied by the surface. A throw or `false` leaves the lease verdict unchanged. */
+  isExcluded?: (sessionId: string) => Promise<boolean>;
+}): SessionOriginClassifier {
+  const { fs, now, isExcluded } = opts;
   // A session's origin does not change, so ide and cli are kept. `unknown` expires after a few seconds.
   const cache = new Map<string, { origin: SessionOrigin; at: number }>();
   function peek(id: string): SessionOrigin {
@@ -62,6 +68,13 @@ export function createSessionOriginClassifier(opts: { fs: LeaseFs; now: () => nu
         }
         if (text !== null) origin = originOf(text);
         if (origin !== "unknown") break;
+      }
+      if (origin !== "cli" && isExcluded !== undefined) {
+        try {
+          if (await isExcluded(id)) origin = "excluded";
+        } catch {
+          // An exclusion lookup that fails keeps the lease verdict.
+        }
       }
       if (cache.size >= CACHE_LIMIT) cache.delete(cache.keys().next().value as string);
       cache.set(id, { origin, at: now() });

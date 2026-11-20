@@ -337,7 +337,7 @@ What the drawer does not do:
 - The QR long-press time is 750 ms in the code. The Phone Rec notification says "1 second". This mismatch is still open.
 - Stop does not cancel Kiro IDE work. See [Stop](#stop).
 - Screenshot keys attach images as file references. Kiro does not add these to the session's `images`, so they do not count toward Media in Stats or the ghost mood.
-- Kiro Crew and sub-agent sessions can open the working screen too. PhantomDeck does not filter them; this is intended.
+- Kiro Crew turns do not open the working screen, the ghost or Stats. Kiro IDE sub-agent and spec sessions still can. This Crew filter has not been seen on the deck yet.
 
 ## Development tools
 

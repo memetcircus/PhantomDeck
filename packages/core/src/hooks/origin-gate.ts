@@ -12,7 +12,7 @@ export interface OriginGateOptions {
 }
 
 /**
- * Drops hook events from Kiro CLI sessions (Kiro hooks also fire for CLI v3). Handlers return at once,
+ * Drops hook events from Kiro CLI sessions (Kiro hooks also fire for CLI v3) and from sessions the surface excludes. Handlers return at once,
  * so the hook response never waits on the lease read. Events run through one queue, so a STOP is never
  * processed before the classification of its SUBMIT. `ide` and `unknown` pass through unchanged.
  */
@@ -38,8 +38,9 @@ export function createOriginGate(opts: OriginGateOptions): Pick<OriginGateOption
     return (id, cwd) => {
       queue = queue.then(async () => {
         try {
-          if ((await origin(id)) === "cli") {
-            logger.debug("ignored hook from CLI session");
+          const o = await origin(id);
+          if (o === "cli" || o === "excluded") {
+            logger.debug(o === "cli" ? "ignored hook from CLI session" : "ignored hook from excluded session");
             return;
           }
           await (cwd === undefined ? handler(id) : handler(id, cwd));

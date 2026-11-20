@@ -204,7 +204,8 @@ export function createStatsController(opts: StatsControllerOptions): StatsContro
 
   function read(): Readonly<StatsValues> {
     let scanned: ReturnType<SessionLocator["newestSession"]> | undefined;
-    const isCli = (dir: string): boolean => origins?.peek(dir) === "cli";
+    const dropped = (o: string | undefined): boolean => o === "cli" || o === "excluded";
+    const isCli = (dir: string): boolean => dropped(origins?.peek(dir));
     const newestOnce = () => {
       if (scanned === undefined) {
         scanned = locator.newestSession(isCli);
@@ -212,7 +213,7 @@ export function createStatsController(opts: StatsControllerOptions): StatsContro
         const dir = scanned?.dirName;
         if (origins !== undefined && dir !== undefined && origins.peek(dir) === "unknown") {
           void origins.classify(dir).then((o) => {
-            if (o === "cli" && interval !== null) refresh();
+            if (dropped(o) && interval !== null) refresh();
           }, () => undefined);
         }
       }
