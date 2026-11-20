@@ -25,6 +25,9 @@ import {
   createTermToChatFlow,
   createSessionShortcutFlows,
   createChatFocusStrategy,
+  createSessionJump,
+  LAYOUT,
+  posOfIndex,
   createStatsController,
   createStatsFlows,
   statsImageFor,
@@ -48,7 +51,7 @@ import {
   defaultSessionsRoot,
 } from "./health-wiring";
 import { createCrewSessionLookup, isCrewSession } from "./crew-exclusion";
-import { createNodeFocusSignal, createNodeLeaseFs } from "./focus-wiring";
+import { createNodeFocusSignal, createNodeLeaseFs, createNodeSessionPanelsReader } from "./focus-wiring";
 import { MacAutomation } from "./mac-automation";
 import { ProfileManager } from "./profile-manager";
 import { SlotAction, applyFlowFeedback } from "./slot-action";
@@ -134,6 +137,19 @@ let sessionsPulseUris: readonly string[] | undefined;
 installSessionsPulse({
   registry: drawers,
   source: sessionsApproval,
+  jump: createSessionJump({
+    panels: createNodeSessionPanelsReader(),
+    focus: createChatFocusStrategy(automation, config),
+    automation,
+    now: () => Date.now(),
+    delay: (ms) => automation.delay(ms),
+  }),
+  openDrawer: () => {
+    // Only from a view where the Sessions opener is on the deck; never over another open drawer.
+    if (store.getSnapshot().router.drawer === null) store.press(posOfIndex(LAYOUT.home.findIndex((k) => k.id === "home.sessions")));
+  },
+  alert: () => void deck.showAlert(posOfIndex(LAYOUT.home.findIndex((k) => k.id === "home.sessions"))),
+  logger,
   frames: () =>
     (sessionsPulseUris ??= pulseFrames(sessionsArtUri(), statsFrameUri()).map(
       (svg) => `data:image/svg+xml;base64,${Buffer.from(svg, "utf8").toString("base64")}`,

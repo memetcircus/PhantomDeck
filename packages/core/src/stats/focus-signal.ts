@@ -97,12 +97,49 @@ export function parseFocusedSession(output: string): string | null {
   }
 }
 
-interface Workspace {
+export interface Workspace {
   folder: string;
   db: string;
   mtimeMs: number;
 }
-
+/** Workspace folders under `root` (no trailing slash) that have a `workspace.json` folder and a `state.vscdb`. */
+export function scanWorkspaces(fs: FocusFs, root: string): Workspace[] {
+  const found: Workspace[] = [];
+  for (const name of fs.listDir(root) ?? []) {
+    if (!isSafeSegment(name)) continue;
+    const text = fs.readText(`${root}/${name}/workspace.json`);
+    if (text === null || text.length > MAX_WORKSPACE_JSON_BYTES) continue;
+    let folder: string | null = null;
+    try {
+      folder = folderPath((JSON.parse(text) as { folder?: unknown } | null)?.folder);
+    } catch {
+      folder = null;
+    }
+    const db = `${root}/${name}/${DB_NAME}`;
+    const st = folder === null ? null : fs.stat(db);
+    if (folder !== null && st !== null) found.push({ folder, db, mtimeMs: st.mtimeMs });
+  }
+  return found;
+}
+/** Parses `sessionPanels.entries` and `sessionPanels.focused` of the `kiro.kiroAgent` value, or null. */
+export function parseSessionPanels(output: string): { focused: string | null; entries: Array<{ id: string; location: string }> } | null {
+  try {
+    const value: unknown = JSON.parse(output.trim());
+    if (value === null || typeof value !== "object") return null;
+    const rec = value as Record<string, unknown>;
+    const raw = rec["sessionPanels.entries"];
+    if (!Array.isArray(raw)) return null;
+    const entries: Array<{ id: string; location: string }> = [];
+    for (const e of raw) {
+      const o = e as { id?: unknown; location?: unknown } | null;
+      if (o && isValidSessionId(o.id) && typeof o.location === "string") entries.push({ id: o.id, location: o.location });
+    }
+    const focused = rec[FOCUS_KEY];
+    return { focused: isValidSessionId(focused) ? focused : null, entries };
+  } catch {
+    return null;
+  }
+}
 export function createFocusSignal(opts: FocusSignalOptions): FocusSignal {
   const { fs, exec, storageRoot, now, logger } = opts;
   const rescanMs = opts.rescanMs ?? FOCUS_RESCAN_MS;
@@ -116,21 +153,7 @@ export function createFocusSignal(opts: FocusSignalOptions): FocusSignal {
 
   function scan(): void {
     scannedAt = now();
-    workspaces = [];
-    for (const name of fs.listDir(root) ?? []) {
-      if (!isSafeSegment(name)) continue;
-      const text = fs.readText(`${root}/${name}/workspace.json`);
-      if (text === null || text.length > MAX_WORKSPACE_JSON_BYTES) continue;
-      let folder: string | null = null;
-      try {
-        folder = folderPath((JSON.parse(text) as { folder?: unknown } | null)?.folder);
-      } catch {
-        folder = null;
-      }
-      const db = `${root}/${name}/${DB_NAME}`;
-      const st = folder === null ? null : fs.stat(db);
-      if (folder !== null && st !== null) workspaces.push({ folder, db, mtimeMs: st.mtimeMs });
-    }
+    workspaces = scanWorkspaces(fs, root);
     // shortcut: newest mtime is judged at scan time, so with several Kiro windows and no known cwd it can lag by up to the rescan interval.
     newestDb = workspaces.reduce<Workspace | null>((best, w) => (best === null || w.mtimeMs > best.mtimeMs ? w : best), null)?.db ?? null;
   }
@@ -202,6 +225,43 @@ export function createFocusSignal(opts: FocusSignalOptions): FocusSignal {
         logger?.debug(`focus signal unavailable: ${(error as { code?: unknown } | null)?.code ?? "error"}`);
         return set(null);
       }
+    },
+  };
+}
+
+/** One workspace's session tab state (`sessionPanels.*`). `workspace` is the db path. */
+export interface PanelState {
+  workspace: string;
+  focused: string | null;
+  entries: Array<{ id: string; location: string }>;
+}
+export interface SessionPanelsReader {
+  /** Every Kiro workspace state, rescanned on each call. Workspaces that cannot be read are left out. */
+  list(): Promise<PanelState[]>;
+  /** One workspace again (a db path from `list`), or null. */
+  read(workspace: string): Promise<PanelState | null>;
+}
+/** Reads the tab list through the same read-only sqlite3 call as the focus signal. Undocumented state: callers treat any failure as unavailable. */
+export function createSessionPanelsReader(opts: Pick<FocusSignalOptions, "fs" | "exec" | "storageRoot">): SessionPanelsReader {
+  const root = opts.storageRoot.replace(/\/+$/, "");
+  async function read(db: string): Promise<PanelState | null> {
+    if (!isValidDbPath(root, db)) return null;
+    try {
+      const out = await opts.exec(SQLITE_BINARY, [...FOCUS_QUERY_ARGS_BEFORE_PATH, db, FOCUS_SQL], {
+        timeout: FOCUS_EXEC_TIMEOUT_MS,
+        maxBuffer: FOCUS_MAX_OUTPUT_BYTES,
+      });
+      const parsed = out.length > FOCUS_MAX_OUTPUT_BYTES ? null : parseSessionPanels(out);
+      return parsed === null ? null : { workspace: db, ...parsed };
+    } catch {
+      return null;
+    }
+  }
+  return {
+    read,
+    async list() {
+      const all = await Promise.all(scanWorkspaces(opts.fs, root).map((w) => read(w.db)));
+      return all.filter((s): s is PanelState => s !== null);
     },
   };
 }

@@ -8,8 +8,8 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { createFocusSignal } from "@phantomdeck/core";
-import type { FocusExec, FocusFs, FocusSignal, LeaseFs, Logger } from "@phantomdeck/core";
+import { createFocusSignal, createSessionPanelsReader } from "@phantomdeck/core";
+import type { FocusExec, FocusFs, FocusSignal, LeaseFs, Logger, SessionPanelsReader } from "@phantomdeck/core";
 
 type ExecFileFn = (
   file: string,
@@ -66,6 +66,9 @@ export function createNodeFocusSignal(logger: Logger): FocusSignal {
   });
 }
 
+export function createNodeSessionPanelsReader(): SessionPanelsReader {
+  return createSessionPanelsReader({ fs: createNodeFocusFs(), exec: createNodeFocusExec(), storageRoot: defaultWorkspaceStorageRoot() });
+}
 export function defaultLeaseRoot(): string {
   return join(homedir(), ".kiro", "session-leases");
 }

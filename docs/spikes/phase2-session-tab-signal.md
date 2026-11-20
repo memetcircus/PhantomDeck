@@ -95,3 +95,12 @@ On Kiro 1.4.178 and the Stream Deck MK.2, the owner confirmed after commit 5fb62
 - The reader must fail closed: if the key, field or JSON is missing or invalid, report "unknown" and show no active session.
 - A session id from this signal must be validated before use. It may name a session whose directory does not exist yet (a New Session); that is not an error.
 - Recheck after every Kiro update (listed in `docs/release-checklist.md`).
+
+## Owner live test: tab list and tab order (2026-11-20)
+
+- Kiro IDE 1.4.236, kiro-agent 1.1.1056.
+- Workspace `state.vscdb`, table `ItemTable`, key `kiro.kiroAgent`, flat JSON keys `sessionPanels.entries` (array of `{id, title, location, source}`; 5 entries, all with location `sidebar`) and `sessionPanels.focused`.
+- The visual tab order equalled the order of `sessionPanels.entries`.
+- Next Tab (Cmd+Opt+Right, chat focused) moved the focus to the next entry. Next Tab on the last entry wrapped to the first.
+- Not tested: Previous Tab wrap, editor-located sessions, several Kiro windows, reordered tabs.
+- Use: the Sessions key jumps to a waiting session's tab with Next Tab and Previous Tab presses and checks `sessionPanels.focused` after each one.
