@@ -37,6 +37,7 @@ Session ids and workspace hashes are not recorded here. Values, titles and promp
 - The file's mtime (14:06:01) falls inside the window.
 - At read time the focused id was the session whose `messages.jsonl` was written most recently, which is this agent's session. That fits an owner who ended the switches on this chat.
 - Confirmed by the logger run below: the value follows every switch.
+
 ### Global `state.vscdb`, key `agentFocus.lastActiveSession` (maybe)
 
 - The value is a single `sess_<uuid>` string (41 characters). It matches an existing session directory, but that session's newest file is old (10:58), so the value does not match the session focused in the workspace entry.
@@ -60,7 +61,9 @@ Session ids and workspace hashes are not recorded here. Values, titles and promp
 - Nine leases were rewritten in the same second (14:06:46), and others carry older timestamps. That is a timer refresh of every session held by the window, not only the sessions the owner switched to.
 
 ## Logger result (2026-11-14, Kiro 1.4.178)
+
 A shell loop read the workspace `state.vscdb` once per second for five minutes: the file mtime and a short hash of `sessionPanels.focused`, through `sqlite3 -readonly`. No read failed or hit a busy database (0 errors in 289 samples). Journal mode of the file is `delete`. Session labels are redacted; the same letter means the same session.
+
 | Time of switch | Action | Focused after | File mtime after | Value changed seen at |
 | --- | --- | --- | --- | --- |
 | before 14:09 | none (baseline) | A | 14:06:01 | n/a |
@@ -70,6 +73,7 @@ A shell loop read the workspace `state.vscdb` once per second for five minutes: 
 | 14:14 | switch | D | 14:14:18 | 14:14:18 |
 | 14:14 | switch | B | 14:14:22 | 14:14:23 |
 | 14:14 | switch | A | 14:14:25 | 14:14:26 |
+
 - Every switch rewrote the file and changed the value within about one second.
 - A New Session gets its id at once. Kiro writes its session folder only on the first prompt.
 - Not measured: behavior with several Kiro windows on different workspaces, and flush timing under load.
@@ -85,10 +89,12 @@ On Kiro 1.4.178 and the Stream Deck MK.2, the owner confirmed after commit 5fb62
 - Not tested: several Kiro windows.
 
 ## Conclusion
+
 - Reliable signal of the active session tab: **confirmed on 1.4.178**.
 - Source: workspace `state.vscdb` (`~/Library/Application Support/Kiro/User/workspaceStorage/<workspace hash>/state.vscdb`), table `ItemTable`, key `kiro.kiroAgent`, flat JSON key `sessionPanels.focused`.
 - How to read it: open the file read-only with SQLite, select the value for that key, parse JSON and read the key. The `<workspace hash>` folder is found by matching the folder URI in `workspace.json`, never by computing the hash.
 - Polling cost: compare the file mtime and query only when it changed. The value is about 1.2 KB.
+
 ## Risk
 
 - Every signal here is undocumented internal state. The key names, the JSON shape and the write timing can change in any Kiro update, and nothing in Kiro's documentation promises them.
