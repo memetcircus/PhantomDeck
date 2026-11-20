@@ -36,7 +36,7 @@ The phases follow the "Delivery phases" section of `.kiro/specs/phantomdeck-core
 ## Approvals
 
 - No approve or deny keys exist. For CLI approvals the deck alerts and the user answers in the terminal.
-- The IDE never gets approve or deny keys. It gets a warning-only approval alert, detected from unresolved `pending_interaction` records (verified live on Kiro 1.4.178).
+- The IDE never gets approve or deny keys. It gets a warning-only approval alert, detected from unresolved `pending_interaction` records (verified live on Kiro 1.4.178). Since 2026-11-20 the alert is the Sessions key pulsing (home and working screen) while any IDE session has an unresolved `tool_approval` (by `toolCallId`; CLI and Crew sessions excluded; logs quiet over 30 min dropped). The pulse breathes from dim to bright with no orange (phantomdeck-core Requirement 25.9).
 
 ## Sessions (Phase 2)
 
@@ -45,6 +45,7 @@ The phases follow the "Delivery phases" section of `.kiro/specs/phantomdeck-core
 - Every Sessions key first focuses the chat through the configured `chatFocus` step (default Cmd+L), then sends its shortcut once (086a94f). Without chat focus the bindings hit editor tabs.
 - New Session uses Cmd+T and attaches no file chip (Requirement 25.5). Close Session is a single press with no confirmation.
 - The Sessions drawer opens from home and from the working screen (Requirement 25.6).
+- While an IDE approval waits, a Sessions-key press (2026-11-20) jumps to that session's tab: chat focus, then Next or Previous Tab one at a time (shortest wrapped way, Next on a tie), each verified through `sessionPanels.focused`. Any failure opens the drawer with an alert; with no waiting session the press opens the drawer. No approve, run, trust or reject shortcut is ever sent (Requirement 25.10).
 
 ## Stats (Phase 2)
 
