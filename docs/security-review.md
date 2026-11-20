@@ -295,3 +295,46 @@ No high or medium finding.
    recorded in the file.
 2. Resolved (2026-11-18): F3 keeps the stable receiver token; accepted,
    documented in README.
+
+# Security review: Crew surface and hook server
+- Date: 2026-11-20 (from `date`)
+- Scope: the Kiro Crew surface added since `32f2e43` (Gateway client,
+  poller, Crew drawer, `kirocrew` lookup and launch) and the hook server
+  rules (loopback bind, POST only, no `Origin`).
+- Reviewer: Kiro agent (worker). No live Gateway call was made.
+## Result
+- No high or medium findings in PhantomDeck code.
+- Two low findings, both fixed:
+  - L1, `5859ac0`: a Gateway that kept answering 401 or 403 made every
+    poll run `kirocrew token` again. The client now waits 30 s after an
+    `auth` result before minting again, doubling up to 5 min, and a
+    successful call resets it. The single re-mint per request stays.
+  - L2, `4ebce57`: `kirocrew` was found through PATH first. The lookup now
+    checks `~/.local/bin`, `/opt/homebrew/bin` and `/usr/local/bin`, then
+    PATH, and refuses a file or parent directory that is group- or
+    world-writable. One fixed info line is logged, with no path. The
+    `kiro-cli` lookup is unchanged (the new behavior is behind options).
+## Verified, no change needed
+- The Crew card name reaches the SVG only through `escapeXml`: static
+  names and the marquee both go through `valueLine` in
+  `packages/core/src/images/gauge.ts`. `0476410` adds a test with
+  `<script>&"'` on both paths.
+- `HOOK_BIND_HOST` in `packages/core/src/hooks/server.ts` is `127.0.0.1`,
+  and test HS-1 in `packages/core/test/hook-server.test.ts` checks the
+  bound address.
+## Known risk: npm audit
+- `npm audit --omit=dev`: 3 high findings in one chain. `zod` below 4.6.6
+  (GHSA-mrhx-c7xc-m3w5, memory exhaustion when validating oversized
+  constrained collections) through `@elgato/utils` and `@elgato/streamdeck`,
+  which ship in the bundle.
+- `npm audit fix --force` would downgrade to `@elgato/streamdeck` 1.4.1.
+  Declined.
+- Assessed low in practice: zod validates messages from the local Stream
+  Deck app.
+- Recheck when Elgato ships an SDK update.
+## Polling decision
+- Polling `/api/chat/slots` every 2.5 s stays. Measured: about 50 KB and
+  7 ms per request, 0.06 ms to parse. There is no lighter route, no
+  ETag or 304 and no compression. The undocumented `/api/ws` push was not
+  adopted.
+- Spec open question 4 stays open in that sense. The spec was not edited.
