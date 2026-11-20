@@ -1,0 +1,73 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1. Layout and Crew key": [
+      {
+        "executionId": "ef20b4ba-eeb7-43fd-bc24-893c2efcf626",
+        "chatSessionId": "sess_f9dbf8ca-0d02-460b-aa58-1ae5286846a7",
+        "timestamp": 1795080265258
+      },
+      {
+        "executionId": "ef20b4ba-eeb7-43fd-bc24-893c2efcf626",
+        "chatSessionId": "sess_f9dbf8ca-0d02-460b-aa58-1ae5286846a7",
+        "timestamp": 1795080272622
+      },
+      {
+        "executionId": "ef20b4ba-eeb7-43fd-bc24-893c2efcf626",
+        "chatSessionId": "sess_f9dbf8ca-0d02-460b-aa58-1ae5286846a7",
+        "timestamp": 1795080463895
+      }
+    ],
+    "2. Gateway client and pure Crew logic": [
+      {
+        "executionId": "ef20b4ba-eeb7-43fd-bc24-893c2efcf626",
+        "chatSessionId": "sess_f9dbf8ca-0d02-460b-aa58-1ae5286846a7",
+        "timestamp": 1795080265310
+      },
+      {
+        "executionId": "ef20b4ba-eeb7-43fd-bc24-893c2efcf626",
+        "chatSessionId": "sess_f9dbf8ca-0d02-460b-aa58-1ae5286846a7",
+        "timestamp": 1795080476244
+      },
+      {
+        "executionId": "ef20b4ba-eeb7-43fd-bc24-893c2efcf626",
+        "chatSessionId": "sess_f9dbf8ca-0d02-460b-aa58-1ae5286846a7",
+        "timestamp": 1795080768962
+      }
+    ],
+    "3. Crew drawer wiring and docs": [
+      {
+        "executionId": "ef20b4ba-eeb7-43fd-bc24-893c2efcf626",
+        "chatSessionId": "sess_f9dbf8ca-0d02-460b-aa58-1ae5286846a7",
+        "timestamp": 1795080265344
+      },
+      {
+        "executionId": "ef20b4ba-eeb7-43fd-bc24-893c2efcf626",
+        "chatSessionId": "sess_f9dbf8ca-0d02-460b-aa58-1ae5286846a7",
+        "timestamp": 1795080769538
+      },
+      {
+        "executionId": "ef20b4ba-eeb7-43fd-bc24-893c2efcf626",
+        "chatSessionId": "sess_f9dbf8ca-0d02-460b-aa58-1ae5286846a7",
+        "timestamp": 1795081328713
+      }
+    ],
+    "4. Owner deck check (owner only, live Crew)": [
+      {
+        "executionId": "ef20b4ba-eeb7-43fd-bc24-893c2efcf626",
+        "chatSessionId": "sess_f9dbf8ca-0d02-460b-aa58-1ae5286846a7",
+        "timestamp": 1795080265367
+      },
+      {
+        "executionId": "0bd7bf83-5979-4165-bbc7-0f3c7a99e699",
+        "chatSessionId": "sess_f9dbf8ca-0d02-460b-aa58-1ae5286846a7",
+        "timestamp": 1795099059618
+      },
+      {
+        "executionId": "0bd7bf83-5979-4165-bbc7-0f3c7a99e699",
+        "chatSessionId": "sess_f9dbf8ca-0d02-460b-aa58-1ae5286846a7",
+        "timestamp": 1795099473632
+      }
+    ]
+  }
+}
