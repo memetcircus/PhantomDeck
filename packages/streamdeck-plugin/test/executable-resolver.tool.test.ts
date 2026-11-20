@@ -88,3 +88,38 @@ describe("DefaultExecutableResolver.resolveTool", () => {
     });
   });
 });
+
+describe("DefaultExecutableResolver.resolveTool with knownDirs", () => {
+  const known = ["/home/me/.local/bin", "/opt/homebrew/bin", "/usr/local/bin"];
+  it("searches the known directories in order before PATH", () => {
+    const checked: string[] = [];
+    const resolver = new DefaultExecutableResolver({
+      pathValue: "/custom/bin",
+      isExecutable: (candidate) => {
+        checked.push(candidate);
+        return false;
+      },
+    });
+    resolver.resolveTool("kirocrew", { knownDirs: known });
+    expect(checked).toEqual(["/home/me/.local/bin/kirocrew", "/opt/homebrew/bin/kirocrew", "/usr/local/bin/kirocrew", "/custom/bin/kirocrew"]);
+  });
+  it("refuses a candidate whose file or parent directory is group- or world-writable and reports it once", () => {
+    const rejected: string[] = [];
+    const resolver = new DefaultExecutableResolver({
+      pathValue: "/custom/bin",
+      isExecutable: () => true,
+      isWritableByOthers: (candidate) => candidate.startsWith("/home/me") || candidate.startsWith("/opt/homebrew"),
+    });
+    const found = resolver.resolveTool("kirocrew", { knownDirs: known, rejectWritable: true, onRejected: () => rejected.push("x") });
+    expect(found).toEqual({ status: "found", path: "/usr/local/bin/kirocrew", source: "known-dir" });
+    expect(rejected).toEqual(["x"]);
+  });
+  it("is missing when every candidate is writable", () => {
+    const resolver = new DefaultExecutableResolver({ pathValue: "/custom/bin", isExecutable: () => true, isWritableByOthers: () => true });
+    expect(resolver.resolveTool("kirocrew", { knownDirs: known, rejectWritable: true })).toEqual({ status: "missing", name: "kirocrew" });
+  });
+  it("keeps the old order and skips the permission check without the options", () => {
+    const resolver = new DefaultExecutableResolver({ pathValue: "/custom/bin", isExecutable: () => true, isWritableByOthers: () => true });
+    expect(resolver.resolveTool("kiro-cli", { extraDirs: ["/home/me/.local/bin"] })).toEqual({ status: "found", path: "/custom/bin/kiro-cli", source: "process-path" });
+  });
+});

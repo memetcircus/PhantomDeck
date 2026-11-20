@@ -48,7 +48,7 @@ export interface CrewDrawerDeps {
   readonly crewArtUri?: () => string | undefined;
   /** The built `new_session` art (144x144 PNG) as a data URI, dimmed on the Crew New Session key while offline. */
   readonly newSessionArtUri?: () => string | undefined;
-  /** Default: `os.homedir()`; `~/.local/bin` is searched for `kirocrew`. */
+  /** Default: `os.homedir()`; `~/.local/bin` is searched first for `kirocrew`. */
   readonly home?: string;
 }
 
@@ -60,9 +60,17 @@ export interface CrewDrawerHandle {
 
 const svgUri = (svg: string): string => `data:image/svg+xml;base64,${Buffer.from(svg, "utf8").toString("base64")}`;
 
-/** `kirocrew` from PATH, `~/.local/bin` (where the Crew app links it) or Homebrew; undefined when missing. */
-export function resolveKirocrew(resolveTool: CliResolveTool, home: string): string | undefined {
-  const found = resolveTool("kirocrew", { extraDirs: [join(home, ".local", "bin")] });
+/**
+ * `kirocrew` from `~/.local/bin` (where the Crew app links it), `/opt/homebrew/bin`, `/usr/local/bin`,
+ * and only then PATH. A file or parent directory that is group- or world-writable is refused;
+ * one fixed info line records that (no path). Undefined when missing.
+ */
+export function resolveKirocrew(resolveTool: CliResolveTool, home: string, logger?: Logger): string | undefined {
+  const found = resolveTool("kirocrew", {
+    knownDirs: [join(home, ".local", "bin"), "/opt/homebrew/bin", "/usr/local/bin"],
+    rejectWritable: true,
+    onRejected: () => logger?.info("crew: kirocrew candidate refused (writable location)"),
+  });
   return found.status === "found" ? found.path : undefined;
 }
 
@@ -78,7 +86,7 @@ export function installCrewDrawer(deps: CrewDrawerDeps): CrewDrawerHandle {
   if (deps.exec === undefined) {
     poller = createOfflinePoller();
   } else {
-    const kirocrewPath = resolveKirocrew(deps.resolveTool, deps.home ?? homedir());
+    const kirocrewPath = resolveKirocrew(deps.resolveTool, deps.home ?? homedir(), deps.logger);
     if (kirocrewPath === undefined) deps.logger.info("crew: kirocrew not found");
     client = createGatewayClient({
       kirocrewPath,

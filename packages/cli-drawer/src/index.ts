@@ -13,14 +13,19 @@ import type { PidLiveness } from "./io/lease-reader";
  * `ToolResolution`, because this package imports only `@phantomdeck/core`.
  */
 export type CliToolResolution =
-  | { readonly status: "found"; readonly path: string; readonly source: "process-path" | "extra-dir" | "homebrew-default" }
+  | { readonly status: "found"; readonly path: string; readonly source: "process-path" | "extra-dir" | "homebrew-default" | "known-dir" }
   | { readonly status: "missing"; readonly name: string }
   | { readonly status: "invalid"; readonly name: string };
 
 /** The plugin's `resolveTool(name, { extraDirs })`. */
 export type CliResolveTool = (
   name: string,
-  options?: { readonly extraDirs?: readonly string[] },
+  options?: {
+    readonly extraDirs?: readonly string[];
+    readonly knownDirs?: readonly string[];
+    readonly rejectWritable?: boolean;
+    readonly onRejected?: () => void;
+  },
 ) => CliToolResolution;
 
 /** What the plugin hands the CLI drawer at start-up (design: `installCliDrawer`). */

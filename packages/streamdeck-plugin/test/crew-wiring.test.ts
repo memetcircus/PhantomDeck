@@ -11,7 +11,7 @@ import type { DrawerContribution, DrawerNav, KeySurface, OpenerSurface } from "@
 import { createSilentLogger } from "@phantomdeck/core";
 import type { ExecPort } from "@phantomdeck/cli-drawer";
 import { createPluginDrawers, pluginLayout } from "../src/cli-wiring";
-import { CREW_DRAWER, installCrewDrawer } from "../src/crew-wiring";
+import { CREW_DRAWER, installCrewDrawer, resolveKirocrew } from "../src/crew-wiring";
 import { CREW_DRAWER_PAGE, CREW_SLOT_IDS } from "../src/crew/drawer";
 import type { FetchFn } from "../src/crew/gateway-client";
 import { SLOTS_POLL_MS, STATUS_RETRY_MS } from "../src/crew/poller";
@@ -275,5 +275,23 @@ describe("Crew layout and plugin wiring", () => {
       expect(text, f).not.toMatch(/\/api\/chat(?!\/slots)/);
       expect(text, f).not.toMatch(/\/(approve|reject|steer|prompt|messages|send)\b/i);
     }
+  });
+});
+
+describe("resolveKirocrew", () => {
+  it("asks for the known locations first, with the permission check, and logs one fixed line on a refusal", () => {
+    const info = vi.fn();
+    const logger = { ...createSilentLogger(), info };
+    const resolveTool = vi.fn((name: string, options?: { onRejected?: () => void }) => {
+      options?.onRejected?.();
+      return { status: "found", path: "/usr/local/bin/kirocrew", source: "known-dir" } as const;
+    });
+    expect(resolveKirocrew(resolveTool, "/Users/test", logger)).toBe("/usr/local/bin/kirocrew");
+    expect(resolveTool.mock.calls[0]![1]).toMatchObject({
+      knownDirs: ["/Users/test/.local/bin", "/opt/homebrew/bin", "/usr/local/bin"],
+      rejectWritable: true,
+    });
+    expect(info).toHaveBeenCalledTimes(1);
+    expect(info).toHaveBeenCalledWith("crew: kirocrew candidate refused (writable location)");
   });
 });
