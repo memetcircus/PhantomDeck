@@ -107,6 +107,16 @@ describe("idle card frames (R10.1, R10.3, R10.6)", () => {
     expect(svg).toContain("&lt;&amp;&quot;&gt;");
     expect(svg).not.toContain("<a&");
   });
+  it("escapes a markup title on the static and the marquee path", () => {
+    for (const title of [`<script>&"'`, `<script>alert(1)</script>&"' ${"x".repeat(40)}`]) {
+      for (const svg of buildCardFrames(idle(title), FRAME_URI).frames) {
+        expect(svg).not.toContain("<script");
+        expect(svg).not.toMatch(/<\/script/);
+      }
+    }
+    const all = buildCardFrames(idle(`<script>&"'`), FRAME_URI).frames.join("");
+    for (const entity of ["&lt;", "&gt;", "&amp;", "&quot;", "&apos;"]) expect(all).toContain(entity);
+  });
 
   it("draws the neon outline without a frame URI", () => {
     const [svg] = buildCardFrames(idle("Deck"), undefined).frames;
