@@ -40,6 +40,8 @@ export { PromptGuard, PROMPT_GUARD_WINDOW_MS } from "./work/prompt-guard";
 export {
   createTurnWatcher,
   parseTurnLine,
+  parsePermissionLine,
+  DEFAULT_PERMISSION_MAX_AGE_MS,
   DEFAULT_TURN_ACTIVE_WINDOW_MS,
   DEFAULT_TURN_POLL_INTERVAL_MS,
   DEFAULT_TURN_TAIL_BYTES,

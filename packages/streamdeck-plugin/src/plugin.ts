@@ -59,7 +59,8 @@ import { createLayoutRenderer } from "./layout-wiring";
 import { createCliPorts, createPluginDrawers, installPluginCliDrawer, lateStore } from "./cli-wiring";
 import { DefaultExecutableResolver } from "./executable-resolver";
 import { installPluginCrewDrawer } from "./crew-wiring";
-import { createExec } from "@phantomdeck/cli-drawer";
+import { createSessionsApproval, installSessionsPulse } from "./sessions-pulse";
+import { createExec, pulseFrames } from "@phantomdeck/cli-drawer";
 
 /** Interval of the work-state clock tick (R7.6). */
 const TICK_INTERVAL_MS = 5000;
@@ -125,6 +126,18 @@ const cliDrawer = installPluginCliDrawer({
   tangentArtUri: createStatsFrameLoader((path) => readFileSync(path), join(generatedKeysDir(pluginDir), "tanjent.png")),
   // The `kiro_cli` opener art under the Approval_Pulse frames, read once.
   kiroCliArtUri: createStatsFrameLoader((path) => readFileSync(path), join(generatedKeysDir(pluginDir), "kiro_cli.png")),
+});
+// The home Sessions key pulses while any Kiro IDE session waits for a tool approval (the turn watcher feeds it).
+const sessionsApproval = createSessionsApproval();
+const sessionsArtUri = createStatsFrameLoader((path) => readFileSync(path), join(generatedKeysDir(pluginDir), "sessions.png"));
+let sessionsPulseUris: readonly string[] | undefined;
+installSessionsPulse({
+  registry: drawers,
+  source: sessionsApproval,
+  frames: () =>
+    (sessionsPulseUris ??= pulseFrames(sessionsArtUri(), statsFrameUri()).map(
+      (svg) => `data:image/svg+xml;base64,${Buffer.from(svg, "utf8").toString("base64")}`,
+    )),
 });
 // The Crew_Drawer replaces its core stub before the store exists too. Its poller starts after the store.
 const crewDrawer = installPluginCrewDrawer({
@@ -351,6 +364,8 @@ const turnWatcher = createTurnWatcher({
   root: defaultSessionsRoot(),
   now: () => Date.now(),
   isExcludedSession: isCrewSession,
+  permissionKind: "tool_approval",
+  onPermissions: (ids) => sessionsApproval.set(ids),
   onStart: (id) => {
     logWork("start", "watcher", id);
     void hookGate.onSubmit(id);

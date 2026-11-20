@@ -201,6 +201,7 @@ Each key activates Kiro, focuses the chat with the [Chat focus](#chat-focus) ste
 - The owner checked each shortcut by hand on Kiro 1.4.178 with the chat input focused, and then all five keys on the deck (2026-11-13). The results are in [docs/kiro-shortcut-verification.md](docs/kiro-shortcut-verification.md). Kiro 1.4.215 was not checked.
 - Without chat focus, Kiro sends these shortcuts to the editor. For example, Cmd+W may close an editor tab or a window. The focus step prevents that. Only Next Tab was rechecked from a focused file tab.
 - The Sessions key stays live on the working screen. BACK then returns to the working screen.
+- The Sessions key pulses while any Kiro IDE session waits for a tool approval, on the home page and on the working screen. The deck never approves or denies, and a press still opens the drawer. The pulse reads unresolved approval records from the session logs (IDE sub-agent approvals included), so a session that waited longer than 30 minutes with no log activity, or whose approval was written before the plugin saw the log, does not pulse. It is not verified on the deck yet.
 - After the deck's New Session key, the [Stats drawer](#stats-drawer) shows `--` until the new session's first prompt.
 
 ## Stats drawer

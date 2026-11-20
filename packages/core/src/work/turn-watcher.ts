@@ -8,6 +8,10 @@
  * `onEnd`. A turn is never reported twice, so the Stop key's release is not undone by the next poll.
  * Only files modified within `activeWindowMs` are read, so a turn left open by a crash is ignored.
  * Sessions whose `session.json` carries `_meta.kiro.executionTarget` (terminal sessions) are skipped, and so are sessions the injected `isExcludedSession` matches.
+ * The same reads also track unresolved tool prompts: a `pending_interaction` whose `interactionType` is the injected `permissionKind`
+ * and no `interaction_resolved` of the same `toolCallId` (counted by id, never by the last record).
+ * A turn end with no open turn left clears the session's permissions, and so does a log quiet for `permissionMaxAgeMs`.
+ * IDE sub-agent prompts are written to the parent session's log (no child session directory exists).
  * This module never logs and never returns file contents.
  */
 import type { FileStat } from "../health/reader";
@@ -30,6 +34,12 @@ export interface TurnWatcherOptions {
   onEnd: (id: string) => void;
   /** Parsed `session.json` of a session to skip like a terminal session (the surface supplies the rule). */
   isExcludedSession?: (sessionJson: unknown) => boolean;
+  /** `interactionType` of the prompts to track (the surface supplies it). Absent: nothing is tracked. */
+  permissionKind?: string;
+  /** Session ids with an unresolved tool permission prompt, newest first. Called when that list changes. */
+  onPermissions?: (ids: readonly string[]) => void;
+  /** A pending prompt in a log quiet for longer than this is dropped. Default 30 min. */
+  permissionMaxAgeMs?: number;
   /** Only `messages.jsonl` files modified within this window are read. Default 60 s. */
   activeWindowMs?: number;
   /** Bytes read from the end of a file seen for the first time. Default 256 KiB. */
@@ -41,7 +51,13 @@ export interface TurnWatcherOptions {
 export interface TurnWatcher {
   /** One scan of the sessions root. Never throws. */
   poll(): void;
+  /** `interactionType` of the prompts to track (the surface supplies it). Absent: nothing is tracked. */
+  permissionKind?: string;
+  /** Session ids with an unresolved tool permission prompt as of the last poll, newest pending first. */
+  permissions(): readonly string[];
 }
+export const DEFAULT_PERMISSION_MAX_AGE_MS = 30 * 60_000;
+const RESOLVED_LIMIT = 256;
 
 export const DEFAULT_TURN_ACTIVE_WINDOW_MS = 60_000;
 export const DEFAULT_TURN_TAIL_BYTES = 256 * 1024;
@@ -60,6 +76,11 @@ interface Entry {
   /** The first line after a tail seek may be partial and is dropped. */
   dropFirst: boolean;
   open: Set<string>;
+  /** Unresolved tool permissions: toolCallId to pending time. */
+  pending: Map<string, number>;
+  /** Resolved toolCallIds, so a resolution read before its pending still counts. Oldest first. */
+  resolved: Set<string>;
+  mtimeMs: number;
   /** Turn ids already reported through `onStart`, oldest first. */
   reported: string[];
   /** True after `onStart` until the matching `onEnd`. */
@@ -96,11 +117,32 @@ export function parseTurnLine(line: string): { kind: "start" | "end"; turnId: st
   }
 }
 
+/** A `pending_interaction` of `kind` or an `interaction_resolved`, by `toolCallId`; null for any other line. */
+export function parsePermissionLine(line: string, kind: string): { kind: "pending"; toolCallId: string; at: number | null } | { kind: "resolved"; toolCallId: string } | null {
+  if (!line.includes('"pending_interaction"') && !line.includes('"interaction_resolved"')) return null;
+  try {
+    const record = JSON.parse(line) as { timestamp?: unknown; payload?: Record<string, unknown> | null } | null;
+    const payload = record?.payload;
+    if (payload === null || payload === undefined || typeof payload !== "object") return null;
+    const { type, toolCallId, interactionType } = payload;
+    if (typeof toolCallId !== "string" || toolCallId.length === 0) return null;
+    if (type === "interaction_resolved") return { kind: "resolved", toolCallId };
+    if (type !== "pending_interaction" || interactionType !== kind) return null;
+    const at = typeof record?.timestamp === "string" ? Date.parse(record.timestamp) : Number.NaN;
+    return { kind: "pending", toolCallId, at: Number.isFinite(at) ? at : null };
+  } catch {
+    return null;
+  }
+}
 export function createTurnWatcher(opts: TurnWatcherOptions): TurnWatcher {
   const { fs, root, now, onStart, onEnd } = opts;
   const activeWindowMs = opts.activeWindowMs ?? DEFAULT_TURN_ACTIVE_WINDOW_MS;
   const tailBytes = Math.max(0, opts.tailBytes ?? DEFAULT_TURN_TAIL_BYTES);
   const step = Math.max(1, Math.floor(opts.maxReadBytes ?? MAX_READ_BYTES));
+  const permissionMaxAgeMs = opts.permissionMaxAgeMs ?? DEFAULT_PERMISSION_MAX_AGE_MS;
+  const { permissionKind } = opts;
+  let seq = 0;
+  let lastPermissions: readonly string[] = [];
   const entries = new Map<string, Entry>();
   /** Directory path to "skip" verdict, cached once `session.json` was read. */
   const skipCache = new Map<string, boolean>();
@@ -149,10 +191,25 @@ export function createTurnWatcher(opts: TurnWatcherOptions): TurnWatcher {
       e.dropFirst = false;
     }
     for (const line of lines) {
+      const permission = permissionKind === undefined ? null : parsePermissionLine(line, permissionKind);
+      if (permission !== null) {
+        if (permission.kind === "resolved") {
+          e.pending.delete(permission.toolCallId);
+          e.resolved.add(permission.toolCallId);
+          if (e.resolved.size > RESOLVED_LIMIT) e.resolved.delete(e.resolved.values().next().value as string);
+        } else if (!e.resolved.has(permission.toolCallId)) {
+          // Arrival order breaks ties and orders records without a usable timestamp.
+          e.pending.set(permission.toolCallId, permission.at ?? Number.MIN_SAFE_INTEGER + ++seq);
+        }
+        continue;
+      }
       const turn = parseTurnLine(line);
       if (turn === null) continue;
       if (turn.kind === "start") e.open.add(turn.turnId);
-      else e.open.delete(turn.turnId);
+      else {
+        e.open.delete(turn.turnId);
+        if (e.open.size === 0) e.pending.clear();
+      }
     }
     e.remainder = buf.slice(lastNl + 1);
   }
@@ -175,9 +232,10 @@ export function createTurnWatcher(opts: TurnWatcherOptions): TurnWatcher {
     let e = entries.get(path);
     if (!e || st.size < e.offset) {
       const offset = Math.max(0, st.size - tailBytes);
-      e = { id, offset, remainder: new Uint8Array(0), dropFirst: offset > 0, open: new Set(), reported: e?.reported ?? [], active: e?.active ?? false };
+      e = { id, offset, remainder: new Uint8Array(0), dropFirst: offset > 0, open: new Set(), pending: new Map(), resolved: new Set(), mtimeMs: st.mtimeMs, reported: e?.reported ?? [], active: e?.active ?? false };
       entries.set(path, e);
     }
+    e.mtimeMs = st.mtimeMs;
     try {
       while (e.offset < st.size) {
         const bytes = fs.read(path, e.offset, Math.min(step, st.size - e.offset));
@@ -204,7 +262,24 @@ export function createTurnWatcher(opts: TurnWatcherOptions): TurnWatcher {
       if (e.active) onEnd(e.id);
     }
   }
+  /** Session ids with a live pending permission, the newest pending record first. */
+  function computePermissions(): string[] {
+    const t = now();
+    const found: { id: string; at: number }[] = [];
+    for (const e of entries.values()) {
+      if (e.pending.size === 0 || t - e.mtimeMs > permissionMaxAgeMs) continue;
+      found.push({ id: e.id, at: Math.max(...e.pending.values()) });
+    }
+    return found.sort((a, b) => b.at - a.at).map((f) => f.id);
+  }
+  function publishPermissions(): void {
+    const next = computePermissions();
+    if (next.length === lastPermissions.length && next.every((id, i) => id === lastPermissions[i])) return;
+    lastPermissions = next;
+    opts.onPermissions?.(next);
+  }
   return {
+    permissions: () => lastPermissions,
     poll(): void {
       const t = now();
       try {
@@ -224,6 +299,7 @@ export function createTurnWatcher(opts: TurnWatcherOptions): TurnWatcher {
           }
         }
         endVanished();
+        publishPermissions();
       } catch {
         // A failed scan is retried on the next poll.
       }
