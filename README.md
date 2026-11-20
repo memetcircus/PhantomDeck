@@ -1,20 +1,34 @@
 # PhantomDeck
 
-A Halloween-themed Elgato Stream Deck plugin for macOS. It turns a classic 15-key Stream Deck (MK.2) into a haunted control panel for Kiro IDE and Kiro CLI. A ghost runs across the keys while Kiro works.
+A Halloween-themed Stream Deck MK.2 control panel for Kiro IDE, Kiro CLI and Kiro Crew on macOS. Built for Kiroween 2026, category Costume Contest.
 
-Built for Kiroween 2026, category Costume Contest.
+<p align="center">
+  <img src="docs/media/deck-photo.jpg" width="48%" alt="The physical Stream Deck MK.2 showing the PhantomDeck working screen">
+  <img src="docs/media/working-screen.gif" width="48%" alt="Animation of the working screen: a pumpkin chases a ghost across the keys">
+</p>
+<p align="center"><em>The working screen on a real MK.2: a pumpkin chases a ghost across the 15 keys while Kiro works.</em></p>
 
 > Work in progress. The [Sessions drawer](#sessions-drawer), the [Stats drawer](#stats-drawer) and the [Kiro CLI drawer](#kiro-cli-drawer) are built and were checked on the deck. The [Kiro Crew drawer](#kiro-crew-drawer) is built and waits for its deck check. Open checks are marked where they apply.
 
-## Requirements
+## Why
 
-- macOS 13 or newer. PhantomDeck runs on macOS only. Windows is not supported.
-- Elgato Stream Deck app and a classic 15-key Stream Deck MK.2. No other device is supported.
-- Kiro IDE. The Cmd+L focus step was checked on Kiro 1.4.86 and 1.4.178, and the Sessions shortcuts on 1.4.178 (see [Chat focus](#chat-focus) and [Sessions drawer](#sessions-drawer)). The installed version on 2026-11-18 is 1.4.215, where these checks were not repeated.
-- Node.js to build the plugin. The manifest declares Node.js 24 for the plugin runtime. The Node.js version for building is still open in the spec.
-- ffmpeg, only if you use Phone Rec for videos.
+Kiro works for minutes at a time, and you spend that time checking other apps to see whether it is still going, asking for approval, or running out of context. PhantomDeck puts that state and your most-used prompts on 15 physical keys. It does not replace Kiro. It reads Kiro's own session logs and hooks, and it sends only a few fixed keystrokes.
+
+Key features:
+
+1. **Working screen with mood scenes.** While a Kiro IDE turn runs, the whole deck plays a scene. The ghost's mood (normal, worried, on fire) follows the session's context usage and media count.
+2. **Drawers.** Prompt snippets, Kiro Ops, Git, Specs, Rec, Sessions and Stats group related keys behind one home key.
+3. **Kiro CLI drawer.** Shows the `kiro-cli` sessions you run yourself in iTerm2 or Terminal.app. It focuses their tabs, resumes past sessions and types a few fixed commands.
+4. **Kiro Crew drawer.** Lists your active Kiro Crew sessions, starts a new one and stops a running turn on hold.
+5. **Approval alerts.** The Kiro CLI, Kiro Crew and Sessions keys breathe while a session waits for a tool approval. A press on the Sessions key jumps to the waiting IDE tab.
+6. **Stop and hold to stop.** Stop releases the deck from the IDE working screen. Holding a working CLI or Crew card stops that turn.
+7. **Capture and input keys.** Screenshot, Screen Rec, Phone Rec (video from an iPhone), Voice dictation and an Ask Kiro basket.
+
+The limits are deliberate. The deck has no approve or deny key, and Stop never cancels a Kiro IDE turn. See [Stop](#stop) and [Known limits](#known-limits).
 
 ## Home page
+
+![The PhantomDeck home page in the Stream Deck app](docs/media/main.png)
 
 | Row \ Column | 0 | 1 | 2 | 3 | 4 |
 | --- | --- | --- | --- | --- | --- |
@@ -22,15 +36,128 @@ Built for Kiroween 2026, category Costume Contest.
 | 1 | Term to Chat | Git | Specs | Go! | Ask Kiro |
 | 2 | Kiro Crew | Stats | Rec | Screenshot | Stop |
 
-Kiro CLI, Snippets, Kiro Ops, Sessions, Git, Specs, Kiro Crew, Stats and Rec open drawers. The other keys act at once.
+Kiro CLI, Snippets, Kiro Ops, Sessions, Git, Specs, Kiro Crew, Stats and Rec open drawers. The other keys act at once: Voice sends the dictation shortcut, Term to Chat inserts terminal text into the chat without sending it, Go! and Ask Kiro send prompts, Screenshot attaches a screenshot as a file reference and Stop is described [below](#stop). Ask Kiro collects selected text into a basket and sends it when the selection is empty. Every drawer has BACK at row 0, column 0. The key layout lives in [`packages/core/src/layout/deck-layout.ts`](packages/core/src/layout/deck-layout.ts).
 
-The Snippets drawer holds the snippet keys after BACK, and Struct sits apart from them at row 2, column 4:
+## Snippets drawer
+
+![Snippets drawer](docs/media/snippets_submenu.png)
+
+Six prompt-snippet keys follow BACK: Be Honest, Don't Code Yet, Show Options, Explain Why, Keep Short and No Tests. Struct sits apart from them at row 2, column 4.
 
 | Row \ Column | 0 | 1 | 2 | 3 | 4 |
 | --- | --- | --- | --- | --- | --- |
 | 0 | BACK | Be Honest | Don't Code Yet | Show Options | Explain Why |
 | 1 | Keep Short | No Tests | | | |
 | 2 | | | | | Struct |
+
+## Kiro Ops drawer
+
+![Kiro Ops drawer](docs/media/kiro_ops_submenu.png)
+
+Nine prompt keys: Criticize, Refactor, Write Tests, Explain, Fix Bug, Optimize, Review, Document and Simplify. They attach the file of Kiro's active editor: the deck reads its path from the Kiro window, focuses the chat, pastes a file reference followed by the prompt, then presses Return. With no saved file open, an Ops key sends nothing and shows a notification. Details are in [Chat focus](docs/setup.md#chat-focus).
+
+## Git drawer
+
+![Git drawer](docs/media/git_submenu.png)
+
+Seven prompt keys: Commit, Review Changes, PR Description, Resolve Conflicts, Git Status, Git Diff and Git Log.
+
+## Specs drawer
+
+![Specs drawer](docs/media/specs_submenu.png)
+
+Seven prompt keys for spec-driven work: Start Spec, Understand Workspace, Next Task, Update Spec, Check Done, Bugfix Spec and Generate Spec.
+
+## Rec drawer
+
+![Rec drawer](docs/media/rec_submenu.png)
+
+- **Screen Rec** captures a few frames of the screen, converts them to JPEG and pastes each as a file reference.
+- **Phone Rec** receives a video from an iPhone Shortcut, extracts frames with `ffmpeg` and pastes them. The setup is in [iPhone Shortcut for Phone Rec](docs/setup.md#iphone-shortcut-for-phone-rec) and is not yet verified on hardware.
+
+Every paste flow saves your clipboard first and restores it afterwards. Kiro IDE does not accept raw clipboard images, so the deck pastes file references.
+
+## Sessions drawer
+
+![Sessions drawer](docs/media/sessions_submenu.png)
+
+The Sessions key at row 0, column 4 of the home page opens the Sessions drawer. The drawer holds shortcut keys for Kiro IDE chat sessions. It does not list sessions.
+
+| Row \ Column | 0 | 1 | 2 | 3 | 4 |
+| --- | --- | --- | --- | --- | --- |
+| 0 | BACK | New Session | Previous Tab | Next Tab | Close Session |
+| 1 | Find in Chat | | | | |
+
+Each key activates Kiro, focuses the chat with the [Chat focus](docs/setup.md#chat-focus) step (Cmd+L by default), then presses one Kiro shortcut once: Cmd+T, Cmd+Opt+Left, Cmd+Opt+Right, Cmd+W and Cmd+F.
+
+- The owner checked each shortcut by hand on Kiro 1.4.178 with the chat input focused, and then all five keys on the deck (2026-11-13). The results are in [docs/kiro-shortcut-verification.md](docs/kiro-shortcut-verification.md). Kiro 1.4.215 was not checked.
+- Close Session closes the tab with one press and no confirmation. New Session attaches no file chip.
+- The Sessions key stays live on the working screen. BACK then returns to the working screen.
+- The Sessions key pulses while any Kiro IDE session waits for a tool approval. The deck never approves or denies. A session that waited longer than 30 minutes with no log activity does not pulse. The pulse is not verified on the deck yet.
+- While a session waits, a press on the Sessions key jumps to that session's tab: the deck focuses the chat, then presses Next Tab or Previous Tab one tab at a time and checks after each press that the focus moved. On any failure it opens the drawer and shows the alert. It sends no other key and never approves anything. The tab order was checked once on Kiro 1.4.236 (see [docs/spikes/phase2-session-tab-signal.md](docs/spikes/phase2-session-tab-signal.md)).
+
+## Stats drawer
+
+![Stats drawer](docs/media/stats_submenu.png)
+
+The Stats key at row 2, column 1 of the home page shows four values for one Kiro IDE session: Context, Media, Credits and Model. There is no remaining-credits key, because no source for a credit balance was found. The keys draw their values as text on a bone frame at runtime.
+
+- Context is a percentage from `session_metadata` `contextUsage`. Media counts user `images`. Credits sums `usage_summary` items with `unit` `credit` (two decimals below 10, `--` before the first finished turn). Model comes from `session.json`. A value that cannot be read shows `--`. The sources were checked on Kiro 1.4.178 ([docs/spikes/phase2-stats-sources.md](docs/spikes/phase2-stats-sources.md)).
+- Stats shows the working session, else the Kiro tab that has focus (read from undocumented workspace state), else the last hook session, then the newest session on disk. Kiro CLI sessions never drive Stats.
+
+## Kiro CLI drawer
+
+![Kiro CLI drawer](docs/media/kiro_cli_submenu.png)
+
+The Kiro CLI key at row 0, column 0 of the home page opens the Kiro CLI drawer. The drawer works with the `kiro-cli` sessions you run yourself in iTerm2 or Terminal.app (Model A). It reads the session leases in `~/.kiro/session-leases/` and the session logs in `~/.kiro/sessions/`, and finds each session's tab by its tty. PhantomDeck starts no hidden Kiro session and does not use ACP. You answer approvals and type prompts in your own terminal.
+
+Each feature below passed a check on the Stream Deck MK.2 with kiro-cli 3.3.0 or 3.4.0 and iTerm2 3.7.7. The results, with the items that were not covered, are in [docs/spikes/cli-acceptance.md](docs/spikes/cli-acceptance.md). Terminal.app was checked for focusing tabs only.
+
+- **Layout:** BACK, New Session, Voice, Model, Compact, Tangent and nine session slots. New Session asks for a folder and opens a new terminal window that runs `kiro-cli` in it.
+- **Live cards** show one card per running `kiro-cli` session. A card shows `WORKING` with a sliding strip during a turn, and blinks `APPROVE?` while Kiro waits for a tool approval. **Past cards** fill the free slots with the most recently closed CLI sessions, dimmed with a time badge. A press focuses the live tab or resumes the past session in a new window with `kiro-cli chat --resume-id`. The drawer stays open. A `/tangent` gets no card of its own.
+- **Voice** cycles through three presses: `/voice` and Enter (`REC`), Enter to stop and keep your dictated text unsent (`SEND`), Enter to submit your own dictated text. **Compact** types `/compact` and Enter. **Tangent** types `/tangent` and Enter. The Tangent flag follows the deck's own presses. If you type `/tangent` by hand, the key catches up when the next turn starts.
+- **Model** opens the Model drawer, which lists the models from `kiro-cli chat --list-models -f json` (without the models you hid with `/model edit`). A model card types `/model <id>` and Enter, and the drawer stays open with the outline on the new model.
+
+![Model drawer](docs/media/kiro_cli_submenu_model.png)
+
+### Hold to stop
+
+Hold a `WORKING` or `APPROVE?` card for about 1 second to stop that turn. The deck sends one Ctrl+C to the session's tab and the card flashes `STOPPED`. A short press only focuses the tab. The deck sends Ctrl+C only after it has read the session log again and found a turn still running. The deck never sends a second Ctrl+C to the same tab within 3 seconds, because one Ctrl+C at an idle `kiro-cli` prompt only prints a warning and a second one exits `kiro-cli`. There is no CLI cancel key, no `session/cancel`, and no approve or deny key.
+
+### What the deck types
+
+PhantomDeck types only these fixed inputs into a terminal tab: `/voice`, `/model <id>` (an id from the model list), `/compact`, `/tangent`, Enter, and Ctrl+C for hold to stop. It never types free text and never sends a prompt of its own. Right before each keystroke it checks that iTerm2 or Terminal.app is the frontmost app and that the front tab's tty belongs to a live `kiro-cli` session. If the check fails, or two `kiro-cli` processes share that tty, it types nothing and shows a notification. Details: [docs/spikes/phase2-cli-terminal-commands.md](docs/spikes/phase2-cli-terminal-commands.md).
+
+### Approval alert
+
+The Kiro CLI key stays on the IDE working screen in place of its scene tile, so you can use the drawer while the IDE works. While a CLI session waits for a tool approval, the key pulses. The deck never approves or denies. You answer in the terminal. The alert needs the approval record that `kiro-cli` writes to its session log when it asks. In the "approve for me" mode most commands run without asking, so no record is written and no alert fires. CLI work never drives the IDE working screen, the ghost or Stats.
+
+### Permissions
+
+- **Automation** for iTerm2, Terminal.app and System Events: PhantomDeck finds and focuses tabs and reads the front tab's tty.
+- **Accessibility** for System Events keystrokes: PhantomDeck types the fixed commands, Enter and Ctrl+C.
+
+Settings and first-run notes are in [docs/setup.md](docs/setup.md#kiro-cli-drawer-permissions-and-settings).
+
+## Kiro Crew drawer
+
+![Kiro Crew drawer](docs/media/kiro_crew_submenu.png)
+
+The Kiro Crew key at row 2, column 0 opens a drawer of your active Kiro Crew sessions. PhantomDeck reads them from the local Kiro Crew Gateway (Kiro Crew 0.12.0 or newer), see [Kiro Crew requirements](docs/setup.md#kiro-crew-requirements).
+
+- It shows up to 13 session cards: approvals first, then running sessions, then the 6 most recently active others. A card shows `APPROVE?` and blinks while the session waits for an approval or your input, and `WORKING` while it runs.
+- The key pulses while a session waits for an approval, also on the working screen, where it replaces its scene tile.
+- A press opens that session in the Kiro Crew app. New Session creates or reuses an empty Crew session and opens it. Hold a `WORKING` or `APPROVE?` card for about 1 second to end that turn with one stop request.
+- It never sends messages, approves, rejects or steers. Crew Bots get no card. Offline, the key is dimmed and the drawer shows `offline`.
+- Whether a press opens the right session in the Kiro Crew app has not been checked on the deck yet. Kiro Crew turns do not open the working screen, the ghost or Stats.
+
+## Working screen
+
+![Working screen animation](docs/media/working-screen.gif)
+
+When a Kiro IDE turn starts, the working screen replaces any open page or drawer. A hook (`UserPromptSubmit`) starts it, and the `Stop` hook ends it. For spec sessions, which send no submit hook, a turn watcher reads `turn_start` and `turn_end` records instead. The deck plays one scene as a full-deck animation. A ghost flees across the keys while a pumpkin chases it. There are three scenes: normal, worried and on fire. The mood follows session health read from Kiro's session logs (context usage and media count) and applies only while Kiro works. Screenshot file references do not count as media.
+
+Four keys stay live: Kiro CLI (0,0), Kiro Crew (2,0), Sessions (0,4) and Stop (2,4). When Kiro finishes, the deck returns to the home page.
 
 ## Stop
 
@@ -41,323 +168,57 @@ Stop stays live while Kiro works. What it does depends on where the work comes f
 - **Stop while the deck is idle:** the key shows an alert and does nothing else.
 - For 5 seconds after Stop, new prompts do not switch the deck to the working screen.
 
-## Install
+## How we built it with Kiro
 
-1. Download `com.phantomdeck.deck.streamDeckPlugin` from the [Releases page](https://github.com/memetcircus/PhantomDeck/releases).
-2. Double-click the file. The Stream Deck app installs the plugin.
-3. Accept the bundled PhantomDeck profile if the app asks. PhantomDeck switches to it when Kiro IDE starts.
-4. Install the Kiro hooks. This step needs a clone of this repository (see [Install the hooks](#4-install-the-hooks)).
+Every entry below is recorded in [docs/kiro-usage-journal.md](docs/kiro-usage-journal.md) or visible in the repository.
 
-## Build from source
+- **Spec-driven development.** Three main specs in [`.kiro/specs/`](.kiro/specs/): `phantomdeck-core`, `phantomdeck-cli` and `crew-sessions-drawer`, plus the focused specs `ask-kiro-physical-button`, `phone-rec-video-paste` and `stop-working-animation`. The core and CLI specs went requirements, then design, then tasks, with owner approval between phases. The CLI plan was rebuilt as one code task plus one physical deck check per button, and the crew spec was written with Quick Spec. In "fix mode", hardware findings are fixed directly and each deviation from the spec gets one line in [docs/spec-deviations.md](docs/spec-deviations.md). The deviations were folded into the core spec at the Phase 1 checkpoint (2026-11-13).
+- **Steering.** Ten files in [`.kiro/steering/`](.kiro/steering/) carry product decisions, Kiro facts and do-not-repeat rules. The reference-project and tech rules against keystroke automation flagged the conflict with typing CLI commands before any CLI code existed (journal, 2026-11-14), which led to the narrow fixed-command exception. Steering and a core hygiene scan kept all Crew code out of `packages/core` across later fixes (2026-11-20).
+- **Agent hooks.** Development hooks in [`.kiro/hooks/phantomdeck-dev.json`](.kiro/hooks/phantomdeck-dev.json): `phantomdeck-validate-manifest` and `phantomdeck-check-icons` (on file save) and `phantomdeck-run-tests` (after a task). The product's own hooks, `phantomdeck-working` (`UserPromptSubmit`) and `phantomdeck-idle` (`Stop`), are in [`packages/streamdeck-plugin/hooks/phantomdeck-hooks.json`](packages/streamdeck-plugin/hooks/phantomdeck-hooks.json) and report working and idle state to the deck. Running the icon hook locally showed that a first check passed a text file named `.png`, so it now checks the PNG signature.
+- **Property-based testing.** fast-check properties cover the scene scheduler, the clipboard basket, the router, session parsing and the CLI drawer (29 correctness properties for the CLI spec). A crew ordering property failed first against the old code (1 failed, 6 passed) before its fix. One CLI property failed about 1 in 8 runs, and a fixed-seed replay showed a bug in the test model, not the product. A hardware check, not a property, found the Voice bug where the third press submitted `/voice` with the dictated text, because the test fakes did not model it.
+- **MCP (development only).** [`tools/deck-capture-mcp/`](tools/deck-capture-mcp/) (setup in [docs/setup.md](docs/setup.md#development-tools)) gives Kiro one tool, `capture_deck`, which captures the Stream Deck app window. Kiro used it to read the deck state while building. It is not part of the plugin.
+- **Kiro powers.** Context7 was queried for library APIs before code that depends on them (MCP SDK, fast-check, Vitest, Busboy, node-qrcode, the Stream Deck SDK). Markdownlint linted docs; on 2026-11-20 it found 21 issues in two new docs files and fixed 20 automatically.
+- **Agents.** A context-gatherer agent traced code paths before several fixes (journal, 2026-11-11 and 2026-11-12), and a Kiro agent ran the read-only Crew Gateway investigation in [docs/spikes/crew-bots-spike.md](docs/spikes/crew-bots-spike.md) that the crew spec builds on.
+- **Kiro CLI and Kiro Crew as targets.** The CLI drawer watches your own `kiro-cli` sessions (Model A), and the Crew drawer reads the local Kiro Crew Gateway. The CLI was first probed with Kiro itself ([docs/kiro-cli-probe.md](docs/kiro-cli-probe.md)).
 
-### 1. Build the plugin
+## Quickstart
 
-Run these commands in the repository root:
+Requirements: macOS 13 or newer, a classic 15-key Stream Deck MK.2 with the Elgato Stream Deck app, and Kiro IDE (Kiro CLI and Kiro Crew are optional). Building needs Node.js. The manifest declares Node.js 24 for the plugin runtime, and no `engines` field or `.nvmrc` pins a build version.
+
+Install from a release: download `com.phantomdeck.deck.streamDeckPlugin` from the [Releases page](https://github.com/memetcircus/PhantomDeck/releases) and double-click it.
+
+Build from source in the repository root:
 
 ```sh
 npm install
 npm run build:keys -w @phantomdeck/streamdeck-plugin
 npm run build
-```
-
-`build:keys` writes the key icons and scene frames into `imgs/generated/` inside the plugin folder. That folder is not committed. `build` writes the plugin bundle to `bin/plugin.js`. Run `build` after each source change, and run `build:keys` again when files in `assets/` change.
-
-### 2. Install the plugin in Stream Deck
-
-1. Quit the Stream Deck app.
-2. Replace the folder `com.phantomdeck.deck.sdPlugin` in `~/Library/Application Support/com.elgato.StreamDeck/Plugins/` with the built folder from `packages/streamdeck-plugin/`.
-3. Start the Stream Deck app.
-
-Repeat these steps after each build. The Stream Deck app may ask you to install the bundled PhantomDeck profile. Accept it. PhantomDeck switches to that profile when Kiro IDE starts.
-
-### 3. Package a release file (optional)
-
-To create the same installable file that the Releases page offers, install the [Stream Deck CLI](https://docs.elgato.com/streamdeck/cli/) (`npm install -g @elgato/cli`) and run this in the repository root. The build step runs first. The file is written to `dist/`, which is not committed.
-
-```sh
-npm run build:keys -w @phantomdeck/streamdeck-plugin
-npm run pack -w @phantomdeck/streamdeck-plugin
-```
-
-### 4. Install the hooks
-
-Kiro reports the start and end of each turn through hooks. PhantomDeck ships its hook definitions in [`packages/streamdeck-plugin/hooks/phantomdeck-hooks.json`](packages/streamdeck-plugin/hooks/phantomdeck-hooks.json), in the v1 JSON format. The installer copies them to `~/.kiro/hooks/phantomdeck-hooks.json` and writes the HTTP port from your config into the copy.
-
-```sh
-npm run install-hooks -w @phantomdeck/streamdeck-plugin -- --dry-run
 npm run install-hooks -w @phantomdeck/streamdeck-plugin
-npm run install-hooks -w @phantomdeck/streamdeck-plugin -- --uninstall
 ```
 
-- `--dry-run` prints what would change and writes nothing.
-- Running the install again is safe. When the file is already up to date, the installer reports `unchanged`.
-- `--uninstall` removes only `~/.kiro/hooks/phantomdeck-hooks.json`.
-- The installer touches only that one file. If that file exists and contains hooks not named `phantomdeck-*`, the installer refuses to change it and exits with status 1.
-- The global hook runs in every Kiro workspace, not only this repository.
-- The copy in this repository keeps the `__PORT__` placeholder, so its requests cannot reach PhantomDeck. Use the installer instead of copying the file by hand.
-- The hook commands call `127.0.0.1` only. They exit with status 0 even when PhantomDeck is not running, so Kiro is never blocked.
-- PhantomDeck uses the v1 `.json` hook format. The `.kiro.hook` format did not fire on Kiro 1.4.86.
+Then copy the built `packages/streamdeck-plugin/com.phantomdeck.deck.sdPlugin` folder into `~/Library/Application Support/com.elgato.StreamDeck/Plugins/` with the Stream Deck app closed. The full steps, configuration, macOS permissions, ffmpeg and the iPhone Shortcut are in [docs/setup.md](docs/setup.md).
 
-### 5. Configuration
-
-PhantomDeck reads `~/.config/phantomdeck/config.json` when the plugin starts. A missing file means defaults. Restart the plugin after you edit the file. Each invalid field falls back to its default by itself, and the plugin log names that field.
-
-```json
-{
-  "httpPort": 9958,
-  "receiverPort": 9959,
-  "dictationShortcut": "ctrl+opt+d",
-  "chatFocus": "cmdL"
-}
-```
-
-| Field | Default | Meaning |
-| --- | --- | --- |
-| `httpPort` | 9958 | Port of the local hook server. The installer uses it for the hook commands. |
-| `receiverPort` | 9959 | Port of the Phone Rec receiver. |
-| `dictationShortcut` | `ctrl+opt+d` | Shortcut that the Voice key sends. PhantomDeck creates this field automatically if it is missing or invalid. See [Dictation shortcut](#dictation-shortcut-voice-key). |
-| `chatFocus` | `cmdL` | How PhantomDeck focuses Kiro's chat input. See [Chat focus](#chat-focus). |
-
-`wsPort` is reserved and not used yet. PhantomDeck writes `receiverToken` itself on first Phone Rec use. Do not share that token. The file is written with mode 0600.
-
-### Dictation shortcut (Voice key)
-
-PhantomDeck uses **Control+Option+D** for Voice by default. On first start, PhantomDeck writes `dictationShortcut: "ctrl+opt+d"` to its own `~/.config/phantomdeck/config.json` automatically. It preserves an existing valid shortcut and does not change macOS settings.
-
-1. In macOS, open **System Settings > Keyboard > Dictation** and set Dictation to **Control+Option+D** once.
-2. Make sure a microphone is connected and available to macOS.
-3. Click into Kiro's chat input, then press Voice. PhantomDeck checks for a microphone and sends Control+Option+D to the frontmost app.
-
-If you choose a different valid shortcut, set the same value in macOS Dictation and in `dictationShortcut`. The config format is at least one modifier (`ctrl`, `opt`, `shift` or `cmd`), then `+`, then one key. The key is a letter, a digit, or one of `up`, `down`, `left`, `right`, `return`, `escape`, `tab`, `space`, `delete` or `f1` to `f12`.
-
-### macOS permissions
-
-macOS asks for most permissions the first time a key needs them. You can also set them in System Settings, under Privacy & Security.
-
-- **Accessibility:** PhantomDeck sends keystrokes, such as Cmd+L, paste and the Voice shortcut.
-- **Automation:** PhantomDeck runs scripts that control System Events and Kiro, and for the Kiro CLI drawer also iTerm2 and Terminal.app (see [Permissions for the CLI keys](#permissions-for-the-cli-keys)).
-- **Screen Recording:** Screenshot and Screen Rec capture the screen.
-- **Notifications:** PhantomDeck shows setup and error messages.
-
-If a key shows a permission message, check that the permission is on. The app that macOS lists can differ by setup. This has not been checked on every macOS version.
-
-### ffmpeg (Phone Rec videos)
-
-Phone Rec reads frames from a video with `ffmpeg` and `ffprobe`. Both come from one Homebrew package:
+## Testing
 
 ```sh
-brew install ffmpeg
+npm test                 # full suite (vitest and fast-check)
+npm run test:fast        # skips the scene-build tests
+npm run typecheck        # all three packages
+npm run check:docs       # README and docs rules and links
+npm run check-layout -w @phantomdeck/streamdeck-plugin
 ```
 
-Restart the Stream Deck app after you install it, so the plugin can find the tools.
-
-### iPhone Shortcut for Phone Rec
-
-> Not yet verified on hardware. The Phone Rec check with an iPhone (task 20.3) is still pending. Check each step on your own iPhone.
-
-1. On the deck, hold the Phone Rec key for 750 ms. PhantomDeck shows a QR code with the Upload URL. The URL contains a secret token, so do not share the code or the URL. The URL uses your Mac's `.local` name when one is available, and a LAN address otherwise.
-2. On the iPhone, scan the QR code and copy the Upload URL into a Shortcut.
-3. In the Shortcuts app, create a Shortcut named exactly `PhantomDeck Record`. Phone Rec asks for this name.
-4. Add a Record Video step. Then add a web request step that sends the recording to the Upload URL with POST, as a file upload.
-5. On the Mac, press Phone Rec. Run the Shortcut on the iPhone and record a short clip. PhantomDeck then pastes the frames into Kiro.
-
-The receiver listens only while Phone Rec waits for an upload. It stops after the first valid upload or after 60 seconds. It is the only PhantomDeck listener that accepts connections from the network, because the iPhone must reach it over the LAN. The iPhone and the Mac must be on the same network.
-
-Security note: the receiver accepts uploads from the local network over plain HTTP, protected only by the token in the QR code the deck generates. Use Phone Rec only on a trusted network, such as your home or office Wi-Fi, and not on shared public Wi-Fi in a cafe, hotel or airport.
-
-### Chat focus
-
-Some keys paste into or send to Kiro's chat. Every value of `chatFocus` first activates Kiro. Then it does one of the following.
-
-| Value | What PhantomDeck presses after activating Kiro | Notes |
-| --- | --- | --- |
-| `cmdL` (default) | Cmd+L | Verified on Kiro 1.4.86 (spike S5, see [docs/spikes/S5-chat-focus.md](docs/spikes/S5-chat-focus.md)): it focused the chat input of the current session and added no file to the chat. On Kiro 1.4.178 the owner checked it from a focused file tab before Next Tab: it focused the chat and added no file chip. On 1.4.178, Cmd+L attaches the editor selection when there is one. Pressing Cmd+L while the input already has focus is untested. |
-| `assumeFocused` | Nothing | The chat input must already have focus. Click into it yourself before you use a key that pastes or sends. |
-| `cmdShiftL` | Cmd+Shift+L | Opens a new Kiro chat session on every press, so the current chat is not focused. |
-
-The Sessions keys use this setting too. Kiro applies its session shortcuts only while the chat has focus.
-
-**Kiro Ops keys** attach the file of Kiro's active editor. They read its path from the Kiro window (macOS `AXDocument`, needs the Accessibility permission), focus the chat with the configured `chatFocus`, and paste `#[[file:<path>]]` followed by the prompt, then press Return. They press no editor keys and select nothing. With no saved file open, an Ops key sends nothing and shows a notification. If text is selected in the editor, Cmd+L may attach that selection as well.
-
-## Sessions drawer
-
-The Sessions key at row 0, column 4 of the home page opens the Sessions drawer. The drawer holds shortcut keys for Kiro IDE chat sessions. It does not list sessions.
-
-| Row \ Column | 0 | 1 | 2 | 3 | 4 |
-| --- | --- | --- | --- | --- | --- |
-| 0 | BACK | New Session | Previous Tab | Next Tab | Close Session |
-| 1 | Find in Chat | | | | |
-
-Each key activates Kiro, focuses the chat with the [Chat focus](#chat-focus) step (Cmd+L by default), then presses one Kiro shortcut once.
-
-| Key | Shortcut | What it did in the owner's check |
-| --- | --- | --- |
-| New Session | Cmd+T | Opened a new session with no file chip, so the active editor file is not attached. |
-| Previous Tab | Cmd+Opt+Left | Switched to the previous session tab. |
-| Next Tab | Cmd+Opt+Right | Switched to the next session tab. |
-| Close Session | Cmd+W | Closed the session tab. One press closes it. There is no second-press confirmation. |
-| Find in Chat | Cmd+F | Opened search in the chat. |
-
-- The owner checked each shortcut by hand on Kiro 1.4.178 with the chat input focused, and then all five keys on the deck (2026-11-13). The results are in [docs/kiro-shortcut-verification.md](docs/kiro-shortcut-verification.md). Kiro 1.4.215 was not checked.
-- Without chat focus, Kiro sends these shortcuts to the editor. For example, Cmd+W may close an editor tab or a window. The focus step prevents that. Only Next Tab was rechecked from a focused file tab.
-- The Sessions key stays live on the working screen. BACK then returns to the working screen.
-- The Sessions key pulses while any Kiro IDE session waits for a tool approval, on the home page and on the working screen. The deck never approves or denies. The pulse reads unresolved approval records from the session logs (IDE sub-agent approvals included), so a session that waited longer than 30 minutes with no log activity, or whose approval was written before the plugin saw the log, does not pulse. It is not verified on the deck yet.
-- While a session waits, a press on the Sessions key jumps to that session's tab instead of opening the drawer. The deck reads the tab list and the focused tab from Kiro's workspace state, focuses the chat, then presses Next Tab or Previous Tab (the shorter way, Next Tab on a tie) one tab at a time and checks after each press that the focus moved to the expected tab. It sends no other key and never approves anything. On success the deck stays where it is. If the session has no tab (for example a sub-agent session), the tab cannot be found, the focus does not move as expected or Kiro loses the front, the deck opens the Sessions drawer and shows the alert on the key. The tab order was checked once on Kiro 1.4.236 (see `docs/spikes/phase2-session-tab-signal.md`); Previous Tab wrap, editor-located sessions, several Kiro windows and reordered tabs were not tested.
-- After the deck's New Session key, the [Stats drawer](#stats-drawer) shows `--` until the new session's first prompt.
-
-## Stats drawer
-
-The Stats key at row 2, column 1 of the home page opens the Stats drawer. It shows four values for one Kiro IDE session. There is no remaining-credits key, because no source for a credit balance was found.
-
-| Row \ Column | 0 | 1 | 2 | 3 | 4 |
-| --- | --- | --- | --- | --- | --- |
-| 0 | BACK | Context | Media | Credits | Model |
-
-| Key | Source in the session folder | Shown as |
-| --- | --- | --- |
-| Context | `messages.jsonl`, `session_metadata` records with `key` `contextUsage` (`value.usagePercentage`) | A percentage with a bar. The colour changes at the ghost mood thresholds. |
-| Media | `messages.jsonl`, the `images` of user records | A count with a bar. File-reference attachments, such as Screenshot, add no item and are not counted (spike S6). |
-| Credits | `messages.jsonl`, the sum of `promptTurnSummaries[].usage` in `usage_summary` records, counting only items with `unit` `credit` | Two decimals below 10 (`0.42`), a whole number from 10 up (`51`), and `--` before the first finished turn. |
-| Model | `session.json`, `contextSnapshotModelDisplay.display`, else the top-level `modelId` | The model name, for example `Claude Opus 5.5`. A long name scrolls. `--` when both are missing. |
-
-A value that cannot be read shows `--`. The keys draw the values as text on the bone frame at runtime. The sources were checked on Kiro 1.4.178 ([docs/spikes/phase2-stats-sources.md](docs/spikes/phase2-stats-sources.md)).
-
-**Which session Stats shows:**
-
-1. The session that is working, from the hook events.
-2. The session tab that has focus in Kiro. PhantomDeck reads `sessionPanels.focused` from the `kiro.kiroAgent` entry in the workspace `state.vscdb`, read-only and only while the Stats drawer is open. Stats follows a tab switch within 1 to 2 seconds (owner check on Kiro 1.4.178, [docs/spikes/phase2-session-tab-signal.md](docs/spikes/phase2-session-tab-signal.md)). A new tab shows `--` until its first prompt, because Kiro writes the session folder only then.
-3. When that value cannot be read: the session of the last hook event, then the newest session on disk.
-
-- The focused-tab value is undocumented Kiro state. A Kiro update can change or remove it. Stats then falls back to step 3. Recheck it after each Kiro update ([docs/release-checklist.md](docs/release-checklist.md)).
-- Stats with more than one Kiro window open was not tested.
-- Stats reads the values again every 3 seconds while the drawer is open. Pressing a Stats key reads them at once.
-- Kiro CLI sessions never drive Stats (see [Kiro CLI drawer](#kiro-cli-drawer)).
-- How `modelId` looks when Auto is selected in Kiro's model menu was not checked.
-
-## Kiro CLI drawer
-
-The Kiro CLI key at row 0, column 0 of the home page opens the Kiro CLI drawer. The drawer works with the `kiro-cli` sessions you run yourself in iTerm2 or Terminal.app (Model A). It reads the session leases in `~/.kiro/session-leases/` and the session logs in `~/.kiro/sessions/`, and finds each session's tab by its tty. PhantomDeck starts no hidden Kiro session and does not use ACP. You answer approvals and type prompts in your own terminal.
-
-Each feature below passed a check on the Stream Deck MK.2 with kiro-cli 3.3.0 or 3.4.0 and iTerm2 3.7.7. The results, with the items that were not covered, are in [docs/spikes/cli-acceptance.md](docs/spikes/cli-acceptance.md). Terminal.app was checked for focusing tabs only ([check C5](docs/spikes/phase2-cli-checks.md#c5-focus-by-tty-and-first-run-permissions)).
-
-### Layout
-
-| Row \ Column | 0 | 1 | 2 | 3 | 4 |
-| --- | --- | --- | --- | --- | --- |
-| 0 | BACK | New Session | session 1 | session 2 | session 3 |
-| 1 | Voice | Model | session 4 | session 5 | session 6 |
-| 2 | Compact | Tangent | session 7 | session 8 | session 9 |
-
-- **New Session** asks for a folder and opens a new terminal window that runs `kiro-cli` in it. Cancel does nothing. The next press starts at the last folder.
-- **BACK** returns home.
-- Unused session slots are dark and ignore presses.
-
-### Session cards
-
-- **Live cards** show one card per running `kiro-cli` session, with the session name, newest first. A card shows `WORKING` with a sliding strip during a turn, and blinks `APPROVE?` while Kiro waits for a tool approval. IDE sessions get no card.
-- **Past cards** fill the free slots after the live cards with the most recently closed CLI sessions, newest first. They are dimmed and carry a time badge.
-- **Press a live card** to bring its iTerm2 pane or Terminal.app tab to the front. **Press a past card** to open a new terminal window that resumes that session with `kiro-cli chat --resume-id`. The drawer stays open in both cases.
-- A `/tangent` gets no card of its own. Its turns and approvals show on the parent card.
-
-### Hold to stop
-
-Hold a `WORKING` or `APPROVE?` card for about 1 second to stop that turn. The deck sends one Ctrl+C to the session's tab and the card flashes `STOPPED`. A short press only focuses the tab.
-
-- The deck sends Ctrl+C only after it has read the session log again and found a turn still running. A hold on an idle card only focuses the tab.
-- The deck never sends a second Ctrl+C to the same tab within 3 seconds. One Ctrl+C at an idle `kiro-cli` prompt only prints a warning, and a second one exits `kiro-cli`.
-- What one Ctrl+C does at a tool approval prompt was not recorded in detail (open question 23 of the CLI spec).
-- There is no CLI cancel key, no `session/cancel`, and no approve or deny key. The Stop key on the working screen does not act on CLI work.
-
-### Command keys
-
-- **Voice** cycles through three presses. Press 1 types `/voice` and Enter and shows `REC`. Press 2 sends Enter, which stops recording and leaves your dictated text unsent, and shows `SEND`. Press 3 sends Enter, which submits your own dictated text. PhantomDeck never types prompt text. If macOS reports no microphone, press 1 types nothing and shows a notification instead (not checked on the deck, because the test Mac has a built-in microphone).
-- **Compact** types `/compact` and Enter. Kiro compacts at once with no confirmation.
-- **Tangent** types `/tangent` and Enter. The key shows `↯ TANGENT` while the tangent is on, and shows the tangent's working strip and approval blink. The flag follows the deck's own presses. If you type `/tangent` by hand, the key catches up when the next turn starts. Entering or leaving a tangent by hand without sending a prompt leaves no trace on disk, so the key can be wrong until then.
-- **Model** opens the Model drawer. It lists the models from `kiro-cli chat --list-models -f json`, outlines the current model, and pages with Up and Down. Models you hid with `/model edit` are left out; the current model always shows. A model card types `/model <id>` and Enter, and the Model drawer stays open with the outline on the new model. BACK returns to the Kiro CLI drawer.
-- While Voice shows `SEND`, Compact and Tangent type nothing and ask you to send or clear the dictated text first.
-
-Command keys type into the session whose tab is in front. If no `kiro-cli` tab is in front, they bring the most recently active session's tab to the front first.
-
-### What the deck types
-
-PhantomDeck types only these fixed inputs into a terminal tab: `/voice`, `/model <id>` (an id from the model list), `/compact`, `/tangent`, Enter, and Ctrl+C for hold to stop. It never types free text and never sends a prompt of its own. Right before each keystroke it checks that iTerm2 or Terminal.app is the frontmost app and that the front tab's tty belongs to a live `kiro-cli` session. If the check fails, or two `kiro-cli` processes share that tty, it types nothing and shows a notification. The command details are in [docs/spikes/phase2-cli-terminal-commands.md](docs/spikes/phase2-cli-terminal-commands.md).
-
-### Approval alert
-
-The Kiro CLI key at row 0, column 0 stays on the IDE working screen in place of its scene tile, so you can open the Kiro CLI drawer and work with your CLI sessions while the IDE works. When the IDE turn ends, the deck returns home and closes the drawer. While a CLI session waits for a tool approval, the key pulses, on the home page and on the working screen. Pressing it opens the drawer, and BACK returns to where you were. The deck never approves or denies. You answer in the terminal.
-
-The alert needs the approval record that `kiro-cli` writes to its session log when it asks. In the "approve for me" mode most commands run without asking, so no record is written and no alert fires. The alert fires only when Kiro actually asks.
-
-CLI work never drives the IDE working screen, the ghost or Stats. The approval pulse is the only CLI effect outside the drawer.
-
-### Permissions for the CLI keys
-
-- **Automation** for iTerm2, Terminal.app and System Events: PhantomDeck finds and focuses tabs and reads the front tab's tty.
-- **Accessibility** for System Events keystrokes: PhantomDeck types the fixed commands, Enter and Ctrl+C.
-
-The first-run permission prompts were not observed on a fresh permission state. If a CLI key shows a permission message, turn the permission on in System Settings, under Privacy & Security.
-
-### CLI settings
-
-PhantomDeck reads `~/.config/phantomdeck/cli.json`. Every field is optional. `preferredTerminal` (`iterm2`, the default, or `terminal`) sets the app for New Session and for resumed past sessions. PhantomDeck stores `lastFolder` itself.
-
-## Kiro Crew drawer
-
-The Kiro Crew key at row 2, column 0 of the home page opens the Kiro Crew drawer. It shows your active Kiro Crew sessions. PhantomDeck reads them from the local Kiro Crew Gateway (`http://localhost:5476`, Kiro Crew 0.12.0 or newer). It signs in with a short-lived ticket from `kirocrew token` and keeps the ticket and cookies in memory only.
-
-| Row \ Column | 0 | 1 | 2 | 3 | 4 |
-| --- | --- | --- | --- | --- | --- |
-| 0 | BACK | New Session | session 1 | session 2 | session 3 |
-| 1 | session 4 | session 5 | session 6 | session 7 | session 8 |
-| 2 | session 9 | session 10 | session 11 | session 12 | session 13 |
-
-What the drawer does:
-
-- It shows up to 13 session cards: sessions waiting for an approval first, then running sessions, then only the 6 most recently active of the other sessions (pinned ones first among those). A card shows `APPROVE?` and blinks while the session waits for an approval or for your input, and `WORKING` while it runs.
-- The Kiro Crew key pulses while a session waits for an approval, on the home page and on the working screen. On the working screen the key always replaces its scene tile, dimmed while offline, so you can open the drawer while the IDE works. Pressing it opens the drawer, and BACK returns to the working screen. When the IDE turn ends, the deck returns home and closes the drawer.
-- Press a card to open that session in the Kiro Crew app (`kirocrew open`). The drawer stays open.
-- The New Session key creates or reuses an empty Crew session and opens it in the Kiro Crew app. It reuses a session that still has the title `New Session...`, no messages and no running work. Otherwise it creates one named `phantomdeck-<date>-<time>`. A second press within 3 seconds is ignored, and the key is dimmed and does nothing while offline. The deck sends no message to the new session.
-- Hold a `WORKING` or `APPROVE?` card for about 1 second to end that turn. The deck sends one stop request to the Gateway and the card flashes `STOPPED`. It sends at most one request per session every 3 seconds. A hold on an idle card acts as a press.
-- PhantomDeck checks the Gateway every 2.5 seconds while the plugin runs, also while the drawer is closed.
-
-What the drawer does not do:
-
-- It never sends messages, approves, rejects or steers. You answer approvals in the Kiro Crew app.
-- Bot threads are hidden. Crew Bots get no card.
-- The Kiro Crew app's own sidebar also uses unread and open state that the deck cannot read, so the two lists can differ. The approval blink still reads every session that is not a Bot, even ones the drawer does not show.
-- When the Gateway is unreachable or older than 0.12.0, the key shows dimmed with no label and the drawer shows `offline`, and card presses and holds do nothing. PhantomDeck tries again every 15 seconds. Pressing the dimmed Kiro Crew key opens the Kiro Crew app instead of the drawer (at most once every 5 seconds), and the deck then checks every 2 seconds for 30 seconds so the key returns to normal quickly.
-- PhantomDeck looks for `kirocrew` (on PATH, in `~/.local/bin` or in Homebrew) once, when the plugin starts. If you install Kiro Crew later, restart the plugin.
-- Whether a press opens the right session in the Kiro Crew app has not been checked on the deck yet.
+The journal records 182 test files and 1825 tests passing on 2026-11-18.
 
 ## Known limits
 
 - PhantomDeck runs on macOS only.
-- The Sessions shortcuts and the Stats sources were checked on Kiro 1.4.178, not on the installed 1.4.215.
-- Stats follows the focused Kiro tab through undocumented Kiro state. See [Stats drawer](#stats-drawer).
-- The Kiro CLI drawer supports iTerm2 and Terminal.app only. A `kiro-cli` in another terminal, such as the Kiro IDE terminal, gets a card, but a press reports that the tab was not found and the command keys type nothing. This follows from the design and was not checked on the deck.
-- The iPhone Shortcut for Phone Rec is not yet verified on hardware.
-- The QR long-press time is 750 ms in the code. The Phone Rec notification says "1 second". This mismatch is still open.
+- The Sessions shortcuts and the Stats sources were checked on Kiro 1.4.178, not on the installed 1.4.215. Stats follows the focused Kiro tab through undocumented Kiro state.
+- The Kiro CLI drawer supports iTerm2 and Terminal.app only. A `kiro-cli` in another terminal, such as the Kiro IDE terminal, gets a card, but the tab is not found and the command keys type nothing.
+- The iPhone Shortcut for Phone Rec is not yet verified on hardware. The QR long-press time is 750 ms in the code, while the notification says "1 second".
 - Stop does not cancel Kiro IDE work. See [Stop](#stop).
 - Screenshot keys attach images as file references. Kiro does not add these to the session's `images`, so they do not count toward Media in Stats or the ghost mood.
-- Kiro Crew turns do not open the working screen, the ghost or Stats. Kiro IDE sub-agent and spec sessions still can. This Crew filter has not been seen on the deck yet.
-
-## Development tools
-
-`tools/deck-capture-mcp/` is an optional MCP server that lets Kiro see the Stream Deck app while it builds PhantomDeck. It is development-only, is not part of the plugin bundle and is not a product feature.
-
-It has one tool, `capture_deck`. The tool brings the "Elgato Stream Deck" app to the front and captures only that app's main window, never the full screen. Captures are saved under `/tmp/phantomdeck-shots/` with a name the server chooses.
-
-A capture shows one frame of the app window. It does not show the physical deck.
-
-Requirements: macOS, Node.js 22.18 or newer, and Screen & System Audio Recording permission for Kiro (System Settings > Privacy & Security).
-
-```sh
-cd tools/deck-capture-mcp
-npm install
-npm start
-```
-
-Kiro starts the server by itself from `.kiro/settings/mcp.json`, so `npm start` is only needed to run it by hand.
+- The Ask Kiro basket hardware check was blocked on 2026-11-10 ([docs/spikes/phase1-basket.md](docs/spikes/phase1-basket.md)).
 
 ## Prior work
 

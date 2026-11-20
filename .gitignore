@@ -30,3 +30,6 @@ rules.txt
 
 # local agent notes
 .agents/
+
+# Owner's raw captures for the README (the video is about 27 MB). The README uses docs/media/ instead.
+repo_images_and_video/
