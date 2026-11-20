@@ -2,7 +2,8 @@
 
 A Halloween-themed Stream Deck MK.2 control panel for Kiro IDE, Kiro CLI and Kiro Crew on macOS. Built for Kiroween 2026, category Costume Contest.
 
-<p align="center"><img src="docs/media/working-screen.gif" width="640" alt="Animation of the working screen on a Stream Deck MK.2: a pumpkin chases a ghost across the 15 keys"></p>
+https://github.com/user-attachments/assets/740a83e2-ab81-4c68-be83-f304054f0647
+
 <p align="center"><em>The working screen on a real MK.2: a pumpkin chases a ghost across the 15 keys while Kiro works.</em></p>
 
 ## Why
