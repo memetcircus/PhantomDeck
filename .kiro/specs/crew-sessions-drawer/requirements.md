@@ -1,6 +1,6 @@
 # Requirements Document
 ## Introduction
-The Crew sessions drawer shows active Kiro Crew sessions on the deck (owner decision 2026-11-19). It reuses the Kiro CLI drawer's session cards, blinks on approval, opens a session on press, starts a new session and stops a turn on hold. The deck never approves, rejects, steers or sends messages. Facts: Crew 0.12.2, Gateway `http://localhost:5476`, spike `.agents/tasks/crew-bots-spike/report.md`.
+The Crew sessions drawer shows active Kiro Crew sessions on the deck (owner decision 2026-11-19). It reuses the Kiro CLI drawer's session cards, blinks on approval, opens a session on press, starts a new session and stops a turn on hold. The deck never approves, rejects, steers or sends messages. Facts: Crew 0.12.2, Gateway `http://localhost:5476`, spike `docs/spikes/crew-bots-spike.md`.
 ## Glossary
 - **Crew_Key**: the home key at (2,0), art `kiro_crew`, that opens the **Crew_Drawer** (BACK at (0,0), **New_Session_Key** at (0,1) and up to 13 **Crew_Cards**, CLI drawer session cards labelled with the session title).
 - **Gateway_Client**: the deck module that authenticates to the Gateway and reads `GET /api/chat/slots`, whose rows are **Slot_Rows** (`key`, `mode`, `running`, `needs_input`, `pending_approval`, and timestamps). **Hold_Stop**: a hold of about 1 s on a `working` or `waiting` Crew_Card. **Activity_Time**: `last_turn_ts`, else `last_ts`, else `created`.

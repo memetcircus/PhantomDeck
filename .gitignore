@@ -27,3 +27,6 @@ coverage/
 rules.txt
 # Packaged plugin for GitHub Releases, never committed
 *.streamDeckPlugin
+
+# local agent notes
+.agents/
