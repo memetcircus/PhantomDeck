@@ -35,6 +35,10 @@ An earlier "working animation after a card press" was traced to a real IDE turn 
 - 72118bc (centred name), cc577fa (dim offline key without label), f928880 (Crew key visible and live on the working screen): seen, confirmed OK (2026-11-19).
 - Approval blink on (2,0): seen on home and on the working screen, no problem.
 
+- New Session reuse, fixed by 637f69f (the empty slot's title is "New Session…" with U+2026): the owner confirmed New Session now works ("new session issue is done", 2026-11-20).
+- After 36102cf, in the session "Halloween history essay request", the owner sent "tell me a long story". The working screen stayed on for the whole generation and closed when the story finished. No stuck screen (2026-11-20).
+- Quitting Kiro Crew and reopening it from the dimmed Crew key: the deck did not enter the working screen at all (2026-11-20).
+- Change d0ed41d (Crew turns no longer open the working screen at all) is not seen on the deck yet. The long-story result above describes the behaviour before that change.
 ## Open questions
 
 1. The app's awake or sleeping state depends on client-only storage (unread, open), so the deck list can differ from the app sidebar.
