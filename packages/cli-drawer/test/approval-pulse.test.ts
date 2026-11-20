@@ -18,32 +18,38 @@ import type { CliDirent, CliFs, CliLogFs, CliStat } from "../src/io/cli-fs";
 import type { ExecPort } from "../src/io/exec";
 import { pulseImages } from "../src/install";
 import { createApprovalPulse } from "../src/drawer/approval-pulse";
-import { PULSE_FILL, PULSE_FRAME_MS, PULSE_OPACITIES, pulseFrames } from "../src/drawer/card-renderer";
+import { PULSE_DIM_FILL, PULSE_DIM_OPACITIES, PULSE_FRAME_MS, PULSE_GLOW_FILL, PULSE_GLOW_OPACITIES, pulseFrames } from "../src/drawer/card-renderer";
 import { EMPTY_SNAPSHOT, type CliSnapshot, type CliWatcherChange } from "../src/drawer/watcher";
 import { cliDeps, REGISTRY_OPTIONS } from "./helpers/deps";
 
 const ART = "data:image/png;base64,QVJU";
 
 describe("Approval_Pulse frames (R23)", () => {
-  it("eight frames of 165 ms (a 1320 ms cycle), orange overlay at the design opacities over the opener art", () => {
+  it("eight frames of 165 ms (a 1320 ms cycle): the art breathes from dim to bright with a white glow at the peak, no orange", () => {
     const frames = pulseFrames(ART, undefined);
     expect(frames).toHaveLength(8);
     expect(PULSE_FRAME_MS * frames.length).toBe(1320);
-    expect(PULSE_FILL).toBe("#ff6a00");
-    expect([...PULSE_OPACITIES]).toEqual([0, 0.15, 0.3, 0.45, 0.5, 0.45, 0.3, 0.15]);
+    expect([...PULSE_DIM_OPACITIES]).toEqual([0.55, 0.42, 0.2, 0.06, 0, 0.06, 0.2, 0.42]);
+    expect([...PULSE_GLOW_OPACITIES]).toEqual([0, 0, 0, 0, 0.16, 0, 0, 0]);
     frames.forEach((svg, i) => {
       expect(svg).toContain(`href="${ART}"`);
       expect(svg).not.toContain("<tspan");
       expect(svg).not.toContain("clip-path");
-      const o = PULSE_OPACITIES[i]!;
-      if (o === 0) expect(svg).not.toContain(PULSE_FILL);
-      else expect(svg).toContain(`fill="${PULSE_FILL}" fill-opacity="${o}"`);
+      expect(svg.toLowerCase()).not.toContain("#ff6a00");
+      const d = PULSE_DIM_OPACITIES[i]!;
+      if (d === 0) expect(svg).not.toContain(PULSE_DIM_FILL);
+      else expect(svg).toContain(`fill="${PULSE_DIM_FILL}" fill-opacity="${d}"`);
+      const g = PULSE_GLOW_OPACITIES[i]!;
+      if (g === 0) expect(svg).not.toContain(PULSE_GLOW_FILL);
+      else expect(svg).toContain(`fill="${PULSE_GLOW_FILL}" fill-opacity="${g}"`);
     });
+    // Low point (frame 0) is darker than the peak (frame 4); only the peak glows.
+    expect(PULSE_DIM_OPACITIES[0]).toBeGreaterThan(PULSE_DIM_OPACITIES[4]);
+    expect(Math.max(...PULSE_DIM_OPACITIES)).toBeLessThan(0.7);
     expect(frames[1]).toBe(frames[7]);
     expect(frames[2]).toBe(frames[6]);
     expect(frames[3]).toBe(frames[5]);
   });
-
   it("without the art the frames are a Kiro CLI tile", () => {
     const frames = pulseFrames(undefined, undefined);
     expect(frames).toHaveLength(8);

@@ -505,25 +505,31 @@ export function tangentFrames(spec: TangentFrameSpec, artUri: string | undefined
   }
   return Array.from({ length: STRIP_FRAMES }, (_, t) => normalTileSvg(label + stripLayer(t), frameUri));
 }
-/** Approval_Pulse (R23, design "Resolved values"): eight frames, 165 ms each, a 1320 ms cycle (slower and stronger than the design, see docs/spec-deviations.md). */
-export const PULSE_FILL = "#ff6a00";
-export const PULSE_OPACITIES = [0, 0.15, 0.3, 0.45, 0.5, 0.45, 0.3, 0.15] as const;
+/** Approval_Pulse (R23, design "Resolved values"): eight frames, 165 ms each, a 1320 ms cycle. The key breathes from dim (frame 0) to its normal brightness with a faint white glow (frame 4) and back. See docs/spec-deviations.md. */
+export const PULSE_DIM_FILL = "#000000";
+export const PULSE_GLOW_FILL = "#ffffff";
+/** Dark overlay opacity per frame: 0.55 at the low point, 0 at the peak. */
+export const PULSE_DIM_OPACITIES = [0.55, 0.42, 0.2, 0.06, 0, 0.06, 0.2, 0.42] as const;
+/** White glow opacity per frame: only the peak frame has one. */
+export const PULSE_GLOW_OPACITIES = [0, 0, 0, 0, 0.16, 0, 0, 0] as const;
 export const PULSE_FRAME_MS = 165;
 /** Label of the generated opener tile when the `kiro_cli` art is missing. */
 export const PULSE_FALLBACK_LABEL = "Kiro CLI";
 /**
- * The Approval_Pulse frames of the Kiro CLI opener (R23.1, R23.5): the
- * owner's `kiro_cli` art with an orange `PULSE_FILL` overlay over the inner
- * area at each opacity of `PULSE_OPACITIES` (frame 0 has no overlay). Without
- * the art the frames are a `Kiro CLI` tile with the bone frame drawn last.
+ * The Approval_Pulse frames of the opener keys (R23.1, R23.5): the owner's
+ * art with a black overlay over the inner area at each opacity of
+ * `PULSE_DIM_OPACITIES` and a white glow at the peak (`PULSE_GLOW_OPACITIES`).
+ * Zero-opacity overlays are left out. Without the art the frames are a
+ * `Kiro CLI` tile with the bone frame drawn last.
  * Image overlays and rects only: no `<tspan>`, no `clip-path`.
  */
 export function pulseFrames(artUri: string | undefined, frameUri: string | undefined): string[] {
-  return PULSE_OPACITIES.map((opacity) => {
-    const overlay =
-      opacity === 0
-        ? ""
-        : `<rect x="${INNER.x}" y="${INNER.y}" width="${INNER.size}" height="${INNER.size}" rx="${INNER.r}" ry="${INNER.r}" fill="${PULSE_FILL}" fill-opacity="${opacity}"/>`;
+  const rect = (fill: string, opacity: number): string =>
+    opacity === 0
+      ? ""
+      : `<rect x="${INNER.x}" y="${INNER.y}" width="${INNER.size}" height="${INNER.size}" rx="${INNER.r}" ry="${INNER.r}" fill="${fill}" fill-opacity="${opacity}"/>`;
+  return PULSE_DIM_OPACITIES.map((dim, i) => {
+    const overlay = rect(PULSE_DIM_FILL, dim) + rect(PULSE_GLOW_FILL, PULSE_GLOW_OPACITIES[i]!);
     if (artUri === undefined) return normalTileSvg(valueLine(PULSE_FALLBACK_LABEL, 22, 72, 80) + overlay, frameUri);
     return (
       `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="144" height="144" viewBox="0 0 144 144">` +
