@@ -323,6 +323,10 @@ streamDeck.actions.registerAction(
 );
 
 library.preload(store.getSnapshot().mood);
+/** One info line per work start or stop, so a stuck working screen can be traced. Id prefix only, no prompt text. */
+function logWork(kind: "start" | "stop", source: "hook" | "watcher", id: string): void {
+  logger.info(`work ${kind} source=${source} session=${id.replace(/^sess_/, "").slice(0, 8)}`);
+}
 // CLI sessions never drive the working screen, mood or Stats (IDE and unknown origins pass through).
 const hookGate = createOriginGate({
   classifier: sessionOrigins,
@@ -340,16 +344,28 @@ const turnWatcher = createTurnWatcher({
   fs: healthFs,
   root: defaultSessionsRoot(),
   now: () => Date.now(),
-  onStart: (id) => void hookGate.onSubmit(id),
-  onEnd: (id) => void hookGate.onStop(id),
+  onStart: (id) => {
+    logWork("start", "watcher", id);
+    void hookGate.onSubmit(id);
+  },
+  onEnd: (id) => {
+    logWork("stop", "watcher", id);
+    void hookGate.onStop(id);
+  },
 });
 setInterval(() => turnWatcher.poll(), DEFAULT_TURN_POLL_INTERVAL_MS).unref();
 const hookServer = createHookServer({
   port: config.httpPort,
   logger,
   // Events from every workspace count (Open Question 17); cwd is session metadata only.
-  onSubmit: hookGate.onSubmit,
-  onStop: hookGate.onStop,
+  onSubmit: (id, cwd) => {
+    logWork("start", "hook", id);
+    return cwd === undefined ? hookGate.onSubmit(id) : hookGate.onSubmit(id, cwd);
+  },
+  onStop: (id, cwd) => {
+    logWork("stop", "hook", id);
+    return cwd === undefined ? hookGate.onStop(id) : hookGate.onStop(id, cwd);
+  },
 });
 void hookServer.start().then((listening) => {
   if (listening) logger.info(`Hook server listening on 127.0.0.1:${hookServer.port() ?? config.httpPort}`);

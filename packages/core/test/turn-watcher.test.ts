@@ -15,6 +15,9 @@ class FakeFs implements TurnWatcherFs {
   append(path: string, text: string, mtimeMs: number): void {
     this.write(path, (this.files.get(path)?.text ?? "") + text, mtimeMs);
   }
+  remove(dir: string): void {
+    for (const p of [...this.files.keys()]) if (p.startsWith(dir + "/")) this.files.delete(p);
+  }
   listDir(path: string): string[] | null {
     const prefix = path + "/";
     const names = new Set<string>();
@@ -74,6 +77,26 @@ describe("createTurnWatcher", () => {
     expect(events).toEqual(["start:sess_a", "end:sess_a"]);
   });
 
+  it("ends a reported open turn when its session directory is deleted (Crew helper sessions)", () => {
+    const fs = new FakeFs();
+    fs.write(`${DIR}/session.json`, "{}", 1000);
+    fs.write(LOG, start("t1"), 1000);
+    const { events, watcher } = setup(fs);
+    watcher.poll();
+    fs.remove(DIR);
+    watcher.poll();
+    watcher.poll();
+    expect(events).toEqual(["start:sess_a", "end:sess_a"]);
+  });
+  it("reports nothing for a deleted session whose turn already ended", () => {
+    const fs = new FakeFs();
+    fs.write(LOG, start("t1") + end("t1"), 1000);
+    const { events, watcher } = setup(fs);
+    watcher.poll();
+    fs.remove(DIR);
+    watcher.poll();
+    expect(events).toEqual([]);
+  });
   it("does not report a turn again after it was reported (Stop key release holds)", () => {
     const fs = new FakeFs();
     fs.write(LOG, start("t1"), 1000);

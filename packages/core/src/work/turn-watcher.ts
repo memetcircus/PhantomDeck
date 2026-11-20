@@ -51,6 +51,8 @@ const NEWLINE = 0x0a;
 const decoder = new TextDecoder("utf-8");
 
 interface Entry {
+  /** The `sess_*` directory name, for `onEnd` when the file disappears. */
+  id: string;
   offset: number;
   remainder: Uint8Array;
   /** The first line after a tail seek may be partial and is dropped. */
@@ -171,7 +173,7 @@ export function createTurnWatcher(opts: TurnWatcherOptions): TurnWatcher {
     let e = entries.get(path);
     if (!e || st.size < e.offset) {
       const offset = Math.max(0, st.size - tailBytes);
-      e = { offset, remainder: new Uint8Array(0), dropFirst: offset > 0, open: new Set(), reported: e?.reported ?? [], active: e?.active ?? false };
+      e = { id, offset, remainder: new Uint8Array(0), dropFirst: offset > 0, open: new Set(), reported: e?.reported ?? [], active: e?.active ?? false };
       entries.set(path, e);
     }
     try {
@@ -187,6 +189,19 @@ export function createTurnWatcher(opts: TurnWatcherOptions): TurnWatcher {
     report(id, e);
   }
 
+  /**
+   * Crew helper sessions (title and summary runs) write `turn_start`, end the turn and delete their whole
+   * directory within about 12 s. The `turn_end` can vanish with the directory before a poll reads it, and no
+   * Stop hook follows, so a reported turn whose file is gone counts as ended.
+   * shortcut: a file that is only briefly unreadable also ends the turn; the next write reports it again.
+   */
+  function endVanished(): void {
+    for (const [path, e] of entries) {
+      if (fs.stat(path) !== null) continue;
+      entries.delete(path);
+      if (e.active) onEnd(e.id);
+    }
+  }
   return {
     poll(): void {
       const t = now();
@@ -206,6 +221,7 @@ export function createTurnWatcher(opts: TurnWatcherOptions): TurnWatcher {
             pollFile(dir, path, st);
           }
         }
+        endVanished();
       } catch {
         // A failed scan is retried on the next poll.
       }
