@@ -9,6 +9,9 @@
  *   same Origin.
  * - On 401 or 403 the cookies are dropped and a new ticket is minted once;
  *   the call is retried once. A second failure is `auth`.
+ * - After an `auth` result, no ticket is minted during a cooldown (30 s,
+ *   doubling to 5 min, reset by a successful call), so a Gateway that keeps
+ *   answering 401/403 does not run `kirocrew token` on every poll.
  * - A connection error, a timeout, 404 or 400 is `offline`.
  * - The ticket, the cookies and `kirocrew` output never reach a log line, a
  *   file or an error message. Logged events are fixed texts.
@@ -23,6 +26,9 @@ export const REQUEST_TIMEOUT_MS = 2000;
 export const TICKET_TTL = "15m";
 export const MINT_TIMEOUT_MS = 10_000;
 export const MINT_MAX_BUFFER = 64 * 1024;
+/** After an `auth` result no new ticket is minted for 30 s, doubling per failure up to 5 min; a successful call resets it. */
+export const LOGIN_BACKOFF_MS = 30_000;
+export const LOGIN_BACKOFF_MAX_MS = 300_000;
 
 export type GatewayFailure = "offline" | "auth" | "version" | "bad-response";
 export type GatewayResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly reason: GatewayFailure };
@@ -52,6 +58,8 @@ export interface GatewayClientDeps {
   readonly fetch?: FetchFn;
   /** Default: `REQUEST_TIMEOUT_MS`. */
   readonly timeoutMs?: number;
+  /** Default: `Date.now`. */
+  readonly now?: () => number;
 }
 
 interface StoredCookie {
@@ -96,6 +104,13 @@ export function createGatewayClient(deps: GatewayClientDeps): GatewayClient {
   const timeoutMs = deps.timeoutMs ?? REQUEST_TIMEOUT_MS;
   const cookies = new Map<string, StoredCookie>();
   let session: Promise<GatewayFailure | null> | null = null;
+  const now = deps.now ?? Date.now;
+  let authFailures = 0;
+  let noLoginUntil = 0;
+  const noteAuthFailure = (): void => {
+    authFailures += 1;
+    noLoginUntil = now() + Math.min(LOGIN_BACKOFF_MS * 2 ** (authFailures - 1), LOGIN_BACKOFF_MAX_MS);
+  };
 
   const send = async (path: string, init: RequestInit): Promise<Raw> => {
     try {
@@ -123,6 +138,12 @@ export function createGatewayClient(deps: GatewayClientDeps): GatewayClient {
   /** Mint a ticket and exchange it for cookies. Null on success. */
   const login = async (): Promise<GatewayFailure | null> => {
     cookies.clear();
+    if (now() < noLoginUntil) return "auth";
+    const failure = await mintAndExchange();
+    if (failure === "auth") noteAuthFailure();
+    return failure;
+  };
+  const mintAndExchange = async (): Promise<GatewayFailure | null> => {
     if (deps.kirocrewPath === undefined) {
       deps.logger.info("crew login failed (no kirocrew)");
       return "auth";
@@ -195,6 +216,7 @@ export function createGatewayClient(deps: GatewayClientDeps): GatewayClient {
         cookies.clear();
         if (reminted) {
           deps.logger.info("crew auth refused");
+          noteAuthFailure();
           return { ok: false, reason: "auth" };
         }
         reminted = true;
@@ -203,6 +225,8 @@ export function createGatewayClient(deps: GatewayClientDeps): GatewayClient {
       if (status === 404 || status === 400) return { ok: false, reason: "offline" };
       if (status < 200 || status >= 300) return { ok: false, reason: "bad-response" };
       storeCookies(raw.res);
+      authFailures = 0;
+      noLoginUntil = 0;
       return { ok: true, value: raw.res };
     }
   };

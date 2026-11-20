@@ -125,6 +125,41 @@ describe("GatewayClient", () => {
     expect(w.apiCalls()).toHaveLength(2);
   });
 
+  it("backs off minting after auth failures: 30 s, doubling to 5 min, reset on success", async () => {
+    let clock = 0;
+    let healthy = false;
+    const w = world(() => (healthy ? json([]) : new Response(null, { status: 403 })));
+    const client = createGatewayClient({ kirocrewPath: KIROCREW, exec: w.exec, logger: spyLogger(), fetch: w.fetchFn, now: () => clock });
+    expect(await client.slots()).toEqual({ ok: false, reason: "auth" });
+    expect(w.execCalls).toHaveLength(2); // the single re-mint stays
+    clock = 29_000;
+    expect(await client.slots()).toEqual({ ok: false, reason: "auth" });
+    expect(w.execCalls).toHaveLength(2); // cooldown: no mint
+    clock = 30_000;
+    await client.slots();
+    expect(w.execCalls).toHaveLength(4); // login plus the single re-mint, then refused again
+    clock = 30_000 + 59_000;
+    await client.slots();
+    expect(w.execCalls).toHaveLength(4); // doubled to 60 s
+    for (let i = 0; i < 12; i += 1) {
+      clock += 400_000;
+      await client.slots();
+    }
+    const before = w.execCalls.length;
+    clock += 299_000; // capped at 5 min
+    await client.slots();
+    expect(w.execCalls).toHaveLength(before);
+    clock += 1_000;
+    healthy = true;
+    expect(await client.slots()).toEqual({ ok: true, value: [] });
+    healthy = false;
+    clock += 1_000_000;
+    await client.slots();
+    clock += 29_000; // reset: back to 30 s
+    const after = w.execCalls.length;
+    await client.slots();
+    expect(w.execCalls).toHaveLength(after);
+  });
   it.each([
     ["connection error", () => new TypeError("fetch failed")],
     ["404", () => new Response(null, { status: 404 })],
