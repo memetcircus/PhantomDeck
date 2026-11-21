@@ -29,7 +29,7 @@ PhantomDeck turns a Stream Deck MK.2 into a haunted control panel built for Kiro
 6. **Stop and hold to stop.** Stop returns the deck from the IDE working screen to home. Holding a working CLI or Crew card stops that turn.
 7. **Capture and input keys.** Screenshot, Screen Rec, Phone Rec (video from an iPhone), Voice dictation and an Ask Kiro basket.
 
-See [Stop](#stop) and [Known limits](#known-limits) for what the deck does not do.
+See [Stop](#stop) and [Known limits](#known-limits) for what the deck does not do. See [System architecture](#system-architecture).
 
 ## Home page
 
@@ -171,7 +171,7 @@ The drawer stays open, so you can press Next Tab several times. Close Session cl
 2. Press the Sessions key. The deck focuses the chat and steps tab by tab, by the shortest way round, to the waiting session. It checks after each step that the focus moved.
 3. Approve or reject in Kiro yourself. The deck never answers.
 
-If the jump fails, the drawer opens and the key shows an alert. With no waiting session, a press opens the drawer. No deck check of the jump is recorded.
+If the jump fails, the drawer opens and the key shows an alert. With no waiting session, a press opens the drawer. No deck check of the jump is recorded. See [System architecture](#system-architecture).
 
 ### Kiro CLI keys
 
@@ -346,7 +346,7 @@ Hold a `WORKING` or `APPROVE?` card for about 1 second to stop that turn. The de
 
 ### What the deck types
 
-PhantomDeck types only these fixed inputs into a terminal tab: `/voice`, `/model <id>` (an id from the model list), `/compact`, `/tangent`, Enter, and Ctrl+C for hold to stop. It never types free text and never sends a prompt of its own. Right before each keystroke it checks that iTerm2 or Terminal.app is the frontmost app and that the front tab's tty belongs to a live `kiro-cli` session. If the check fails, or two `kiro-cli` processes share that tty, it types nothing and shows a notification. Details: [docs/spikes/phase2-cli-terminal-commands.md](docs/spikes/phase2-cli-terminal-commands.md).
+PhantomDeck types only these fixed inputs into a terminal tab: `/voice`, `/model <id>` (an id from the model list), `/compact`, `/tangent`, Enter, and Ctrl+C for hold to stop. It never types free text and never sends a prompt of its own. Right before each keystroke it checks that iTerm2 or Terminal.app is the frontmost app and that the front tab's tty belongs to a live `kiro-cli` session. If the check fails, or two `kiro-cli` processes share that tty, it types nothing and shows a notification. Details: [docs/spikes/phase2-cli-terminal-commands.md](docs/spikes/phase2-cli-terminal-commands.md). See [System architecture](#system-architecture).
 
 ### Approval alert
 
@@ -374,7 +374,7 @@ The Kiro Crew key at row 2, column 0 opens a drawer of your active Kiro Crew ses
 - A press opens that session in the Kiro Crew app. Hold a `WORKING` or `APPROVE?` card for about 1 second to end that turn with one stop request.
 - It never sends messages, approves, rejects or steers. Crew Bots get no card. Offline, the key is dimmed and a press starts the Kiro Crew app instead of opening the drawer. If the Gateway goes offline while the drawer is open, the drawer shows `offline`.
 - Kiro Crew turns do not open the working screen, the ghost or Stats.
-- The owner checked the approval blink, hold to stop, opening the right session, New Session and the offline key on the deck ([docs/spikes/crew-acceptance.md](docs/spikes/crew-acceptance.md), 2026-11-19 and 2026-11-20). Keeping Crew turns off the working screen (d0ed41d) has not been seen on the deck yet. The Crew app keeps its awake sessions in client-only state, so the deck's list can differ from the app's sidebar.
+- The owner checked the approval blink, hold to stop, opening the right session, New Session and the offline key on the deck ([docs/spikes/crew-acceptance.md](docs/spikes/crew-acceptance.md), 2026-11-19 and 2026-11-20). Keeping Crew turns off the working screen (d0ed41d) has not been seen on the deck yet. The Crew app keeps its awake sessions in client-only state, so the deck's list can differ from the app's sidebar. See [System architecture](#system-architecture).
 
 ## Working screen
 
@@ -384,7 +384,7 @@ https://github.com/user-attachments/assets/740a83e2-ab81-4c68-be83-f304054f0647
 
 When a Kiro IDE turn starts, the working screen replaces any open page or drawer. A hook (`UserPromptSubmit`) starts it, and the `Stop` hook ends it. For spec sessions, which send no submit hook, a turn watcher reads `turn_start` and `turn_end` records instead. The deck plays one scene as a full-deck animation. A ghost flees across the keys while a pumpkin chases it. There are three scenes: normal, worried and on fire. The mood follows session health read from Kiro's session logs (context usage and media count) and applies only while Kiro works. Screenshot file references do not count as media.
 
-Four keys stay live: Kiro CLI (0,0), Kiro Crew (2,0), Sessions (0,4) and Stop (2,4). When Kiro finishes, the deck returns to the home page.
+Four keys stay live: Kiro CLI (0,0), Kiro Crew (2,0), Sessions (0,4) and Stop (2,4). When Kiro finishes, the deck returns to the home page. See [System architecture](#system-architecture).
 
 ## Stop
 
@@ -394,6 +394,167 @@ Stop stays live while Kiro works. What it does depends on where the work comes f
 - **Kiro CLI work:** Stop does nothing for it, and CLI work never shows the working screen. The only way to stop a CLI turn from the deck is to hold its session card (see [Hold to stop](#hold-to-stop)).
 - **Stop while the deck is idle:** the key shows an alert and does nothing else.
 - For 5 seconds after Stop, new prompts do not switch the deck to the working screen.
+
+## System architecture
+
+How the pieces fit together. Every box below exists in the code, and the file names are in the [Packages](#packages) table.
+
+### System overview
+
+```mermaid
+flowchart TD
+  subgraph HW["Hardware"]
+    DECK["Stream Deck MK.2<br/>15 keys"]
+    MAC["Mac screen and mic"]
+    PHONE["iPhone<br/>(Phone Rec)"]
+  end
+  subgraph PD["PhantomDeck plugin"]
+    SURF["Stream Deck surface<br/>packages/streamdeck-plugin"]
+    subgraph CORE["packages/core"]
+      ROUTER["Router and drawer engine"]
+      HOOK["Hook server<br/>127.0.0.1:9958"]
+      TW["Turn watcher"]
+      HEALTH["Health and mood"]
+      SCENE["Scene player"]
+      FLOWS["Flows"]
+    end
+    CLI["CLI drawer<br/>packages/cli-drawer"]
+    CREW["Crew drawer<br/>streamdeck-plugin/src/crew"]
+  end
+  subgraph AUTO["macOS automation"]
+    OSA["osascript and JXA"]
+    CLIP["Clipboard<br/>save and restore"]
+    TOOLS["screencapture and ffmpeg"]
+  end
+  subgraph KIRO["Kiro"]
+    IDE["Kiro IDE<br/>and global hook"]
+    SESS["~/.kiro/sessions<br/>messages.jsonl, session.json"]
+    LEASE["~/.kiro/session-leases"]
+    VSC["Workspace state.vscdb"]
+    KCLI["kiro-cli in<br/>iTerm2 or Terminal.app"]
+    GW["Kiro Crew app<br/>Gateway localhost:5476"]
+  end
+  DECK -->|"key presses"| SURF
+  SURF --> ROUTER
+  SCENE -->|"setImage frames"| DECK
+  IDE -->|"hook POST"| HOOK
+  HOOK -->|"working or idle"| ROUTER
+  SESS -->|"turn_start, turn_end,<br/>pending_interaction"| TW
+  SESS -->|"context usage, images"| HEALTH
+  TW --> ROUTER
+  HEALTH -->|"mood"| SCENE
+  ROUTER --> SCENE
+  VSC -->|"focused tab"| FLOWS
+  ROUTER --> FLOWS
+  FLOWS --> CLIP
+  FLOWS --> TOOLS
+  MAC --> TOOLS
+  PHONE -->|"video upload, LAN"| FLOWS
+  CLIP -->|"paste file reference"| IDE
+  FLOWS -->|"chat focus, tab shortcuts"| OSA
+  OSA --> IDE
+  LEASE --> CLI
+  SESS -->|"turns, approvals"| CLI
+  CLI -->|"focus tab by tty,<br/>fixed commands"| OSA
+  OSA --> KCLI
+  SURF --> CLI
+  SURF --> CREW
+  CREW -->|"poll slots, stop"| GW
+  CREW -->|"kirocrew open"| GW
+```
+
+The hook server is the only listener that runs all the time, and it binds to loopback. The phone receiver listens on the LAN only while Phone Rec waits for an upload.
+
+### From a Kiro turn to the working screen
+
+```mermaid
+flowchart LR
+  SUB["UserPromptSubmit hook"] --> GATE
+  TWS["Turn watcher:<br/>turn_start"] --> GATE
+  GATE{"Origin gate<br/>drops CLI and Crew sessions"} --> WORK["Work state: working"]
+  WORK --> VIEW["Router: working screen<br/>replaces page or drawer"]
+  WORK --> POLL["Health poller<br/>reads messages.jsonl"]
+  POLL --> MOOD["Mood: normal,<br/>worried or onfire"]
+  VIEW --> PLAYER["Scene player"]
+  MOOD --> PLAYER
+  PLAYER -->|"setImage per key"| KEYS["Deck keys"]
+  subgraph LIVE["Live on the working screen"]
+    K1["Kiro CLI (0,0)"]
+    K2["Kiro Crew (2,0)"]
+    K3["Sessions (0,4)"]
+    K4["Stop (2,4)"]
+  end
+  PLAYER -.- LIVE
+  STOPH["Stop hook or turn_end"] --> IDLE["Work state: idle"]
+  K4 -->|"release only"| IDLE
+  IDLE --> HOME["Home page"]
+```
+
+The Stop key only releases the deck to idle. It does not cancel Kiro. See [Working screen](#working-screen) and [Stop](#stop).
+
+### Approval alert and jump
+
+```mermaid
+sequenceDiagram
+  participant IDE as Kiro IDE
+  participant TW as Turn watcher
+  participant KEY as Sessions key
+  actor U as User
+  participant J as Session jump
+  participant DB as state.vscdb
+  IDE->>IDE: write pending_interaction (tool_approval)
+  TW->>IDE: poll messages.jsonl
+  TW->>KEY: unresolved toolCallIds, newest first
+  KEY->>KEY: pulse
+  U->>KEY: press
+  KEY->>J: run(waiting session ids)
+  J->>DB: read sessionPanels
+  J->>IDE: chatFocus step (Cmd+L by default)
+  loop until the waiting tab is focused
+    J->>IDE: Next or Previous Tab
+    J->>DB: verify sessionPanels.focused
+  end
+  Note over J,IDE: The deck never approves, runs, trusts or rejects.
+  U->>IDE: answer the approval in Kiro
+  IDE->>IDE: write interaction_resolved
+  TW->>IDE: poll messages.jsonl
+  TW->>KEY: no unresolved toolCallId
+  KEY->>KEY: pulse stops
+```
+
+If a check fails, the jump falls back: the Sessions drawer opens and the key shows an alert.
+
+### Hold to stop a CLI turn
+
+```mermaid
+flowchart LR
+  HOLD["Hold about 1 s on a<br/>WORKING or APPROVE? card"] --> CD{"Same tty stopped<br/>within 3 s?"}
+  CD -->|"yes"| NO1["Nothing sent"]
+  CD -->|"no"| TTY{"tty known and<br/>not shared?"}
+  TTY -->|"no"| NO2["Nothing sent"]
+  TTY -->|"yes"| FOCUS["Focus the card's tab"]
+  FOCUS --> GUARD{"Send_Guard:<br/>frontmost app and tab tty<br/>match a live kiro-cli lease"}
+  GUARD -->|"no"| NO3["Nothing sent"]
+  GUARD -->|"yes"| LOG{"Fresh log read<br/>finds an open turn?"}
+  LOG -->|"no"| NO4["Nothing sent"]
+  LOG -->|"yes"| CTRL["One Ctrl+C"]
+```
+
+### Packages
+
+| Package | Role | Key files |
+| --- | --- | --- |
+| `packages/core` | Device-agnostic logic: routing, drawers, hooks, health, scenes, flows. No CLI or Crew code. | `src/router/router.ts`, `src/layout/drawer-registry.ts`, `src/hooks/server.ts`, `src/hooks/origin-gate.ts`, `src/work/turn-watcher.ts`, `src/health/mood.ts`, `src/scene/scheduler.ts`, `src/flows/session-jump.ts`, `src/stats/focus-signal.ts` |
+| `packages/streamdeck-plugin` | Stream Deck surface: wires core, the CLI drawer and Crew to the deck, and talks to macOS. | `src/plugin.ts`, `src/hook-ensure.ts`, `src/mac-automation.ts`, `src/sessions-pulse.ts`, `src/crew/gateway-client.ts`, `src/crew/poller.ts` |
+| `packages/cli-drawer` | The Kiro CLI drawer. Plugs into the core drawer registry. | `src/drawer/watcher.ts`, `src/mac/terminal-port.ts`, `src/mac/keystroke-port.ts`, `src/drawer/hold-stop.ts`, `src/model/guard.ts` |
+
+### Design rules
+
+- The hook server binds to `127.0.0.1`, accepts state changes by POST only and rejects any request with an `Origin` header.
+- `packages/core/src` has no Kiro CLI, ACP or Crew references. A hygiene scan in the tests (`scanCliReferences`) enforces it.
+- Every paste flow saves the clipboard first and restores it afterwards.
+- The deck runs no ACP session and never uses `kiro-cli serve`. It reads session files and leases of your own terminal sessions.
+- Keystrokes, clipboard, screenshots and AppleScript calls sit behind an automation interface, so tests inject a mock.
 
 ## How we built it with Kiro
 
