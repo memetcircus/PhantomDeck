@@ -39,7 +39,7 @@ export interface GatewayClient {
   /** `GET /api/chat/slots`, parsed to the read fields. */
   slots(): Promise<GatewayResult<readonly SlotRow[]>>;
   /**
-   * `POST /api/chat/slots` with the body `{"name": name}` (Grid's `CreateSlot`). The value is the
+   * `POST /api/chat/slots` with the body `{"name": name}`. The value is the
    * response `key` when it is a string, else undefined. The caller validates the key.
    */
   createSlot(name: string): Promise<GatewayResult<string | undefined>>;

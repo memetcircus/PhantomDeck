@@ -193,11 +193,11 @@ export function crewCards(rows: readonly SlotRow[]): CrewCard[] {
     ...(r.activityMs === undefined ? {} : { activityMs: r.activityMs }),
   }));
 }
-/** Title the Gateway gives a slot until its first message (live: U+2026; Grid wrote three dots). */
+/** Title the Gateway gives a slot until its first message (live: U+2026). */
 export const NEW_SESSION_TITLE = "New Session\u2026";
 const isDefaultTitle = (t: string | undefined): boolean => t?.replace("...", "\u2026") === NEW_SESSION_TITLE;
 /**
- * The key of the first unused slot (Grid's `IsEmptyNewSession`): the untouched default
+ * The key of the first unused slot (the empty-slot rule of the author's sibling Kiro Crew client): the untouched default
  * title, not running, not orchestrating, no pending approval and no messages.
  * Bot threads and rows with an invalid key are never picked.
  */

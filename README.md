@@ -460,7 +460,7 @@ The last recorded full run, for the Phase 2 acceptance, passed 182 test files an
 
 ## Prior work
 
-PhantomDeck is a new project, built during the Kiroween 2026 Submission Period for the Elgato Stream Deck. Its author's earlier Kiro plugins served as references; code adapted from them was restructured and rewritten here.
+PhantomDeck is a new project, built during the Kiroween 2026 Submission Period for the Elgato Stream Deck. Its author's earlier Kiro plugins served as references; code adapted from them was restructured and rewritten here. The Kiro Crew Gateway contract (auth flow, slot list, stop and create routes) was learned from the author's sibling Kiro Crew project and a read-only spike (`docs/spikes/crew-bots-spike.md`); no code was copied from it.
 
 ## License
 

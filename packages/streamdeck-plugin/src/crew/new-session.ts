@@ -1,6 +1,6 @@
 /**
- * The Crew New Session key (port of Grid's `LiveCrewSource.CreateSession` and
- * `GridGatewayClient.CreateSlot`).
+ * The Crew New Session key (follows the empty-slot reuse rule of the author's
+ * sibling Kiro Crew client).
  *
  * 1. Reuse an empty slot of a fresh slot list (see `findEmptySession`).
  * 2. Otherwise create one: `POST /api/chat/slots` with `{"name":"phantomdeck-<yyMMdd-HHmmss>"}`

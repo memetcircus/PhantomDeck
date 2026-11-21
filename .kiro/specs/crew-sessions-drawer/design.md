@@ -2,7 +2,7 @@
 
 ## Overview
 
-The Crew_Drawer is a contributed drawer like the Kiro CLI drawer. It polls the Kiro Crew Gateway (`http://localhost:5476`, Crew 0.12.2) for `GET /api/chat/slots`, shows up to 13 Crew_Cards drawn with the CLI card renderer, opens a session with `kirocrew open <slot_key>`, starts one with the New Session key and stops a turn with `POST /api/chat/slots/<slot_key>/stop`. It never approves, rejects, steers or sends messages. Sources: `docs/spikes/crew-bots-spike.md`, Grid `tech.md` (Gateway section) and `GridGatewayClient.cs` (read only).
+The Crew_Drawer is a contributed drawer like the Kiro CLI drawer. It polls the Kiro Crew Gateway (`http://localhost:5476`, Crew 0.12.2) for `GET /api/chat/slots`, shows up to 13 Crew_Cards drawn with the CLI card renderer, opens a session with `kirocrew open <slot_key>`, starts one with the New Session key and stops a turn with `POST /api/chat/slots/<slot_key>/stop`. It never approves, rejects, steers or sends messages. Sources: `docs/spikes/crew-bots-spike.md`, and the Gateway notes and client of the author's sibling Kiro Crew project (read only).
 
 ## Architecture
 
