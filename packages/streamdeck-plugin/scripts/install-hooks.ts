@@ -13,10 +13,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadConfig } from "@phantomdeck/core";
 
-export const HOOK_FILE_NAME = "phantomdeck-hooks.json";
-export const HOOK_NAME_PREFIX = "phantomdeck-";
-export const PORT_PLACEHOLDER = "__PORT__";
-
+import { HOOK_FILE_NAME, HOOK_NAME_PREFIX, PORT_PLACEHOLDER, isOwnedHookFile, renderTemplate } from "../src/hook-template";
+export { HOOK_FILE_NAME, HOOK_NAME_PREFIX, PORT_PLACEHOLDER, isOwnedHookFile, renderTemplate };
 export interface InstallOptions {
   /** Home directory that holds `.kiro/hooks`. Defaults to the user's home. */
   home?: string;
@@ -48,28 +46,6 @@ export interface InstallResult {
 export function defaultTemplatePath(): string {
   const here = path.dirname(fileURLToPath(import.meta.url));
   return path.resolve(here, "..", "hooks", HOOK_FILE_NAME);
-}
-
-/** True when the text is JSON whose `hooks` array has only names starting with `phantomdeck-`. */
-export function isOwnedHookFile(text: string): boolean {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    return false;
-  }
-  if (typeof parsed !== "object" || parsed === null) return false;
-  const hooks = (parsed as { hooks?: unknown }).hooks;
-  if (!Array.isArray(hooks) || hooks.length === 0) return false;
-  return hooks.every((h) => {
-    const name = (h as { name?: unknown } | null)?.name;
-    return typeof name === "string" && name.startsWith(HOOK_NAME_PREFIX);
-  });
-}
-
-/** Replaces every `__PORT__` in the template text. */
-export function renderTemplate(template: string, port: number): string {
-  return template.split(PORT_PLACEHOLDER).join(String(port));
 }
 
 function targetFor(home: string): { dir: string; file: string } {

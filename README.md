@@ -403,7 +403,7 @@ Every entry below is recorded in [docs/kiro-usage-journal.md](docs/kiro-usage-jo
 
 Requirements: macOS 13 or newer, a classic 15-key Stream Deck MK.2 with the Elgato Stream Deck app, and Kiro IDE (Kiro CLI and Kiro Crew are optional). Building needs Node.js. The manifest declares Node.js 24 for the plugin runtime, and no `engines` field or `.nvmrc` pins a build version.
 
-Install from a release: download `com.phantomdeck.deck.streamDeckPlugin` from the [Releases page](https://github.com/memetcircus/PhantomDeck/releases) and double-click it.
+Install from a release: download `com.phantomdeck.deck.streamDeckPlugin` from the [Releases page](https://github.com/memetcircus/PhantomDeck/releases) and double-click it. The plugin installs and updates the global Kiro hook (`~/.kiro/hooks/phantomdeck-hooks.json`) itself each time it starts, so no extra step is needed. To remove it, uninstall the plugin and delete that file.
 
 Build from source in the repository root:
 

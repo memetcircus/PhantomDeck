@@ -1,4 +1,4 @@
-import { networkInterfaces } from "node:os";
+import { homedir, networkInterfaces } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
@@ -52,6 +52,7 @@ import {
 } from "./health-wiring";
 import { createCrewSessionLookup, isCrewSession } from "./crew-exclusion";
 import { createNodeFocusSignal, createNodeLeaseFs, createNodeSessionPanelsReader } from "./focus-wiring";
+import { ensureHooksOnStart, shippedTemplatePath } from "./hook-ensure";
 import { MacAutomation } from "./mac-automation";
 import { ProfileManager } from "./profile-manager";
 import { SlotAction, applyFlowFeedback } from "./slot-action";
@@ -392,6 +393,7 @@ const turnWatcher = createTurnWatcher({
   },
 });
 setInterval(() => turnWatcher.poll(), DEFAULT_TURN_POLL_INTERVAL_MS).unref();
+ensureHooksOnStart({ home: homedir(), port: config.httpPort, templatePath: shippedTemplatePath(pluginDir), logger });
 const hookServer = createHookServer({
   port: config.httpPort,
   logger,

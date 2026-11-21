@@ -43,6 +43,7 @@
 - Working and idle state comes only from Kiro hooks: the `UserPromptSubmit` trigger (working) and the `Stop` trigger (idle).
 - Fallback (2026-11-18): Spec sessions send no `UserPromptSubmit` hook. `packages/core/src/work/turn-watcher.ts` reports each newly open turn (`turn_start` with no `turn_end` of the same `turnId` in `messages.jsonl`) once as a submit and its end once as a stop, through the same origin gate. Sessions with `_meta.kiro.executionTarget` are skipped.
 - The hook template is committed at `packages/streamdeck-plugin/hooks/phantomdeck-hooks.json` (not under `.kiro/hooks/`, so the placeholder copy never runs in this workspace). The installer renders it into `~/.kiro/hooks/`. Hook files use the v1 `.json` format (`"version": "v1"`, `trigger`, `action.command`). The `.kiro.hook` (when/then) format did not fire in Kiro IDE 1.4.86 (spike S1) and must not be relied on.
+- The plugin installs the global hook file `~/.kiro/hooks/phantomdeck-hooks.json` itself on start (owner decision 2026-11-21): it writes it when absent, rewrites it when owned and different, and keeps a foreign file. The template is copied into the plugin folder (`hooks/`) by the build. `npm run install-hooks` stays for source installs.
 - Observed IDE version: Kiro 1.4.86.
 - The hook payload on stdin carries `session_id`, `hook_event_name` and `cwd` (and `prompt` on submit, never log it). `session_id` equals the `sess_*` directory name.
 - Keystrokes, clipboard, screenshots and AppleScript or JXA calls sit behind an OS-automation interface, so tests can mock them.
