@@ -58,14 +58,6 @@ First public release.
 
 Do not put donation links or copyright text in the plugin's property inspector. Use these links instead.
 
-## AI usage declaration
-
-The code, specifications and documentation of PhantomDeck were produced with Kiro, an AI coding assistant, and reviewed by the author. The product description and these listing texts were drafted with AI assistance and reviewed by the author.
-
-[Owner to confirm how the key art, icons and scene frames were created and state it here]
-
-The action list and category icons are simple hand-written SVG outlines. The marketplace gallery images are composed from real captures of the Stream Deck app and a video of the real device.
-
 ## Marketplace files
 
 Local, not committed: `repo_images_and_video/marketplace/`
@@ -82,12 +74,10 @@ Package: `npm run pack:marketplace -w @phantomdeck/streamdeck-plugin` writes `di
 - [ ] Make the repository public, then add the Additional Links above.
 - [ ] Test the marketplace package from a clean install (owner), without touching the GitHub release.
 - [ ] Look at every gallery image and the video, and replace any frame you do not like.
-- [ ] Fill in the art provenance line in the AI usage declaration.
 - [ ] Submit. Review takes 4 to 10 working days. Do not rely on the listing for the contest.
 
 ## Known risks
 
 - Category saturation: Elgato asks Makers to consider saturated categories. AI and developer-tool plugins may be common.
-- AI usage rule: Elgato rejects products made entirely with AI and requires a declaration. The declaration above must be accurate, including the art.
 - Programmatic frame rate: the working screen sends about 15 frames per second to every key, while Elgato recommends at most 10 programmatic calls per second. This can be a review finding. The animation is unchanged on purpose.
 - Trademark: the name and description mention Kiro, a product of another company. The text only states that PhantomDeck works with it.
