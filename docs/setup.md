@@ -17,6 +17,10 @@ This page holds the install, build and configuration details. The [README](../RE
 3. Accept the bundled PhantomDeck profile if the app asks. PhantomDeck switches to it when Kiro IDE starts.
 4. Install the Kiro hooks. This step needs a clone of this repository (see [Install the hooks](#4-install-the-hooks)).
 
+## Uninstall
+
+Remove the plugin in the Stream Deck app, delete the PhantomDeck profile by hand (it stays after the plugin is removed), and delete `~/.kiro/hooks/phantomdeck-hooks.json`.
+
 ## Build from source
 
 ### 1. Build the plugin
@@ -39,6 +43,12 @@ npm run build
 
 Repeat these steps after each build. The Stream Deck app may ask you to install the bundled PhantomDeck profile. Accept it. PhantomDeck switches to that profile when Kiro IDE starts.
 
+To go back to a dev build after a release install, remove the installed plugin in the Stream Deck app first, then link the built folder with the [Stream Deck CLI](https://docs.elgato.com/streamdeck/cli/):
+
+```sh
+streamdeck link packages/streamdeck-plugin/com.phantomdeck.deck.sdPlugin
+```
+
 ### 3. Package a release file (optional)
 
 To create the same installable file that the Releases page offers, install the [Stream Deck CLI](https://docs.elgato.com/streamdeck/cli/) (`npm install -g @elgato/cli`) and run this in the repository root. The build step runs first. The file is written to `dist/`, which is not committed.
@@ -53,7 +63,6 @@ npm run pack -w @phantomdeck/streamdeck-plugin
 Kiro reports the start and end of each turn through hooks. PhantomDeck ships its hook definitions in [`packages/streamdeck-plugin/hooks/phantomdeck-hooks.json`](../packages/streamdeck-plugin/hooks/phantomdeck-hooks.json), in the v1 JSON format. The plugin installs them for you: each time it starts, it writes `~/.kiro/hooks/phantomdeck-hooks.json` with the HTTP port from your config, rewrites it when the port or the template changed, and leaves it alone when it is current. If a file with that name exists and has hooks not named `phantomdeck-*`, the plugin keeps it and logs a warning. The plugin never touches other files in `~/.kiro/hooks` or any workspace `.kiro/hooks`. To remove the hook, uninstall the plugin and delete `~/.kiro/hooks/phantomdeck-hooks.json`.
 
 For a source install you can run the same step by hand:
-
 
 ```sh
 npm run install-hooks -w @phantomdeck/streamdeck-plugin -- --dry-run

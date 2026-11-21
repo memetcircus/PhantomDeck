@@ -2,8 +2,8 @@
 
 Recorded on 2026-11-13. These are open release items the owner deferred.
 
-- [ ] Install `dist/com.phantomdeck.deck.streamDeckPlugin` by double-clicking it. Confirm the plugin and the PhantomDeck profile install and the keys work. Not yet tested.
-- [ ] Decide the release version. The package currently reports `0.1.0.0` from `manifest.json`.
+- [x] Install `dist/com.phantomdeck.deck.streamDeckPlugin` by double-clicking it. Confirm the plugin and the PhantomDeck profile install and the keys work. Passed 2026-11-21 (owner): clean install of 0.1.0.0, profile and hook installed, working screen and drawers worked. See [docs/spikes/release-install-check.md](spikes/release-install-check.md).
+- [x] Decide the release version. Decided 2026-11-21: release 0.1.0 (tag `v0.1.0`), manifest `0.1.0.0`.
 - [ ] Decide whether to add `@elgato/cli` (1.10.4 at time of writing) as a pinned devDependency. Today `npm run pack -w @phantomdeck/streamdeck-plugin` needs the global `streamdeck` CLI.
 - [ ] Recheck the Sessions drawer keys on the deck from an unfocused file editor after commit 086a94f (Cmd+L focus step). Order: Close Session, Previous Tab, Next Tab, Find in Chat, New Session (no file chip). Only Next Tab was checked by hand with Cmd+L.
 - [ ] Check what Cmd+L does when no chat session is open (untested).

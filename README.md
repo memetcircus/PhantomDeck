@@ -403,7 +403,15 @@ Every entry below is recorded in [docs/kiro-usage-journal.md](docs/kiro-usage-jo
 
 Requirements: macOS 13 or newer, a classic 15-key Stream Deck MK.2 with the Elgato Stream Deck app, and Kiro IDE (Kiro CLI and Kiro Crew are optional). Building needs Node.js. The manifest declares Node.js 24 for the plugin runtime, and no `engines` field or `.nvmrc` pins a build version.
 
-Install from a release: download `com.phantomdeck.deck.streamDeckPlugin` from the [Releases page](https://github.com/memetcircus/PhantomDeck/releases) and double-click it. The plugin installs and updates the global Kiro hook (`~/.kiro/hooks/phantomdeck-hooks.json`) itself each time it starts, so no extra step is needed. To remove it, uninstall the plugin and delete that file.
+### Option A: one-click install (recommended)
+
+1. Download `com.phantomdeck.deck.streamDeckPlugin` from the [latest GitHub release](https://github.com/memetcircus/PhantomDeck/releases/latest).
+2. Double-click it. The Stream Deck app asks whether to install the preconfigured profile. Click "Install Profile(s)".
+3. Start a prompt in Kiro IDE. The working screen should open, and the deck returns home when the turn ends.
+
+The plugin installs the global Kiro hook (`~/.kiro/hooks/phantomdeck-hooks.json`) itself on first start and updates it on later starts. macOS may ask for Automation or Accessibility permission the first time a key controls Kiro or the terminal. See the macOS permissions section in [docs/setup.md](docs/setup.md#macos-permissions).
+
+### Option B: build from source
 
 Build from source in the repository root:
 
@@ -415,6 +423,12 @@ npm run install-hooks -w @phantomdeck/streamdeck-plugin
 ```
 
 Then copy the built `packages/streamdeck-plugin/com.phantomdeck.deck.sdPlugin` folder into `~/Library/Application Support/com.elgato.StreamDeck/Plugins/` with the Stream Deck app closed. The full steps, configuration, macOS permissions, ffmpeg and the iPhone Shortcut are in [docs/setup.md](docs/setup.md).
+
+### Uninstall
+
+1. Remove the PhantomDeck plugin in the Stream Deck app.
+2. Delete the PhantomDeck profile by hand. It stays in the app after the plugin is removed.
+3. Delete `~/.kiro/hooks/phantomdeck-hooks.json`.
 
 ## Testing
 
