@@ -8,19 +8,28 @@ A Halloween-themed Elgato Stream Deck MK.2 control panel for Kiro IDE, Kiro CLI 
 
 ## Why
 
-Kiro works for minutes at a time, and you spend that time checking other apps to see whether it is still going, asking for approval, or running out of context. PhantomDeck puts that state and your most-used prompts on 15 physical keys. It does not replace Kiro. It reads Kiro's own session logs and hooks, and it sends only a few fixed keystrokes.
+PhantomDeck turns a Stream Deck MK.2 into a haunted control panel built for Kiro. One deck drives Kiro IDE, Kiro CLI and Kiro Crew together. You see at a glance when Kiro is working, when a session needs your approval and how full its context is, and one press takes you to that session. Prompts, screenshots, screen and phone recordings, voice and Ask Kiro go straight into the chat, so you stay in flow instead of switching apps.
 
-Key features:
+## What makes it different
 
-1. **Working screen with mood scenes.** While a Kiro IDE turn runs, the whole deck plays a scene. The ghost's mood (normal, worried, on fire) follows the session's context usage and media count.
+- **Built only for Kiro**: Kiro IDE, Kiro CLI and Kiro Crew on one deck.
+- **One-click install**: one `.streamDeckPlugin` file installs the plugin, its profile and the Kiro hook. No extra app or background service.
+- **Sends work into Kiro, not just status**: prompts, screenshots, recordings, voice, Ask Kiro and Term to Chat land in the chat.
+- **Reads Kiro's own session data**: context, media, credits and model on the Stats keys, and a scene mood that follows them.
+- **A haunted working screen**: a full-deck ghost-and-pumpkin scene with normal, worried and on-fire moods.
+- **You stay in control**: approvals are always your call; the CLI, Crew and Sessions keys breathe when one waits and take you there.
+
+## Key features
+
+1. **Working screen with mood scenes.** While a Kiro IDE turn runs, the whole deck plays a scene. The ghost's mood follows the session's context usage and media count.
 2. **Drawers.** Prompt snippets, Kiro Ops, Git, Specs, Rec, Sessions and Stats group related keys behind one home key.
-3. **Kiro CLI drawer.** Shows the `kiro-cli` sessions you run yourself in iTerm2 or Terminal.app. It focuses their tabs, resumes past sessions and types a few fixed commands.
+3. **Kiro CLI drawer.** Shows the `kiro-cli` sessions you run in iTerm2 or Terminal.app, focuses their tabs, resumes past sessions and runs a few fixed commands.
 4. **Kiro Crew drawer.** Lists your active Kiro Crew sessions, starts a new one and stops a running turn on hold.
 5. **Approval alerts.** The Kiro CLI, Kiro Crew and Sessions keys breathe while a session waits for a tool approval. A press on the Sessions key jumps to the waiting IDE tab.
-6. **Stop and hold to stop.** Stop releases the deck from the IDE working screen. Holding a working CLI or Crew card stops that turn.
+6. **Stop and hold to stop.** Stop returns the deck from the IDE working screen to home. Holding a working CLI or Crew card stops that turn.
 7. **Capture and input keys.** Screenshot, Screen Rec, Phone Rec (video from an iPhone), Voice dictation and an Ask Kiro basket.
 
-The limits are deliberate. The deck has no approve or deny key, and Stop never cancels a Kiro IDE turn. See [Stop](#stop) and [Known limits](#known-limits).
+See [Stop](#stop) and [Known limits](#known-limits) for what the deck does not do.
 
 ## Home page
 
@@ -54,16 +63,16 @@ Positions are written (row, column), counted from 0 at the top left. Bold keys o
 
 Steps for the keys that need more than one press. Drawer keys that only submit a fixed prompt are covered by [Prompt keys](#prompt-keys-kiro-ops-git-and-specs).
 
-Most keys that paste into Kiro bring Kiro to the front but do not move the cursor. These keys assume the chat input already has focus, so click into it first: Voice, Go!, Struct, Screenshot, Screen Rec, Phone Rec, the snippet keys, the Git keys, and Check Done, Bugfix Spec and Generate Spec. The Ask Kiro paste, the Kiro Ops keys and the other Specs keys focus the chat themselves with the `chatFocus` setting (Cmd+L by default, see [Chat focus](docs/setup.md#chat-focus)). Every paste flow restores your clipboard afterwards.
+Most keys that paste into Kiro bring Kiro to the front but do not move the cursor, so click into the chat input first. This applies to Voice, Go!, Struct, Screenshot, Screen Rec, Phone Rec, the snippet keys, the Git keys, and Check Done, Bugfix Spec and Generate Spec. The Ask Kiro paste, the Kiro Ops keys and the other Specs keys focus the chat themselves with the `chatFocus` setting (Cmd+L by default, see [Chat focus](docs/setup.md#chat-focus)). Every paste flow restores your clipboard afterwards.
 
 ### Voice
 
 1. One time: in macOS open System Settings > Keyboard > Dictation and set the Dictation shortcut to Control+Option+D. To use another shortcut, set the same value in macOS and in `dictationShortcut` in `~/.config/phantomdeck/config.json` ([Dictation shortcut](docs/setup.md#dictation-shortcut-voice-key)).
 2. Connect a microphone and click into Kiro's chat input.
 3. Press Voice. The deck brings Kiro to the front and sends the shortcut, so macOS starts dictation.
-4. Speak. macOS types the words into the chat input. Nothing is sent: read the text, then press Return yourself.
+4. Speak. macOS types the words into the chat input. The deck sends nothing: read the text, then press Return yourself.
 
-You will see a notification if the shortcut is not valid or no microphone is found. The deck sends the shortcut once per press and does not watch dictation. How dictation stops is macOS behaviour: use macOS's own way to end it, for example the shortcut again or Escape. This was not checked on the deck and is not recorded in the acceptance notes.
+A notification appears if the shortcut is not valid or no microphone is found. The deck sends the shortcut once per press and does not watch dictation. macOS ends dictation: press the shortcut again or Escape. This stop step was not checked on the deck.
 
 ### Term to Chat
 
@@ -72,7 +81,7 @@ You will see a notification if the shortcut is not valid or no microphone is fou
 3. Press Term to Chat. The deck sends Cmd+Shift+R, then selects all the chat input, removes the phrase "Help me with this terminal output" that Kiro adds in front, and pastes the cleaned text back.
 4. Add your question and press Return yourself.
 
-The terminal text lands in the chat input and is not sent. If the input does not start with Kiro's phrase, the key shows an alert and a notification "Kiro terminal text was not found". Because the deck selects all and pastes over the input, text that was already in it is replaced.
+The terminal text lands in the chat input and is not sent. If the input does not start with Kiro's phrase, the key shows an alert and the notification "Kiro terminal text was not found". The deck pastes over the whole input, so text that was already there is replaced.
 
 ### Go! key
 
@@ -90,7 +99,7 @@ The deck pastes "Go!" and presses Return. Text already in the input is sent with
 5. Press Ask Kiro. The deck focuses the chat and pastes every item in order, separated by blank lines. It shows "Flushed N item(s)" and empties the basket.
 6. Type your question and press Return yourself. The deck never submits.
 
-With an empty selection and an empty basket, the key shows an alert and the notification "Nothing selected". With items in the basket and an empty selection while Kiro is not frontmost, you get "Switch to Kiro first" and the basket is kept. If the paste fails, the items go back into the basket. The basket lives in memory only, so restarting the plugin empties it. If you press with the editor focused and nothing selected, Kiro may copy the current line, which would add that line (untested). The first deck check of this key was blocked, see [Known limits](#known-limits).
+With an empty selection and an empty basket, the key shows an alert and the notification "Nothing selected". With items in the basket, an empty selection and Kiro not frontmost, you get "Switch to Kiro first" and the basket is kept. If the paste fails, the items go back into the basket. The basket lives in memory, so restarting the plugin empties it. With the editor focused and nothing selected, Kiro may copy the current line and add it (untested). The first deck check of this key was blocked, see [Known limits](#known-limits).
 
 ### Screenshot
 
@@ -107,7 +116,7 @@ Escape cancels: nothing is pasted and the key shows an alert. The picture is sto
 2. Make sure Kiro is the frontmost app and press Struct (in the Snippets drawer).
 3. The deck selects the whole input, copies it, wraps it in a fixed "rewrite this as a clear, structured prompt" instruction and submits that.
 
-Kiro then answers with the rewritten prompt in the chat. The input is not rewritten in place. An empty input gives an alert, and a Kiro that is not in front gives an alert with the notification "Switch to Kiro first".
+Kiro answers with the rewritten prompt in the chat. The input is not rewritten in place. An empty input gives an alert. If Kiro is not in front, you get an alert and the notification "Switch to Kiro first".
 
 ### Snippet keys
 
@@ -176,7 +185,7 @@ These work on `kiro-cli` sessions you run in iTerm2 or Terminal.app. The deck ty
 - **Tangent:** types `/tangent` and Enter. Press again to leave the tangent.
 - **Hold to stop:** hold a `WORKING` or `APPROVE?` card for about 1 second. The card shows `STOPPED` after one Ctrl+C. A hold on an idle card only focuses the tab.
 
-A command key types into the session of the frontmost terminal tab when that tab runs one live `kiro-cli`. Otherwise it picks the live session with the newest activity and focuses its tab first. Check [What the deck types](#what-the-deck-types) for the safety checks. Approvals are answered in your terminal.
+A command key types into the session of the frontmost terminal tab when that tab runs one live `kiro-cli`. Otherwise it picks the live session with the newest activity and focuses its tab first. The safety checks are in [What the deck types](#what-the-deck-types). Approvals are answered in your terminal.
 
 ### Kiro Crew keys
 
@@ -262,7 +271,7 @@ Neither key submits. They paste image frames into the chat input.
 
 - **(0, 0) BACK**: returns to the home page.
 - **(0, 1) Screen Rec**: asks for a mode (quick: 5 frames, 0.5 s apart; long: 10 frames, 0.8 s apart), captures the screen, converts the frames to JPEG and pastes each as a file reference.
-- **(0, 2) Phone Rec**: receives a video from an iPhone Shortcut, extracts frames with `ffmpeg` and pastes them. A long press on this key starts the QR setup for the Shortcut. The owner checked Phone Rec on the deck with an iPhone ([docs/spikes/phase1-acceptance.md](docs/spikes/phase1-acceptance.md), 2026-11-13). The setup is in [iPhone Shortcut for Phone Rec](docs/setup.md#iphone-shortcut-for-phone-rec).
+- **(0, 2) Phone Rec**: receives a video from an iPhone Shortcut, extracts frames with `ffmpeg` and pastes them. A long press on this key starts the QR setup ([iPhone Shortcut for Phone Rec](docs/setup.md#iphone-shortcut-for-phone-rec)). The owner checked Phone Rec on the deck with an iPhone ([docs/spikes/phase1-acceptance.md](docs/spikes/phase1-acceptance.md), 2026-11-13).
 
 Every paste flow saves your clipboard first and restores it afterwards. Kiro IDE does not accept raw clipboard images, so the deck pastes file references.
 
@@ -286,7 +295,7 @@ Each key activates Kiro, focuses the chat with the [Chat focus](docs/setup.md#ch
 - Close Session closes the tab with one press and no confirmation. New Session attaches no file chip.
 - The Sessions key stays live on the working screen. BACK then returns to the working screen.
 - The Sessions key pulses while any Kiro IDE session waits for a tool approval. The deck never approves or denies. A session that waited longer than 30 minutes with no log activity does not pulse. No deck check of the pulse is recorded.
-- While a session waits, a press on the Sessions key jumps to that session's tab: the deck focuses the chat, then presses Next Tab or Previous Tab one tab at a time and checks after each press that the focus moved. On any failure it opens the drawer and shows the alert. It sends no other key and never approves anything. The tab order was checked once on Kiro 1.4.236 (see [docs/spikes/phase2-session-tab-signal.md](docs/spikes/phase2-session-tab-signal.md)). No deck check of the jump itself is recorded.
+- While a session waits, a press on the Sessions key jumps to that session's tab ([steps](#sessions-approval-jump)). The deck sends no other key and never approves anything. The tab order was checked once on Kiro 1.4.236 (see [docs/spikes/phase2-session-tab-signal.md](docs/spikes/phase2-session-tab-signal.md)). No deck check of the jump itself is recorded.
 
 ## Stats drawer
 
@@ -333,7 +342,7 @@ Model drawer keys:
 
 ### Hold to stop
 
-Hold a `WORKING` or `APPROVE?` card for about 1 second to stop that turn. The deck sends one Ctrl+C to the session's tab and the card flashes `STOPPED`. A short press only focuses the tab. The deck sends Ctrl+C only after it has read the session log again and found a turn still running. The deck never sends a second Ctrl+C to the same tab within 3 seconds, because one Ctrl+C at an idle `kiro-cli` prompt only prints a warning and a second one exits `kiro-cli`. There is no CLI cancel key, no `session/cancel`, and no approve or deny key.
+Hold a `WORKING` or `APPROVE?` card for about 1 second to stop that turn. The deck sends one Ctrl+C to the session's tab and the card flashes `STOPPED`. A short press only focuses the tab. The deck sends Ctrl+C only after it has read the session log again and found a turn still running. The deck never sends a second Ctrl+C to the same tab within 3 seconds. One Ctrl+C at an idle `kiro-cli` prompt only prints a warning, and a second one exits `kiro-cli`. There is no CLI cancel key, no `session/cancel`, and no approve or deny key.
 
 ### What the deck types
 
@@ -360,12 +369,12 @@ The Kiro Crew key at row 2, column 0 opens a drawer of your active Kiro Crew ses
 - **(0, 0) BACK**: returns to the previous screen, the home page or the working screen.
 - **(0, 1) New Session**: creates or reuses an empty Crew session and opens it. It is dimmed and ignores presses while Kiro Crew is offline.
 - **Session cards**: thirteen keys, filled in order from (0, 2) to (2, 4).
-- It shows up to 13 session cards: approvals first, then running sessions, then the 6 most recently active others. A card shows `APPROVE?` and blinks while the session waits for an approval or your input, and `WORKING` while it runs.
+- Card order: approvals first, then running sessions, then the 6 most recently active others. A card shows `APPROVE?` and blinks while the session waits for an approval or your input, and `WORKING` while it runs.
 - The key pulses while a session waits for an approval, also on the working screen, where it replaces its scene tile.
 - A press opens that session in the Kiro Crew app. Hold a `WORKING` or `APPROVE?` card for about 1 second to end that turn with one stop request.
 - It never sends messages, approves, rejects or steers. Crew Bots get no card. Offline, the key is dimmed and a press starts the Kiro Crew app instead of opening the drawer. If the Gateway goes offline while the drawer is open, the drawer shows `offline`.
 - Kiro Crew turns do not open the working screen, the ghost or Stats.
-- The owner checked the approval blink, hold to stop, opening the right session, New Session and the offline key on the deck ([docs/spikes/crew-acceptance.md](docs/spikes/crew-acceptance.md), 2026-11-19 and 2026-11-20). Keeping Crew turns off the working screen (d0ed41d) has not been seen on the deck yet. The Crew app decides which sessions are awake from client-only state, so the deck's list can differ from the app's sidebar.
+- The owner checked the approval blink, hold to stop, opening the right session, New Session and the offline key on the deck ([docs/spikes/crew-acceptance.md](docs/spikes/crew-acceptance.md), 2026-11-19 and 2026-11-20). Keeping Crew turns off the working screen (d0ed41d) has not been seen on the deck yet. The Crew app keeps its awake sessions in client-only state, so the deck's list can differ from the app's sidebar.
 
 ## Working screen
 
@@ -451,16 +460,22 @@ The last recorded full run, for the Phase 2 acceptance, passed 182 test files an
 ## Known limits
 
 - PhantomDeck runs on macOS only.
+- PhantomDeck reads Kiro's session logs and hooks. It does not replace Kiro.
+- The deck types only fixed commands into a verified Kiro CLI tab and never types prompt text. See [What the deck types](#what-the-deck-types).
+- Stop releases the deck for IDE work. It does not cancel an IDE turn. See [Stop](#stop).
+- The deck never approves or denies. You answer approvals in Kiro or in your terminal.
+- Phone Rec needs `ffmpeg` and an iPhone Shortcut. See [docs/setup.md](docs/setup.md).
 - The Sessions shortcuts and the Stats sources were checked on Kiro 1.4.178. The installed Kiro is 1.4.236, where only Next Tab and the tab order were checked. Stats follows the focused Kiro tab through undocumented Kiro state.
 - The Kiro CLI drawer supports iTerm2 and Terminal.app only. A `kiro-cli` in another terminal, such as the Kiro IDE terminal, gets a card, but the tab is not found and the command keys type nothing.
 - The QR long-press time for Phone Rec is 750 ms in the code, while the notification says "1 second".
-- Stop does not cancel Kiro IDE work. See [Stop](#stop).
 - Screenshot keys attach images as file references. Kiro does not add these to the session's `images`, so they do not count toward Media in Stats or the ghost mood.
 - The first Ask Kiro basket check was blocked on 2026-11-10 ([docs/spikes/phase1-basket.md](docs/spikes/phase1-basket.md)). The owner later tested every Phase 1 key on the deck, Ask Kiro included, and all passed (2026-11-13), but no separate record covers the two-selection flush and the clipboard restore.
 
 ## Prior work
 
 PhantomDeck is a new project, built during the Kiroween 2026 Submission Period for the Elgato Stream Deck. Its author's earlier Kiro plugins served as references; code adapted from them was restructured and rewritten here. The Kiro Crew Gateway contract (auth flow, slot list, stop and create routes) was learned from the author's sibling Kiro Crew project and a read-only spike (`docs/spikes/crew-bots-spike.md`); no code was copied from it.
+
+PhantomDeck is an independent project. Kiro is a product of AWS and Stream Deck is a trademark of Elgato; neither endorses this project.
 
 ## License
 
