@@ -32,8 +32,11 @@ describe("manifest.json (R2.1, R2.5, R28.1)", () => {
   });
 
   it("points every icon at a tracked file and its @2x variant", () => {
-    const icons = [manifest.Icon, manifest.CategoryIcon, manifest.Actions[0].Icon, manifest.Actions[0].States[0].Image];
-    for (const base of icons) {
+    // Action list and category icons are white-stroke SVGs (Elgato guideline); the rest are PNG pairs.
+    for (const svg of [manifest.CategoryIcon, manifest.Actions[0].Icon]) {
+      expect(existsSync(join(pluginDir, `${svg}.svg`)), svg).toBe(true);
+    }
+    for (const base of [manifest.Icon, manifest.Actions[0].States[0].Image]) {
       expect(existsSync(join(pluginDir, `${base}.png`)), base).toBe(true);
       expect(existsSync(join(pluginDir, `${base}@2x.png`)), `${base}@2x`).toBe(true);
     }
