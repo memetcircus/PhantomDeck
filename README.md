@@ -1,6 +1,6 @@
 # PhantomDeck
 
-A Halloween-themed Stream Deck MK.2 control panel for Kiro IDE, Kiro CLI and Kiro Crew on macOS.
+A Halloween-themed Elgato Stream Deck MK.2 control panel for Kiro IDE, Kiro CLI and Kiro Crew on macOS.
 
 <p align="center"><img src="docs/media/working-screen.gif" width="600" alt="Animation of the working screen on a Stream Deck MK.2: a pumpkin chases a ghost across the 15 keys"></p>
 
