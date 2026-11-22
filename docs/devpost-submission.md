@@ -2,9 +2,9 @@
 
 A Halloween-themed Stream Deck MK.2 control panel built for Kiro, on macOS. Kiroween 2026, Costume Contest.
 
-> [Working-states GIF: upload `docs/media/working-screen.gif` here]
->
-> [Gallery images are added through Devpost's image uploader. The captions are listed under "What it does". Upload each image in Devpost, then paste its caption below it.]
+![PhantomDeck working screen](https://raw.githubusercontent.com/memetcircus/PhantomDeck/main/docs/media/working-screen.gif)
+
+*While Kiro works, a ghost flees a pumpkin across the whole deck.*
 
 ## Inspiration
 
@@ -16,26 +16,69 @@ It is for a developer on a Mac who uses any of the three. You install it in one 
 
 ## What it does
 
-PhantomDeck turns the 15 keys into a home page of drawers plus a set of one-press actions.
+The 15 keys are a home page of drawers plus a set of one-press actions. BACK is always at the top-left of every drawer.
 
-- **A haunted working screen.** While a Kiro IDE turn runs, the whole deck becomes a scene: a ghost flees a pumpkin across all 15 keys. The mood follows the session, from normal to worried to on fire as the context window fills up, read from Kiro's own session logs.
-- **Approval alerts that take you there.** The Kiro CLI, Kiro Crew and Sessions keys breathe when a session is waiting for a tool approval. Press Sessions and the deck jumps straight to the Kiro IDE tab that is waiting. You answer in Kiro; the deck never approves for you.
-- **Kiro CLI drawer.** Live cards for the `kiro-cli` sessions you run in iTerm2 or Terminal.app. Press to focus a tab or resume a past session, hold a working card to stop the turn, and switch models in a sub-drawer.
-- **Kiro Crew drawer.** Your active Kiro Crew sessions, each with its date, state and approval blink. Press to open a session in the Kiro Crew app, hold to stop a running turn, or start a new session.
-- **Drawers for everyday work.** Snippets and Struct, Kiro Ops, Git, Specs, Rec, Sessions and Stats, each behind one home key, with BACK always at the top-left.
-- **Capture and input.** Screenshot, screen and iPhone recording, voice dictation and an Ask Kiro basket, all pasted straight into the Kiro chat with your clipboard restored.
+![PhantomDeck home page](https://raw.githubusercontent.com/memetcircus/PhantomDeck/main/docs/media/main.png)
 
-**Images and captions** (upload each image in Devpost, paste the caption under it):
+The home page: Kiro CLI and Kiro Crew openers, drawers for Snippets, Kiro Ops, Git, Specs, Rec, Sessions and Stats, and one-press keys for Voice, Term to Chat, Go!, Ask Kiro and Screenshot. Stop sits in the corner, live while Kiro works.
 
-- `docs/media/main.png` — Home page: Kiro CLI and Kiro Crew, drawers for prompts, Git, specs, rec, sessions and stats, plus one-press voice and screenshots.
-- `g04-kiro-cli.png` — Kiro CLI and Model drawers: focus, resume or stop a session, and switch models in one press.
-- `g05-kiro-crew.png` — Kiro Crew: open, stop or start a Crew session. The key breathes on approval.
-- `g06-sessions-stats.png` — Sessions and Stats: switch Kiro IDE chats, jump to the one waiting for approval, and see context, media, credits and model.
-- `g07-kiro-ops.png` — Kiro Ops: explain, fix, refactor, test, review or document the open file in one press. Kiro gets the file and the prompt.
-- `g08-snippets-rec.png` — Snippets and Rec: one-press prompt qualifiers, Struct to rewrite your prompt, and screen or iPhone recordings pasted into the chat.
-- `g09-git-specs.png` — Git and Specs: one-press prompts for commit, review, PR description and conflicts, plus start, update, check and generate a spec.
-- `g02-working.png` — While Kiro works, a ghost flees a pumpkin across the whole deck. Kiro CLI, Kiro Crew, Sessions and Stop stay live for you to use.
-- `g03-onfire.png` — The ghost's mood tracks your Kiro session: normal when context is low, worried as it fills, on fire near the limit.
+**A haunted working screen.** While a Kiro IDE turn runs, the whole deck becomes a scene: a ghost flees a pumpkin across all 15 keys. The mood follows the session, from normal to worried to on fire as the context window fills up, read from Kiro's own session logs. Kiro CLI, Kiro Crew, Sessions and Stop stay live so you can keep working.
+
+**Approval alerts that take you there.** The Kiro CLI, Kiro Crew and Sessions keys breathe when a session is waiting for a tool approval. Press Sessions and the deck jumps straight to the Kiro IDE tab that is waiting. You answer in Kiro; the deck never approves for you.
+
+### Kiro CLI drawer
+
+![Kiro CLI drawer](https://raw.githubusercontent.com/memetcircus/PhantomDeck/main/docs/media/kiro_cli_submenu.png)
+
+Live cards for the `kiro-cli` sessions you run in iTerm2 or Terminal.app. Press a card to focus its tab or resume a past session, hold a working card to stop the turn. Voice, Model, Compact and Tangent type only fixed commands into the verified tab.
+
+![Model sub-drawer](https://raw.githubusercontent.com/memetcircus/PhantomDeck/main/docs/media/kiro_cli_submenu_model.png)
+
+The Model sub-drawer lists the models from `--list-models`, with their rate, and switches in one press.
+
+### Kiro Crew drawer
+
+![Kiro Crew drawer](https://raw.githubusercontent.com/memetcircus/PhantomDeck/main/docs/media/kiro_crew_submenu.png)
+
+Your active Kiro Crew sessions, each with its date and state. Press a card to open it in the Kiro Crew app, hold to stop a running turn, or start a new session. The key breathes when a Crew session waits for approval.
+
+### Sessions and Stats
+
+![Sessions drawer](https://raw.githubusercontent.com/memetcircus/PhantomDeck/main/docs/media/sessions_submenu.png)
+
+Sessions: new session, previous and next tab, close and find in chat. While a Kiro IDE approval waits, pressing Sessions jumps to that tab.
+
+![Stats drawer](https://raw.githubusercontent.com/memetcircus/PhantomDeck/main/docs/media/stats_submenu.png)
+
+Stats shows the context use, media count, credits and model of the current Kiro session at a glance.
+
+### Kiro Ops
+
+![Kiro Ops drawer](https://raw.githubusercontent.com/memetcircus/PhantomDeck/main/docs/media/kiro_ops_submenu.png)
+
+Explain, fix a bug, refactor, write tests, optimize, review, document, simplify or criticize the open file. Each key attaches the file open in Kiro's editor and sends the prompt in one press.
+
+### Snippets and Rec
+
+![Snippets drawer](https://raw.githubusercontent.com/memetcircus/PhantomDeck/main/docs/media/snippets_submenu.png)
+
+Snippets insert prompt qualifiers (Be Honest, Keep Short, No Tests, and more). Struct, set apart from them, rewrites your prompt instead of just inserting text.
+
+![Rec drawer](https://raw.githubusercontent.com/memetcircus/PhantomDeck/main/docs/media/rec_submenu.png)
+
+Rec records your screen or an iPhone video and pastes it into the Kiro chat as frames.
+
+### Git and Specs
+
+![Git drawer](https://raw.githubusercontent.com/memetcircus/PhantomDeck/main/docs/media/git_submenu.png)
+
+Git: commit, review changes, PR description, resolve conflicts, status, diff and log, all sent as prompts.
+
+![Specs drawer](https://raw.githubusercontent.com/memetcircus/PhantomDeck/main/docs/media/specs_submenu.png)
+
+Specs: start a spec, understand the workspace, next task, update spec, check done, bugfix spec and generate spec.
+
+Capture and input keys (Screenshot, Voice, Term to Chat, Ask Kiro) paste straight into the Kiro chat, and every paste restores your clipboard.
 
 ## How we built it
 
@@ -45,12 +88,12 @@ PhantomDeck is TypeScript in an npm workspace: a device-agnostic `core`, a Strea
 
 We built PhantomDeck in Kiro IDE and used Kiro across the whole process.
 
-- **Kiro IDE, CLI and Crew as targets.** The product integrates all three. We built it in the IDE, and we probed the Kiro CLI with Kiro before designing the CLI integration, which is how we found its `acp` mode and ruled out approaches that could not answer approvals.
+- **Kiro IDE, CLI and Crew as targets.** The product integrates all three. We built it in Kiro IDE, and we probed the Kiro CLI with Kiro before designing the CLI integration, which is how we found its `acp` mode and ruled out approaches that could not answer approvals.
 - **Spec-driven development.** Three specs drove the work: `phantomdeck-core`, `phantomdeck-cli` and `crew-sessions-drawer`. Each ran requirements, then design, then tasks, with an approval between phases. Requirements were written in EARS; the core design turned 32 requirements into spikes and owner decisions before any task existed. For small bug fixes we used a fix-mode flow that records any deviation in `docs/spec-deviations.md` and folds it back into the spec at phase checkpoints. Spec-driven work made the hard parts (the router state machine, the scene scheduler) decidable up front, where vibe coding would have left them to discover mid-build.
-- **Steering docs.** The `.kiro/steering` files encoded product and tech decisions so every session applied them automatically. One concrete win: a rule that `core` must never reference the CLI or Crew, enforced by a hygiene scan, kept the device-agnostic core clean even when later features (the opener-press hook, the Crew session exclusion) needed new seams. Another kept Stop honest: it never claims to cancel a Kiro IDE turn, because a steering note recorded that no shortcut reliably cancels one.
+- **Steering docs.** The `.kiro/steering` files encoded product and tech decisions so every session applied them automatically. One concrete win: a rule that `core` must never reference the CLI or Crew, enforced by a hygiene scan, kept the device-agnostic core clean even when later features needed new seams. Another kept Stop honest: it never claims to cancel a Kiro IDE turn, because a steering note recorded that no shortcut reliably cancels one.
 - **Agent hooks.** The `UserPromptSubmit` and `Stop` hooks drive the working screen: working on submit, idle on stop. The plugin installs and updates the hook file itself on start, so one-click install needs no manual setup.
 - **Property-based testing.** We used fast-check for the pure logic: drawer and router state, card ordering, the stop-gesture cooldown and the approval counting. For the Crew card order we wrote the property first so it failed on the old code, then changed the ordering to make it pass. On the Stop animation, generated interleavings exposed three real bugs before the fix: deferred scene frames could overwrite idle restoration, a mid-turn Stop still allowed later writes, and an old completion cleared a restarted run's pending state.
-- **MCP.** A development-only MCP server (`tools/deck-capture-mcp`) captures the Stream Deck app window on demand. We used it to grab the home page and drawer images for the README and the gallery. It is a build tool, not a product feature.
+- **MCP.** A development-only MCP server (`tools/deck-capture-mcp`) captures the Stream Deck app window on demand. We used it to grab the home page and drawer images in this write-up for the README and the gallery. It is a build tool, not a product feature.
 - **Kiro powers.** Context7 gave us the current fast-check and MCP SDK APIs before we wrote against them, so those modules worked the first run. Markdownlint kept the README and docs clean.
 
 The last full test run we recorded, for the Phase 2 acceptance on 2026-11-18, passed 1825 tests across 182 files.
