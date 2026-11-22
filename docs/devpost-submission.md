@@ -125,7 +125,7 @@ The last full test run we recorded, for the Phase 2 acceptance on 2026-11-18, pa
 - Make the repository public at the contest deadline.
 - Finish the Stream Deck Marketplace review and publish there.
 - Complete the remaining on-hardware checks, including the Sessions approval pulse and the jump on the deck.
-- Explore richer, lighter session updates for Kiro Crew if the Gateway adds them.
+- Add more Stream Deck layouts (XL, Mini) beyond the 15-key MK.2.
 
 ---
 
