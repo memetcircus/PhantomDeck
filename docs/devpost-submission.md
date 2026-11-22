@@ -122,9 +122,7 @@ The last full test run we recorded, for the Phase 2 acceptance on 2026-11-18, pa
 
 ## What's next for PhantomDeck
 
-- Make the repository public at the contest deadline.
 - Finish the Stream Deck Marketplace review and publish there.
-- Complete the remaining on-hardware checks, including the Sessions approval pulse and the jump on the deck.
 - Add more Stream Deck layouts (XL, Mini) beyond the 15-key MK.2.
 
 ---
