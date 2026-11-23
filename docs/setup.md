@@ -136,11 +136,13 @@ Restart the Stream Deck app after you install it, so the plugin can find the too
 
 > The owner checked Phone Rec on the deck with an iPhone (task 20.3, [phase1-acceptance](spikes/phase1-acceptance.md), 2026-11-13). Check each step on your own iPhone.
 
+Set up the official [PhantomDeck Record shortcut](https://www.icloud.com/shortcuts/915a40e23a8d4a309ca156d6ba22f858). Its name must be exactly `PhantomDeck Record`.
+
 1. On the deck, hold the Phone Rec key for 750 ms. PhantomDeck shows a QR code with the Upload URL. The URL contains a secret token, so do not share the code or the URL. The URL uses your Mac's `.local` name when one is available, and a LAN address otherwise.
-2. On the iPhone, scan the QR code and copy the Upload URL into a Shortcut.
-3. In the Shortcuts app, create a Shortcut named exactly `PhantomDeck Record`. Phone Rec asks for this name.
-4. Add a Record Video step. Then add a web request step that sends the recording to the Upload URL with POST, as a file upload.
-5. On the Mac, press Phone Rec. Run the Shortcut on the iPhone and record a short clip. PhantomDeck then pastes the frames into Kiro.
+2. On the iPhone, scan the QR code and copy the Upload URL.
+3. Open the [PhantomDeck Record shortcut](https://www.icloud.com/shortcuts/915a40e23a8d4a309ca156d6ba22f858) in the Shortcuts app and add it. Confirm that its name is exactly `PhantomDeck Record`.
+4. If you build the Shortcut manually, add a Record Video step and a web request step that sends the recording to the Upload URL with POST as a file upload.
+5. Press Phone Rec on the Mac, run `PhantomDeck Record` on the iPhone, and record a short clip. Stop recording and wait for PhantomDeck to paste the extracted frames into Kiro.
 
 The receiver listens only while Phone Rec waits for an upload. It stops after the first valid upload or after 60 seconds. It is the only PhantomDeck listener that accepts connections from the network, because the iPhone must reach it over the LAN. The iPhone and the Mac must be on the same network.
 
