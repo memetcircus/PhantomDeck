@@ -138,6 +138,12 @@ Restart the Stream Deck app after you install it, so the plugin can find the too
 
 Set up the official [PhantomDeck Record shortcut](https://www.icloud.com/shortcuts/915a40e23a8d4a309ca156d6ba22f858). Its name must be exactly `PhantomDeck Record`.
 
+![PhantomDeck Record shortcut name](media/step_1.png)
+
+![PhantomDeck Record video action](media/step_2.png)
+
+![PhantomDeck Record upload and notification actions](media/step_3.png)
+
 1. On the deck, hold the Phone Rec key for 750 ms. PhantomDeck shows a QR code with the Upload URL. The URL contains a secret token, so do not share the code or the URL. The URL uses your Mac's `.local` name when one is available, and a LAN address otherwise.
 2. On the iPhone, scan the QR code and copy the Upload URL.
 3. Open the [PhantomDeck Record shortcut](https://www.icloud.com/shortcuts/915a40e23a8d4a309ca156d6ba22f858) in the Shortcuts app and add it. Confirm that its name is exactly `PhantomDeck Record`.
