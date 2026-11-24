@@ -19,7 +19,7 @@
     "check-layout": "vite-node scripts/run-check-layout.ts"
   },
   "dependencies": {
-    "@elgato/streamdeck": "^3.0.4",
+    "@elgato/streamdeck": "^3.0.6",
     "@phantomdeck/cli-drawer": "*",
     "@phantomdeck/core": "*"
   },
