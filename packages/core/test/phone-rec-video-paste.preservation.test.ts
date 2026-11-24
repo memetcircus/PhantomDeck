@@ -268,7 +268,7 @@ describe("Phone Rec QR preservation", () => {
   });
 });
 
-function send(port: number, path: string, body = "x"): Promise<number> {
+function send(port: number, path: string, body: string | Buffer = Buffer.from([0xff, 0xd8, 0xff, 0xe0])): Promise<number> {
   return new Promise((resolve) => {
     const request = http.request(
       {

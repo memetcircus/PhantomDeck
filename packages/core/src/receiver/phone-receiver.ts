@@ -1,7 +1,7 @@
 import busboy from "busboy";
 import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { chmodSync, createWriteStream, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { stat } from "node:fs/promises";
+import { open, stat } from "node:fs/promises";
 import { dirname, extname, join } from "node:path";
 import { Transform, pipeline as pipelineCallback, type Readable } from "node:stream";
 import { promisify } from "node:util";
@@ -168,6 +168,53 @@ function multipartMediaType(mimeType: string | undefined, filename: string | und
 function isImageOrVideo(value: string | undefined): boolean {
   const type = mediaType(value);
   return type.startsWith("image/") || type.startsWith("video/");
+}
+
+const SIGNATURE_BYTES = 16;
+const JPEG_MAGIC = [0xff, 0xd8, 0xff];
+const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+const GIF_MAGIC = [0x47, 0x49, 0x46, 0x38];
+const WEBM_MAGIC = [0x1a, 0x45, 0xdf, 0xa3];
+const FTYP_MAGIC = [0x66, 0x74, 0x79, 0x70];
+
+function startsWith(head: Uint8Array, magic: readonly number[], offset = 0): boolean {
+  return head.length >= offset + magic.length && magic.every((byte, i) => head[offset + i] === byte);
+}
+
+/**
+ * True when the leading bytes match the declared media type. HEIC/HEIF, MP4
+ * and MOV are ISO base media files and carry `ftyp` at byte 4. Unknown types
+ * are refused, so only media the deck can paste or decode reaches ffmpeg.
+ */
+export function hasMediaSignature(contentType: string, head: Uint8Array): boolean {
+  switch (mediaType(contentType)) {
+    case "image/jpeg":
+      return startsWith(head, JPEG_MAGIC);
+    case "image/png":
+      return startsWith(head, PNG_MAGIC);
+    case "image/gif":
+      return startsWith(head, GIF_MAGIC);
+    case "image/heic":
+    case "image/heif":
+    case "video/mp4":
+    case "video/quicktime":
+      return startsWith(head, FTYP_MAGIC, 4);
+    case "video/webm":
+      return startsWith(head, WEBM_MAGIC);
+    default:
+      return false;
+  }
+}
+
+async function readHead(path: string): Promise<Uint8Array> {
+  const file = await open(path, "r");
+  try {
+    const buffer = Buffer.alloc(SIGNATURE_BYTES);
+    const { bytesRead } = await file.read(buffer, 0, SIGNATURE_BYTES, 0);
+    return buffer.subarray(0, bytesRead);
+  } finally {
+    await file.close();
+  }
 }
 
 function extensionForMediaType(value: string): string {
@@ -492,6 +539,7 @@ export function createPhoneReceiver(defaults: PhoneReceiverOptions = {}): PhoneR
       stored = type === "multipart/form-data"
         ? await streamMultipartUpload(req, options)
         : await streamRawUpload(req, options);
+      if (!hasMediaSignature(stored.contentType, await readHead(stored.filePath))) throw new UnsupportedMediaError();
       if (settled || !active) {
         await stored.temp.dispose();
         response(res, 409);

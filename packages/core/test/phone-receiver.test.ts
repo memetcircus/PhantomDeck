@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   createPhoneReceiver,
+  hasMediaSignature,
   isValidReceiverToken,
   RECEIVER_MAX_SIZE_BYTES,
   RECEIVER_TIMEOUT_MS,
@@ -12,6 +13,12 @@ import {
   type ReceiverResult,
 } from "../src/receiver/phone-receiver";
 import type { Logger } from "../src/logger";
+function ftyp(brand: string): Buffer {
+  return Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from(`ftyp${brand}`), Buffer.alloc(8)]);
+}
+const JPEG_BYTES = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from("jpeg-data")]);
+const PNG_BYTES = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from("png")]);
+const MOV_BYTES = ftyp("qt  ");
 
 interface Reply {
   status: number;
@@ -148,13 +155,13 @@ describe("phone receiver", () => {
     const r = make({ receiverToken: "success-test" });
     const pending = r.start();
     const port = await waitForPort(r);
-    const upload = multipart("image/jpeg", Buffer.from("jpeg-data"), "client-secret-name.jpg");
+    const upload = multipart("image/jpeg", JPEG_BYTES, "client-secret-name.jpg");
     expect((await send(port, { method: "POST", path: r.uploadPath()!, contentType: upload.contentType, body: upload.body })).status).toBe(200);
     const result = await pending;
-    expect(result).toMatchObject({ success: true, status: "uploaded", contentType: "image/jpeg", size: 9 });
+    expect(result).toMatchObject({ success: true, status: "uploaded", contentType: "image/jpeg", size: JPEG_BYTES.length });
     expect(result.filePath).toBeDefined();
     expect(result.filePath).not.toContain("client-secret-name");
-    expect(await readFile(result.filePath!, "utf8")).toBe("jpeg-data");
+    expect(await readFile(result.filePath!)).toEqual(JPEG_BYTES);
     expect(((await stat(dirname(result.filePath!))).mode & 0o777).toString(8)).toBe("700");
     expect(r.isListening()).toBe(false);
     expect(r.port()).toBeUndefined();
@@ -165,15 +172,15 @@ describe("phone receiver", () => {
     const r = make({ receiverToken: "iphone-mov-test" });
     const pending = r.start();
     const port = await waitForPort(r);
-    const upload = multipart("application/octet-stream", Buffer.from("iphone-mov-data"), "IMG_1234.MOV");
+    const upload = multipart("application/octet-stream", MOV_BYTES, "IMG_1234.MOV");
 
     expect((await send(port, { method: "POST", path: r.uploadPath()!, contentType: upload.contentType, body: upload.body })).status).toBe(200);
     const result = await pending;
 
-    expect(result).toMatchObject({ success: true, status: "uploaded", contentType: "video/quicktime", size: 15 });
+    expect(result).toMatchObject({ success: true, status: "uploaded", contentType: "video/quicktime", size: MOV_BYTES.length });
     expect(result.filePath).toMatch(/\.mov$/);
     expect(result.filePath).not.toContain("IMG_1234.MOV");
-    expect(await readFile(result.filePath!, "utf8")).toBe("iphone-mov-data");
+    expect(await readFile(result.filePath!)).toEqual(MOV_BYTES);
     await result.cleanup?.();
   });
 
@@ -206,6 +213,31 @@ describe("phone receiver", () => {
     await new Promise<void>((resolve, reject) => blocker.close((error) => error ? reject(error) : resolve()));
   });
 
+  it("rejects uploads whose bytes are not the declared media, cleans up and keeps waiting", async () => {
+    const r = make({ receiverToken: "signature-test" });
+    const pending = r.start();
+    const port = await waitForPort(r);
+    const fake = multipart("image/jpeg", Buffer.from("#!/bin/sh\necho hi\n"), "photo.jpg");
+    expect((await send(port, { method: "POST", path: r.uploadPath()!, contentType: fake.contentType, body: fake.body })).status).toBe(415);
+    expect((await send(port, { method: "POST", path: r.uploadPath()!, contentType: "video/quicktime", body: PNG_BYTES })).status).toBe(415);
+    expect(r.isListening()).toBe(true);
+    expect((await readdir(base)).filter((name) => name.startsWith("phantomdeck-")).length).toBe(0);
+    await r.stop();
+    await pending;
+  });
+  it("accepts JPEG, PNG, HEIC, MOV, MP4 and WebM by their leading bytes", () => {
+    expect(hasMediaSignature("image/jpeg", JPEG_BYTES)).toBe(true);
+    expect(hasMediaSignature("image/png", PNG_BYTES)).toBe(true);
+    expect(hasMediaSignature("image/heic", ftyp("heic"))).toBe(true);
+    expect(hasMediaSignature("video/quicktime", MOV_BYTES)).toBe(true);
+    expect(hasMediaSignature("video/mp4", ftyp("isom"))).toBe(true);
+    expect(hasMediaSignature("video/webm", Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0, 0, 0, 0]))).toBe(true);
+    expect(hasMediaSignature("image/jpeg", PNG_BYTES)).toBe(false);
+    expect(hasMediaSignature("image/png", MOV_BYTES)).toBe(false);
+    expect(hasMediaSignature("video/mp4", JPEG_BYTES)).toBe(false);
+    expect(hasMediaSignature("image/webp", Buffer.from("RIFF0000WEBP"))).toBe(false);
+    expect(hasMediaSignature("image/jpeg", Buffer.alloc(0))).toBe(false);
+  });
   it("cleans malformed multipart uploads and keeps waiting", async () => {
     const r = make({ receiverToken: "malformed-test" });
     const pending = r.start();

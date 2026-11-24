@@ -157,6 +157,8 @@ Kiro keeps working: Stop sends no keystroke and cancels nothing. To stop a Kiro 
 
 The deck waits 60 seconds for the upload, then gives up. A second press while it waits or processes shows an alert.
 
+**Network exposure.** Phone Rec is the only PhantomDeck feature that listens on your local network. After you press it, the deck opens an HTTP port (default 9959) on all network interfaces for at most 60 seconds, or until one upload arrives, whichever comes first. The upload path carries a 256-bit secret token that is stored in your PhantomDeck config and stays the same between uses, so the iPhone Shortcut works without scanning a new QR code each time. The transfer is plain HTTP, so use Phone Rec only on a network you trust. The deck accepts one file of at most 50 MB and keeps it only if its leading bytes are a real JPEG, PNG, GIF, HEIC, MOV, MP4 or WebM file. Every other PhantomDeck server listens on `127.0.0.1` only.
+
 ### Sessions keys
 
 1. Click anywhere in Kiro. Open the Sessions drawer.
