@@ -7,10 +7,13 @@ export type { PanelState } from "../stats/focus-signal";
 
 /**
  * Jump to the IDE session tab that a caller names as waiting (owner request 2026-11-20).
- * It only focuses the chat and presses the verified Next Tab / Previous Tab shortcuts, all of them in a quick
- * row, then checks `sessionPanels.focused` once. Kiro writes that value about a second after a tab change, so
- * waiting after every press made a long jump slow. If the focus ends up on another tab of the list, it presses
- * once more from there (one correction round). It never sends any other key (no run, trust or reject shortcut).
+ * It presses the verified Next Tab / Previous Tab shortcuts and, only when needed, the chat focus step.
+ * The tab keys work only while the chat input has focus, but the chat focus key (Cmd+L) also attaches the
+ * editor selection as a chip. So the first tab key goes out alone: if `sessionPanels.focused` moves, the chat
+ * had focus and no chat focus key is sent. If it does not move, the key went to the editor, so the deck presses
+ * the opposite key to undo it, focuses the chat and starts again. The remaining presses go out in a quick row and
+ * `sessionPanels.focused` is checked once (Kiro writes it about a second after a tab change). If the focus ends up on
+ * another tab of the list, one correction round presses from there. It never sends any other key (no run, trust or reject shortcut).
  */
 export type JumpFallbackReason = "no-window" | "wrong-window" | "no-tab" | "ambiguous" | "focus-unknown" | "unverified" | "not-frontmost" | "mismatch" | "timeout" | "error";
 export type JumpResult = { status: "jumped" | "focused" } | { status: "fallback"; reason: JumpFallbackReason } | { status: "busy" };
@@ -34,6 +37,8 @@ export interface SessionJumpDeps {
   pollIntervalMs?: number;
   /** Wait for `sessionPanels.focused` to reach the target after a batch of presses. Default 2500 ms. */
   settleTimeoutMs?: number;
+  /** Wait for `sessionPanels.focused` to move after the first (probe) press. Default 1800 ms. */
+  probeTimeoutMs?: number;
   /** Pause between two presses of a batch. Default 80 ms. */
   pressGapMs?: number;
 }
@@ -44,6 +49,7 @@ export function createSessionJump(deps: SessionJumpDeps): { run(waitingIds: read
   const timeoutMs = deps.pollTimeoutMs ?? 1500;
   const intervalMs = deps.pollIntervalMs ?? 100;
   const settleMs = deps.settleTimeoutMs ?? 2500;
+  const probeMs = deps.probeTimeoutMs ?? 1800;
   const gapMs = deps.pressGapMs ?? 80;
   let busy = false;
 
@@ -53,6 +59,17 @@ export function createSessionJump(deps: SessionJumpDeps): { run(waitingIds: read
     for (;;) {
       const focused = (await deps.panels.read(workspace))?.focused ?? null;
       if (focused === target || deps.now() - start >= settleMs) return focused;
+      await deps.delay(intervalMs);
+    }
+  }
+
+  /** Polls until `focused` differs from `from`. Returns the new value, or null when it did not move in time. */
+  async function waitMoved(workspace: string, from: string): Promise<string | null> {
+    const start = deps.now();
+    for (;;) {
+      const focused = (await deps.panels.read(workspace))?.focused ?? null;
+      if (focused !== null && focused !== from) return focused;
+      if (deps.now() - start >= probeMs) return null;
       await deps.delay(intervalMs);
     }
   }
@@ -90,18 +107,39 @@ export function createSessionJump(deps: SessionJumpDeps): { run(waitingIds: read
     const next = SESSIONS_SHORTCUTS["sessions.next-tab"];
     const prev = SESSIONS_SHORTCUTS["sessions.previous-tab"];
     if (!next.verified || !prev.verified) return fallback("unverified");
-    await deps.focus.ensure();
+    const press = async (step: 1 | -1): Promise<boolean> => {
+      if (!(await deps.automation.isKiroFrontmost())) return false;
+      const def = step === 1 ? next : prev;
+      await deps.automation.pressShortcut({ key: def.candidate.key, modifiers: [...def.candidate.modifiers] });
+      return true;
+    };
     let at = from;
+    const startId = tabs[from]!;
+    {
+      // Probe: one tab key, without the chat focus key.
+      const forward = (target - from + n) % n;
+      const step = forward <= n - forward ? 1 : -1;
+      if (!(await press(step))) return fallback("not-frontmost");
+      const landed = await waitMoved(state.workspace, startId);
+      if (landed === null) {
+        // The key did not reach the chat. Undo it (it was a next/previous editor tab), then focus the chat.
+        if (!(await press(step === 1 ? -1 : 1))) return fallback("not-frontmost");
+        await deps.focus.ensure();
+      } else {
+        const idx = tabs.indexOf(landed);
+        if (idx < 0) return fallback("mismatch");
+        if (idx === target) return { status: "jumped" };
+        at = idx;
+      }
+    }
     // Round 0 presses toward the target. Round 1 is the one correction from wherever the focus landed.
     for (let round = 0; round < 2; round++) {
       const forward = (target - at + n) % n;
       // Tie: Next Tab, because only its wrap was checked on the deck.
       const step = forward <= n - forward ? 1 : -1;
       const count = Math.min(step === 1 ? forward : n - forward, n);
-      const def = step === 1 ? next : prev;
       for (let i = 0; i < count; i++) {
-        if (!(await deps.automation.isKiroFrontmost())) return fallback("not-frontmost");
-        await deps.automation.pressShortcut({ key: def.candidate.key, modifiers: [...def.candidate.modifiers] });
+        if (!(await press(step))) return fallback("not-frontmost");
         if (i < count - 1) await deps.delay(gapMs);
       }
       const last = await waitTarget(state.workspace, id);

@@ -16,6 +16,8 @@ interface Options {
   /** Presses move focus to the wrong entry. */
   wrong?: boolean;
   frontmost?: (pressCount: number) => boolean;
+  /** The chat input has no focus at the start, so a tab key goes to the editor until the chat focus step runs. */
+  chatFocused?: boolean;
   /** The press with this 0-based index is lost (focus does not move for it). */
   dropPress?: number;
   /** Folder of the Kiro window in front at the start. */
@@ -40,6 +42,8 @@ function setup(entryIds: string[], focusedIndex: number, opts: Options = {}) {
   const windowLog: string[] = [];
   const frontAtSend: string[] = [];
   let reads = 0;
+  let chatReady = opts.chatFocused ?? true;
+  const editorKeys: string[] = [];
   const readsAtPress: number[] = [];
   const jump = createSessionJump({
     panels: {
@@ -59,6 +63,7 @@ function setup(entryIds: string[], focusedIndex: number, opts: Options = {}) {
     focus: {
       ensure: async () => {
         log.push("chatFocus");
+        chatReady = true;
         frontAtSend.push(frontFolder);
       },
     },
@@ -71,6 +76,10 @@ function setup(entryIds: string[], focusedIndex: number, opts: Options = {}) {
         readsAtPress.push(reads);
         const index = presses;
         presses += 1;
+        if (!chatReady) {
+          editorKeys.push(n);
+          return;
+        }
         if (opts.ignore || opts.dropPress === index) return;
         const i = ws.entries.findIndex((e) => e.id === ws.focused);
         const step = n === NEXT ? 1 : n === PREV ? -1 : 0;
@@ -82,7 +91,7 @@ function setup(entryIds: string[], focusedIndex: number, opts: Options = {}) {
     now: () => clock,
     delay: async (ms) => void (clock += ms),
   });
-  return { jump, log, ws, windowLog, frontAtSend, readsAtPress };
+  return { jump, log, ws, windowLog, frontAtSend, readsAtPress, editorKeys };
 }
 
 describe("createSessionJump", () => {
@@ -95,56 +104,69 @@ describe("createSessionJump", () => {
   it("goes forward with Next Tab", async () => {
     const { jump, log, ws } = setup(ids(6), 1);
     expect(await jump.run(["sess_3"])).toEqual({ status: "jumped" });
-    expect(log).toEqual(["chatFocus", NEXT, NEXT]);
+    expect(log).toEqual([NEXT, NEXT]);
     expect(ws.focused).toBe("sess_3");
   });
 
   it("goes backward with Previous Tab", async () => {
     const { jump, log } = setup(ids(6), 4);
     expect(await jump.run(["sess_3"])).toEqual({ status: "jumped" });
-    expect(log).toEqual(["chatFocus", PREV]);
+    expect(log).toEqual([PREV]);
   });
 
   it("wraps forward over the last entry", async () => {
     const { jump, log, ws } = setup(ids(5), 4);
     expect(await jump.run(["sess_0"])).toEqual({ status: "jumped" });
-    expect(log).toEqual(["chatFocus", NEXT]);
+    expect(log).toEqual([NEXT]);
     expect(ws.focused).toBe("sess_0");
   });
 
   it("takes Next Tab on a tie", async () => {
     const { jump, log } = setup(ids(4), 0);
     expect(await jump.run(["sess_2"])).toEqual({ status: "jumped" });
-    expect(log).toEqual(["chatFocus", NEXT, NEXT]);
+    expect(log).toEqual([NEXT, NEXT]);
   });
 
   it("corrects once, then stops when the presses keep landing on the wrong tab", async () => {
     const { jump, log } = setup(ids(8), 0, { wrong: true });
     expect(await jump.run(["sess_3"])).toEqual({ status: "fallback", reason: "mismatch" });
-    expect(log).toEqual(["chatFocus", NEXT, NEXT, NEXT, PREV, PREV, PREV]);
+    expect(log).toEqual([NEXT, NEXT, PREV]);
   });
   it("stops when no press moves the focus before the timeout", async () => {
     const { jump, log } = setup(ids(5), 0, { ignore: true });
     expect(await jump.run(["sess_2"])).toEqual({ status: "fallback", reason: "timeout" });
-    expect(log).toEqual(["chatFocus", NEXT, NEXT]);
+    expect(log).toEqual([NEXT, PREV, "chatFocus", NEXT, NEXT]);
   });
-  it("sends every tab press before it reads the result, then corrects a dropped press once", async () => {
+  it("sends the rest of the presses before it reads the result, then corrects a dropped press once", async () => {
     const { jump, log, ws, readsAtPress } = setup(ids(8), 0, { dropPress: 1 });
     expect(await jump.run(["sess_3"])).toEqual({ status: "jumped" });
-    expect(log).toEqual(["chatFocus", NEXT, NEXT, NEXT, NEXT]);
+    expect(log).toEqual([NEXT, NEXT, NEXT, NEXT]);
     expect(ws.focused).toBe("sess_3");
-    expect(readsAtPress.slice(0, 3)).toEqual([0, 0, 0]);
+    expect(readsAtPress[1]).toBe(readsAtPress[2]);
+  });
+  it("does not press the chat focus key when the chat already has focus, so no editor selection is attached", async () => {
+    const { jump, log, editorKeys } = setup(ids(6), 1);
+    expect(await jump.run(["sess_3"])).toEqual({ status: "jumped" });
+    expect(log).not.toContain("chatFocus");
+    expect(editorKeys).toEqual([]);
+  });
+  it("undoes the stray key and focuses the chat when the first tab key did not reach it", async () => {
+    const { jump, log, ws, editorKeys } = setup(ids(6), 1, { chatFocused: false });
+    expect(await jump.run(["sess_3"])).toEqual({ status: "jumped" });
+    expect(log).toEqual([NEXT, PREV, "chatFocus", NEXT, NEXT]);
+    expect(editorKeys).toEqual([NEXT, PREV]);
+    expect(ws.focused).toBe("sess_3");
   });
   it("sends no tab key when Kiro is not frontmost", async () => {
     const { jump, log } = setup(ids(5), 0, { frontmost: () => false });
     expect(await jump.run(["sess_2"])).toEqual({ status: "fallback", reason: "not-frontmost" });
-    expect(log).toEqual(["chatFocus"]);
+    expect(log).toEqual([]);
   });
 
   it("stops when Kiro loses the front after a press", async () => {
     const { jump, log } = setup(ids(8), 0, { frontmost: (p) => p < 1 });
     expect(await jump.run(["sess_3"])).toEqual({ status: "fallback", reason: "not-frontmost" });
-    expect(log).toEqual(["chatFocus", NEXT]);
+    expect(log).toEqual([NEXT]);
   });
 
   it("falls back when no waiting id has a tab", async () => {
@@ -156,7 +178,7 @@ describe("createSessionJump", () => {
   it("uses the first waiting id that has a tab", async () => {
     const { jump, log } = setup(ids(3), 0);
     expect(await jump.run(["wf-child", "sess_1"])).toEqual({ status: "jumped" });
-    expect(log).toEqual(["chatFocus", NEXT]);
+    expect(log).toEqual([NEXT]);
   });
 
   it("falls back when the id is in two workspaces", async () => {
@@ -185,7 +207,7 @@ describe("createSessionJump", () => {
     const { jump, log, windowLog, frontAtSend } = setup(ids(6), 1, { frontFolder: "/p/two" });
     expect(await jump.run(["sess_3"])).toEqual({ status: "jumped" });
     expect(windowLog).toEqual(["raise:/p/one"]);
-    expect(log).toEqual(["chatFocus", NEXT, NEXT]);
+    expect(log).toEqual([NEXT, NEXT]);
     expect(frontAtSend.every((f) => f === "/p/one")).toBe(true);
   });
   it("raises the window even when the session is already the focused tab", async () => {
@@ -213,8 +235,7 @@ describe("createSessionJump", () => {
         const result = await jump.run([target]);
         expect(["jumped", "focused"]).toContain(result.status);
         expect(ws.focused).toBe(target);
-        expect(log[0]).toBe("chatFocus");
-        const keys = log.slice(1);
+        const keys = log.filter((k) => k !== "chatFocus");
         expect(keys.length).toBeLessThanOrEqual(n);
         for (const k of keys) expect([NEXT, PREV]).toContain(k);
         expect(keys.length).toBeLessThanOrEqual(Math.floor(n / 2));

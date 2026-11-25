@@ -170,10 +170,10 @@ The drawer stays open, so you can press Next Tab several times. Close Session cl
 ### Sessions approval jump
 
 1. When a Kiro IDE session waits for a tool approval, the Sessions key pulses, also on the working screen.
-2. Press the Sessions key. The deck focuses the chat and steps tab by tab, by the shortest way round, to the waiting session. It checks after each step that the focus moved.
+2. Press the Sessions key. The deck brings the Kiro window of the waiting session's workspace to the front, then presses the tab keys by the shortest way round and checks the focus once at the end. If the chat input has focus, it presses no chat focus key. Otherwise it undoes its first key and focuses the chat with the `chatFocus` step (Cmd+L by default).
 3. Approve or reject in Kiro yourself. The deck never answers.
 
-If the jump fails, the drawer opens and the key shows an alert. With no waiting session, a press opens the drawer. No deck check of the jump is recorded. See [System architecture](#system-architecture).
+If text is selected in an editor and the chat does not have focus, the `chatFocus` step (Cmd+L) attaches that selection to the chat input of the session you are leaving. Click into the chat or deselect the text before you press Sessions. If the jump fails, the drawer opens and the key shows an alert. With no waiting session, a press opens the drawer. No deck check of the jump is recorded. See [System architecture](#system-architecture).
 
 ### Kiro CLI keys
 
