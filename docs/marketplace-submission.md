@@ -70,7 +70,7 @@ Package: `npm run pack:marketplace -w @phantomdeck/streamdeck-plugin` writes `di
 ## Pre-submission checklist
 
 - [ ] Create the Maker Console organisation and accept the Maker Agreement (owner).
-- [ ] Set the manifest `Author` to the Marketplace organisation name. It is `memetcircus` today. Elgato asks for the organisation name there.
+- [ ] Set the manifest `Author` to the Marketplace organisation name. It is `M.Akif Acar` since 0.1.3 (owner choice). Elgato asks for the organisation name there, so it must match the Marketplace organisation.
 - [ ] Make the repository public, then add the Additional Links above.
 - [ ] Test the marketplace package from a clean install (owner), without touching the GitHub release.
 - [ ] Look at every gallery image and the video, and replace any frame you do not like.
