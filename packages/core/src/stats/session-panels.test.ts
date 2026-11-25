@@ -41,6 +41,7 @@ describe("createSessionPanelsReader", () => {
     const reader = createSessionPanelsReader({ fs, exec, storageRoot: root });
     const list = await reader.list();
     expect(list.map((s) => s.workspace)).toEqual(["/s/w1/state.vscdb"]);
+    expect(list.map((s) => s.folder)).toEqual(["/p"]);
     expect(await reader.read("/elsewhere/state.vscdb")).toBeNull();
   });
 });

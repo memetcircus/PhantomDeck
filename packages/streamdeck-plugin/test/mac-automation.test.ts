@@ -552,3 +552,34 @@ describe("fileUrlToPath", () => {
     expect(fileUrlToPath(url)).toBeNull();
   });
 });
+describe("Kiro workspace window", () => {
+  it("raiseKiroWorkspace opens the folder in Kiro without a shell or a key", async () => {
+    const { auto, calls } = setup(ok(""));
+    await auto.raiseKiroWorkspace("/Users/me/My Project");
+    expect(calls).toEqual([{ file: "/usr/bin/open", args: ["-b", "dev.kiro.desktop", "/Users/me/My Project"] }]);
+  });
+  it.each(["relative/dir", "-a", ""])("raiseKiroWorkspace refuses %j", async (folder) => {
+    const { auto, calls } = setup(ok(""));
+    await expect(auto.raiseKiroWorkspace(folder)).rejects.toThrow();
+    expect(calls).toEqual([]);
+  });
+  it("kiroFrontWindowTitle runs the read-only title script", async () => {
+    const { auto, calls } = setup(ok("tasks.md — PhantomDeck\n"));
+    expect(await auto.kiroFrontWindowTitle()).toBe("tasks.md — PhantomDeck");
+    expect(calls[0]!.args).toEqual(["-l", "JavaScript", "/scripts/jxa/front-window-title.js", "dev.kiro.desktop"]);
+  });
+});
+describe("titleShowsFolder", () => {
+  it.each([
+    ["video-creation.md — PhantomDeck", "/Users/me/Projects/PhantomDeck", true],
+    ["PhantomDeck", "/Users/me/Projects/PhantomDeck/", true],
+    ["a — b — My Project", "/x/My Project", true],
+    ["video-creation.md — PhantomDeck", "/Users/me/Projects/grid", false],
+    ["PhantomDeckX — other", "/Users/me/Projects/PhantomDeck", false],
+    ["", "/Users/me/Projects/PhantomDeck", false],
+    ["PhantomDeck", "/", false],
+  ])("%j with %j is %s", async (title, folder, expected) => {
+    const { titleShowsFolder } = await import("../src/mac-automation");
+    expect(titleShowsFolder(title, folder)).toBe(expected);
+  });
+});

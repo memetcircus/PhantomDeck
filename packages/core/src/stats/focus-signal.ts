@@ -229,9 +229,10 @@ export function createFocusSignal(opts: FocusSignalOptions): FocusSignal {
   };
 }
 
-/** One workspace's session tab state (`sessionPanels.*`). `workspace` is the db path. */
+/** One workspace's session tab state (`sessionPanels.*`). `workspace` is the db path, `folder` the workspace folder (set by `list`). */
 export interface PanelState {
   workspace: string;
+  folder?: string;
   focused: string | null;
   entries: Array<{ id: string; location: string }>;
 }
@@ -260,7 +261,12 @@ export function createSessionPanelsReader(opts: Pick<FocusSignalOptions, "fs" | 
   return {
     read,
     async list() {
-      const all = await Promise.all(scanWorkspaces(opts.fs, root).map((w) => read(w.db)));
+      const all = await Promise.all(
+        scanWorkspaces(opts.fs, root).map(async (w): Promise<PanelState | null> => {
+          const state = await read(w.db);
+          return state === null ? null : { ...state, folder: w.folder };
+        }),
+      );
       return all.filter((s): s is PanelState => s !== null);
     },
   };

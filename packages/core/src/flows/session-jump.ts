@@ -10,11 +10,19 @@ export type { PanelState } from "../stats/focus-signal";
  * It only focuses the chat and presses the verified Next Tab / Previous Tab shortcuts, one at a time,
  * and checks `sessionPanels.focused` after each one. It never sends any other key (no run, trust or reject shortcut).
  */
-export type JumpFallbackReason = "no-tab" | "ambiguous" | "focus-unknown" | "unverified" | "not-frontmost" | "mismatch" | "timeout" | "error";
+export type JumpFallbackReason = "no-window" | "wrong-window" | "no-tab" | "ambiguous" | "focus-unknown" | "unverified" | "not-frontmost" | "mismatch" | "timeout" | "error";
 export type JumpResult = { status: "jumped" | "focused" } | { status: "fallback"; reason: JumpFallbackReason } | { status: "busy" };
 
+/** The Kiro window of one workspace folder. Neither method sends a key. */
+export interface WorkspaceWindows {
+  /** Brings the window that has `folder` open to the front. */
+  raise(folder: string): Promise<void>;
+  /** True when the front Kiro window is the one that has `folder` open. */
+  frontShows(folder: string): Promise<boolean>;
+}
 export interface SessionJumpDeps {
   panels: SessionPanelsReader;
+  windows: WorkspaceWindows;
   focus: Pick<ChatFocusStrategy, "ensure">;
   automation: Pick<AutomationPort, "pressShortcut" | "isKiroFrontmost">;
   now(): number;
@@ -42,6 +50,16 @@ export function createSessionJump(deps: SessionJumpDeps): { run(waitingIds: read
     }
   }
 
+  async function showWorkspace(folder: string): Promise<boolean> {
+    await deps.windows.raise(folder);
+    const start = deps.now();
+    for (;;) {
+      if (await deps.windows.frontShows(folder)) return true;
+      if (deps.now() - start >= timeoutMs) return false;
+      await deps.delay(intervalMs);
+    }
+  }
+
   async function jump(waitingIds: readonly string[]): Promise<JumpResult> {
     const states = await deps.panels.list();
     const sidebar = (s: PanelState, id: string): boolean => s.entries.some((e) => e.id === id && e.location === "sidebar");
@@ -50,6 +68,9 @@ export function createSessionJump(deps: SessionJumpDeps): { run(waitingIds: read
     const hits = states.filter((s) => sidebar(s, id));
     if (hits.length !== 1) return fallback("ambiguous");
     const state = hits[0]!;
+    // The tab list and the check belong to this workspace, so the keys must go to its window (several Kiro windows can be open).
+    if (state.folder === undefined) return fallback("no-window");
+    if (!(await showWorkspace(state.folder))) return fallback("wrong-window");
     const tabs = state.entries.filter((e) => e.location === "sidebar").map((e) => e.id);
     const n = tabs.length;
     const target = tabs.indexOf(id);

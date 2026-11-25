@@ -222,6 +222,18 @@ export class MacAutomation implements AutomationPort {
     return fileUrlToPath(out);
   }
 
+  /**
+   * Brings the Kiro window that has `folder` open to the front. `open -b` hands the folder to Kiro as an
+   * open-document request, so an already open folder is focused. No key is sent. Not tried on a folder that is closed.
+   */
+  async raiseKiroWorkspace(folder: string): Promise<void> {
+    if (!folder.startsWith("/") || folder.includes("\0")) throw new Error("Workspace folder must be an absolute path");
+    await this.exec(OPEN, ["-b", KIRO_BUNDLE_ID, folder], { timeout: 10_000, maxBuffer: SCRIPT_MAX_BUFFER });
+  }
+  /** Title of Kiro's front window (`name of window 1`), or an empty string. */
+  async kiroFrontWindowTitle(): Promise<string> {
+    return this.runScript("front-window-title.js", [KIRO_BUNDLE_ID]);
+  }
   async notify(title: string, message: string): Promise<void> {
     await this.runScript("notify.js", [title, message]);
   }
@@ -388,4 +400,13 @@ function isMissingExecutable(error: unknown): boolean {
 
 function isMissingPathError(error: unknown): boolean {
   return typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT";
+}
+
+/**
+ * True when a Kiro window title names the workspace folder. The title is `<file> — <folder>`
+ * (Kiro 1.5.11), so the folder name must be one whole segment. Two folders with the same name cannot be told apart.
+ */
+export function titleShowsFolder(title: string, folder: string): boolean {
+  const name = folder.replace(/\/+$/, "").split("/").pop() ?? "";
+  return name !== "" && title.split(/\s[\u2014\u2013-]\s/).some((segment) => segment.trim() === name);
 }

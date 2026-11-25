@@ -53,7 +53,7 @@ import {
 import { createCrewSessionLookup, isCrewSession } from "./crew-exclusion";
 import { createNodeFocusSignal, createNodeLeaseFs, createNodeSessionPanelsReader } from "./focus-wiring";
 import { ensureHooksOnStart, shippedTemplatePath } from "./hook-ensure";
-import { MacAutomation } from "./mac-automation";
+import { MacAutomation, titleShowsFolder } from "./mac-automation";
 import { ProfileManager } from "./profile-manager";
 import { SlotAction, applyFlowFeedback } from "./slot-action";
 import { PhoneRecGesture } from "./phone-rec-gesture";
@@ -140,6 +140,10 @@ installSessionsPulse({
   source: sessionsApproval,
   jump: createSessionJump({
     panels: createNodeSessionPanelsReader(),
+    windows: {
+      raise: (folder) => automation.raiseKiroWorkspace(folder),
+      frontShows: async (folder) => (await automation.isKiroFrontmost()) && titleShowsFolder(await automation.kiroFrontWindowTitle(), folder),
+    },
     focus: createChatFocusStrategy(automation, config),
     automation,
     now: () => Date.now(),

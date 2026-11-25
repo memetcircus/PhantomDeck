@@ -16,28 +16,51 @@ interface Options {
   /** Presses move focus to the wrong entry. */
   wrong?: boolean;
   frontmost?: (pressCount: number) => boolean;
+  /** Folder of the Kiro window in front at the start. */
+  frontFolder?: string;
+  /** `raise` leaves the front window unchanged. */
+  raiseFails?: boolean;
+  /** The workspace has no known folder. */
+  noFolder?: boolean;
 }
 
 function setup(entryIds: string[], focusedIndex: number, opts: Options = {}) {
   const log: string[] = [];
   const ws: PanelState = {
     workspace: "w1",
+    ...(opts.noFolder ? {} : { folder: "/p/one" }),
     focused: entryIds[focusedIndex] ?? null,
     entries: entryIds.map((id) => ({ id, location: "sidebar" })),
   };
   let clock = 0;
   let presses = 0;
+  let frontFolder = opts.frontFolder ?? "/p/one";
+  const windowLog: string[] = [];
+  const frontAtSend: string[] = [];
   const jump = createSessionJump({
     panels: {
       list: async () => [ws, ...(opts.others ?? [])],
       read: async (w) => (w === "w1" ? { ...ws } : null),
     },
-    focus: { ensure: async () => void log.push("chatFocus") },
+    windows: {
+      raise: async (folder) => {
+        windowLog.push(`raise:${folder}`);
+        if (!opts.raiseFails) frontFolder = folder;
+      },
+      frontShows: async (folder) => frontFolder === folder,
+    },
+    focus: {
+      ensure: async () => {
+        log.push("chatFocus");
+        frontAtSend.push(frontFolder);
+      },
+    },
     automation: {
       isKiroFrontmost: async () => opts.frontmost?.(presses) ?? true,
       pressShortcut: async (s) => {
         const n = name(s);
         log.push(n);
+        frontAtSend.push(frontFolder);
         presses += 1;
         if (opts.ignore) return;
         const i = ws.entries.findIndex((e) => e.id === ws.focused);
@@ -50,7 +73,7 @@ function setup(entryIds: string[], focusedIndex: number, opts: Options = {}) {
     now: () => clock,
     delay: async (ms) => void (clock += ms),
   });
-  return { jump, log, ws };
+  return { jump, log, ws, windowLog, frontAtSend };
 }
 
 describe("createSessionJump", () => {
@@ -144,6 +167,30 @@ describe("createSessionJump", () => {
     expect(await jump.run(["sess_2"])).toEqual({ status: "focused" });
   });
 
+  it("raises the workspace window before the chat focus and every tab key", async () => {
+    const { jump, log, windowLog, frontAtSend } = setup(ids(6), 1, { frontFolder: "/p/two" });
+    expect(await jump.run(["sess_3"])).toEqual({ status: "jumped" });
+    expect(windowLog).toEqual(["raise:/p/one"]);
+    expect(log).toEqual(["chatFocus", NEXT, NEXT]);
+    expect(frontAtSend.every((f) => f === "/p/one")).toBe(true);
+  });
+  it("raises the window even when the session is already the focused tab", async () => {
+    const { jump, log, windowLog } = setup(ids(4), 2, { frontFolder: "/p/two" });
+    expect(await jump.run(["sess_2"])).toEqual({ status: "focused" });
+    expect(windowLog).toEqual(["raise:/p/one"]);
+    expect(log).toEqual(["chatFocus"]);
+  });
+  it("sends no key at all when the workspace window cannot be brought to the front", async () => {
+    const { jump, log } = setup(ids(6), 1, { frontFolder: "/p/two", raiseFails: true });
+    expect(await jump.run(["sess_3"])).toEqual({ status: "fallback", reason: "wrong-window" });
+    expect(log).toEqual([]);
+  });
+  it("sends no key when the workspace folder is unknown", async () => {
+    const { jump, log, windowLog } = setup(ids(6), 1, { noFolder: true });
+    expect(await jump.run(["sess_3"])).toEqual({ status: "fallback", reason: "no-window" });
+    expect(windowLog).toEqual([]);
+    expect(log).toEqual([]);
+  });
   it("property: only chatFocus and tab shortcuts, at most n presses, ends on the target", async () => {
     await fc.assert(
       fc.asyncProperty(fc.integer({ min: 1, max: 12 }), fc.nat(), fc.nat(), async (n, a, b) => {

@@ -117,7 +117,7 @@ export {
 export { createFocusSignal, createSessionPanelsReader, isValidDbPath, parseFocusedSession } from "./stats/focus-signal";
 export type { FocusExec, FocusFs, FocusSignal, PanelState, SessionPanelsReader } from "./stats/focus-signal";
 export { createSessionJump } from "./flows/session-jump";
-export type { JumpFallbackReason, JumpResult, SessionJumpDeps } from "./flows/session-jump";
+export type { JumpFallbackReason, JumpResult, SessionJumpDeps, WorkspaceWindows } from "./flows/session-jump";
 export {
   buildModelFrames,
   createModelFrameCache,
