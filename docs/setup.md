@@ -19,7 +19,7 @@ This page holds the install, build and configuration details. The [README](../RE
 
 ## Uninstall
 
-Remove the plugin in the Stream Deck app, delete the PhantomDeck profile by hand (it stays after the plugin is removed), and delete `~/.kiro/hooks/phantomdeck-hooks.json`.
+Remove the plugin in the Stream Deck app, delete the PhantomDeck profile by hand (it stays after the plugin is removed), delete `~/.kiro/hooks/phantomdeck-hooks.json`, and remove the two PhantomDeck lines from Kiro's `keybindings.json` (see [Session jump keys](#session-jump-keys)).
 
 ## Build from source
 
@@ -78,6 +78,16 @@ npm run install-hooks -w @phantomdeck/streamdeck-plugin -- --uninstall
 - The copy in this repository keeps the `__PORT__` placeholder, so its requests cannot reach PhantomDeck. Use the installer instead of copying the file by hand.
 - The hook commands call `127.0.0.1` only. They exit with status 0 even when PhantomDeck is not running, so Kiro is never blocked.
 - PhantomDeck uses the v1 `.json` hook format. The `.kiro.hook` format did not fire on Kiro 1.4.86.
+
+### Session jump keys
+
+The Sessions approval jump presses Ctrl+Option+Cmd+Right and Ctrl+Option+Cmd+Left. Kiro's own Next Tab and Previous Tab shortcuts work only while the chat has focus, and focusing the chat with Cmd+L attaches any editor selection as a chip. So each time the plugin starts, it adds two entries to `~/Library/Application Support/Kiro/User/keybindings.json` that run `kiroAgent.chat.nextSessionTab` and `kiroAgent.chat.previousSessionTab` with no focus condition. They sit under a `// PhantomDeck: session jump keys` comment.
+
+- It keeps every other entry and comment, writes the file in one step with its own permissions, and follows a symlink.
+- It changes nothing when the entries are already there, when the file is not a list it can read, or when either key is bound to something else. In the last two cases the jump stays off and the plugin logs a warning.
+- It does nothing if Kiro has no user folder yet. Restart the plugin after the first Kiro start.
+
+To remove them, delete those two entries and the comment from `keybindings.json`.
 
 ### 5. Configuration
 

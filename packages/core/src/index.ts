@@ -116,7 +116,7 @@ export {
 } from "./stats/stats";
 export { createFocusSignal, createSessionPanelsReader, isValidDbPath, parseFocusedSession } from "./stats/focus-signal";
 export type { FocusExec, FocusFs, FocusSignal, PanelState, SessionPanelsReader } from "./stats/focus-signal";
-export { createSessionJump } from "./flows/session-jump";
+export { createSessionJump, KIRO_JUMP_KEYBINDINGS, SESSION_JUMP_KEYS } from "./flows/session-jump";
 export type { JumpFallbackReason, JumpResult, SessionJumpDeps, WorkspaceWindows } from "./flows/session-jump";
 export {
   buildModelFrames,

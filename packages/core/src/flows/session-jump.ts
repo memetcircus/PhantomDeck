@@ -1,22 +1,45 @@
-import type { ChatFocusStrategy } from "../automation/chat-focus";
 import type { AutomationPort } from "../automation/port";
-import { SESSIONS_SHORTCUTS } from "../catalogue/shortcuts";
+import type { Shortcut } from "../automation/shortcut";
 import type { PanelState, SessionPanelsReader } from "../stats/focus-signal";
 
 export type { PanelState } from "../stats/focus-signal";
 
 /**
  * Jump to the IDE session tab that a caller names as waiting (owner request 2026-11-20).
- * It presses the verified Next Tab / Previous Tab shortcuts and, only when needed, the chat focus step.
- * The tab keys work only while the chat input has focus, but the chat focus key (Cmd+L) also attaches the
- * editor selection as a chip. So the first tab key goes out alone: if `sessionPanels.focused` moves, the chat
- * had focus and no chat focus key is sent. If it does not move, the key went to the editor, so the deck presses
- * the opposite key to undo it, focuses the chat and starts again. The remaining presses go out in a quick row and
- * `sessionPanels.focused` is checked once (Kiro writes it about a second after a tab change). If the focus ends up on
- * another tab of the list, one correction round presses from there. It never sends any other key (no run, trust or reject shortcut).
+ *
+ * Kiro's own Next Tab / Previous Tab shortcuts work only while the chat input has focus, and the chat
+ * focus key (Cmd+L) attaches the editor selection as a chip. So the plugin installs two keybindings of
+ * its own in Kiro's `keybindings.json` that run the same session tab commands with no focus condition
+ * (`KIRO_JUMP_KEYBINDINGS`, checked by hand on Kiro 1.5.11 with the editor focused: the tab changed,
+ * no chip, no file tab change). The jump brings the workspace window to the front, presses those keys
+ * in a quick row and checks `sessionPanels.focused` once (Kiro writes it about a second after a change).
+ * If the focus ends up on another tab of the list, one correction round presses from there.
+ * It never sends any other key (no chat focus, run, trust or reject shortcut).
  */
-export type JumpFallbackReason = "no-window" | "wrong-window" | "no-tab" | "ambiguous" | "focus-unknown" | "unverified" | "not-frontmost" | "mismatch" | "timeout" | "error";
+export type JumpFallbackReason =
+  | "no-keys"
+  | "no-window"
+  | "wrong-window"
+  | "no-tab"
+  | "ambiguous"
+  | "focus-unknown"
+  | "not-frontmost"
+  | "mismatch"
+  | "timeout"
+  | "error";
 export type JumpResult = { status: "jumped" | "focused" } | { status: "fallback"; reason: JumpFallbackReason } | { status: "busy" };
+
+/** The keys the deck presses. They match `KIRO_JUMP_KEYBINDINGS`. */
+export const SESSION_JUMP_KEYS: { readonly next: Shortcut; readonly previous: Shortcut } = {
+  next: { key: "right", modifiers: ["ctrl", "opt", "cmd"] },
+  previous: { key: "left", modifiers: ["ctrl", "opt", "cmd"] },
+};
+
+/** The entries the plugin keeps in Kiro's user `keybindings.json` (VS Code key syntax). */
+export const KIRO_JUMP_KEYBINDINGS: ReadonlyArray<{ readonly key: string; readonly command: string }> = [
+  { key: "ctrl+alt+cmd+right", command: "kiroAgent.chat.nextSessionTab" },
+  { key: "ctrl+alt+cmd+left", command: "kiroAgent.chat.previousSessionTab" },
+];
 
 /** The Kiro window of one workspace folder. Neither method sends a key. */
 export interface WorkspaceWindows {
@@ -25,10 +48,12 @@ export interface WorkspaceWindows {
   /** True when the front Kiro window is the one that has `folder` open. */
   frontShows(folder: string): Promise<boolean>;
 }
+
 export interface SessionJumpDeps {
   panels: SessionPanelsReader;
   windows: WorkspaceWindows;
-  focus: Pick<ChatFocusStrategy, "ensure">;
+  /** True when `KIRO_JUMP_KEYBINDINGS` are in Kiro's keybindings (the plugin installed or found them). */
+  keysInstalled(): boolean;
   automation: Pick<AutomationPort, "pressShortcut" | "isKiroFrontmost">;
   now(): number;
   delay(ms: number): Promise<void>;
@@ -37,8 +62,6 @@ export interface SessionJumpDeps {
   pollIntervalMs?: number;
   /** Wait for `sessionPanels.focused` to reach the target after a batch of presses. Default 2500 ms. */
   settleTimeoutMs?: number;
-  /** Wait for `sessionPanels.focused` to move after the first (probe) press. Default 1800 ms. */
-  probeTimeoutMs?: number;
   /** Pause between two presses of a batch. Default 80 ms. */
   pressGapMs?: number;
 }
@@ -49,7 +72,6 @@ export function createSessionJump(deps: SessionJumpDeps): { run(waitingIds: read
   const timeoutMs = deps.pollTimeoutMs ?? 1500;
   const intervalMs = deps.pollIntervalMs ?? 100;
   const settleMs = deps.settleTimeoutMs ?? 2500;
-  const probeMs = deps.probeTimeoutMs ?? 1800;
   const gapMs = deps.pressGapMs ?? 80;
   let busy = false;
 
@@ -59,17 +81,6 @@ export function createSessionJump(deps: SessionJumpDeps): { run(waitingIds: read
     for (;;) {
       const focused = (await deps.panels.read(workspace))?.focused ?? null;
       if (focused === target || deps.now() - start >= settleMs) return focused;
-      await deps.delay(intervalMs);
-    }
-  }
-
-  /** Polls until `focused` differs from `from`. Returns the new value, or null when it did not move in time. */
-  async function waitMoved(workspace: string, from: string): Promise<string | null> {
-    const start = deps.now();
-    for (;;) {
-      const focused = (await deps.panels.read(workspace))?.focused ?? null;
-      if (focused !== null && focused !== from) return focused;
-      if (deps.now() - start >= probeMs) return null;
       await deps.delay(intervalMs);
     }
   }
@@ -92,6 +103,7 @@ export function createSessionJump(deps: SessionJumpDeps): { run(waitingIds: read
     const hits = states.filter((s) => sidebar(s, id));
     if (hits.length !== 1) return fallback("ambiguous");
     const state = hits[0]!;
+    if (!deps.keysInstalled()) return fallback("no-keys");
     // The tab list and the check belong to this workspace, so the keys must go to its window (several Kiro windows can be open).
     if (state.folder === undefined) return fallback("no-window");
     if (!(await showWorkspace(state.folder))) return fallback("wrong-window");
@@ -100,46 +112,18 @@ export function createSessionJump(deps: SessionJumpDeps): { run(waitingIds: read
     const target = tabs.indexOf(id);
     const from = state.focused === null ? -1 : tabs.indexOf(state.focused);
     if (from < 0) return fallback("focus-unknown");
-    if (from === target) {
-      await deps.focus.ensure();
-      return { status: "focused" };
-    }
-    const next = SESSIONS_SHORTCUTS["sessions.next-tab"];
-    const prev = SESSIONS_SHORTCUTS["sessions.previous-tab"];
-    if (!next.verified || !prev.verified) return fallback("unverified");
-    const press = async (step: 1 | -1): Promise<boolean> => {
-      if (!(await deps.automation.isKiroFrontmost())) return false;
-      const def = step === 1 ? next : prev;
-      await deps.automation.pressShortcut({ key: def.candidate.key, modifiers: [...def.candidate.modifiers] });
-      return true;
-    };
+    if (from === target) return { status: "focused" };
     let at = from;
-    const startId = tabs[from]!;
-    {
-      // Probe: one tab key, without the chat focus key.
-      const forward = (target - from + n) % n;
-      const step = forward <= n - forward ? 1 : -1;
-      if (!(await press(step))) return fallback("not-frontmost");
-      const landed = await waitMoved(state.workspace, startId);
-      if (landed === null) {
-        // The key did not reach the chat. Undo it (it was a next/previous editor tab), then focus the chat.
-        if (!(await press(step === 1 ? -1 : 1))) return fallback("not-frontmost");
-        await deps.focus.ensure();
-      } else {
-        const idx = tabs.indexOf(landed);
-        if (idx < 0) return fallback("mismatch");
-        if (idx === target) return { status: "jumped" };
-        at = idx;
-      }
-    }
     // Round 0 presses toward the target. Round 1 is the one correction from wherever the focus landed.
     for (let round = 0; round < 2; round++) {
       const forward = (target - at + n) % n;
       // Tie: Next Tab, because only its wrap was checked on the deck.
       const step = forward <= n - forward ? 1 : -1;
       const count = Math.min(step === 1 ? forward : n - forward, n);
+      const key = step === 1 ? SESSION_JUMP_KEYS.next : SESSION_JUMP_KEYS.previous;
       for (let i = 0; i < count; i++) {
-        if (!(await press(step))) return fallback("not-frontmost");
+        if (!(await deps.automation.isKiroFrontmost())) return fallback("not-frontmost");
+        await deps.automation.pressShortcut({ key: key.key, modifiers: [...key.modifiers] });
         if (i < count - 1) await deps.delay(gapMs);
       }
       const last = await waitTarget(state.workspace, id);

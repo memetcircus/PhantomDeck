@@ -53,6 +53,7 @@ import {
 import { createCrewSessionLookup, isCrewSession } from "./crew-exclusion";
 import { createNodeFocusSignal, createNodeLeaseFs, createNodeSessionPanelsReader } from "./focus-wiring";
 import { ensureHooksOnStart, shippedTemplatePath } from "./hook-ensure";
+import { ensureJumpKeybindings } from "./kiro-keybindings";
 import { MacAutomation, titleShowsFolder } from "./mac-automation";
 import { ProfileManager } from "./profile-manager";
 import { SlotAction, applyFlowFeedback } from "./slot-action";
@@ -133,6 +134,9 @@ const cliDrawer = installPluginCliDrawer({
 });
 // The home Sessions key pulses while any Kiro IDE session waits for a tool approval (the turn watcher feeds it).
 const sessionsApproval = createSessionsApproval();
+// The jump presses its own tab keys, which the plugin keeps in Kiro's keybindings.json (no chat focus key, so no chip).
+const jumpKeys = ensureJumpKeybindings({ home: homedir(), logger });
+const jumpKeysReady = jumpKeys === "installed" || jumpKeys === "updated" || jumpKeys === "unchanged";
 const sessionsArtUri = createStatsFrameLoader((path) => readFileSync(path), join(generatedKeysDir(pluginDir), "sessions.png"));
 let sessionsPulseUris: readonly string[] | undefined;
 installSessionsPulse({
@@ -144,7 +148,7 @@ installSessionsPulse({
       raise: (folder) => automation.raiseKiroWorkspace(folder),
       frontShows: async (folder) => (await automation.isKiroFrontmost()) && titleShowsFolder(await automation.kiroFrontWindowTitle(), folder),
     },
-    focus: createChatFocusStrategy(automation, config),
+    keysInstalled: () => jumpKeysReady,
     automation,
     now: () => Date.now(),
     delay: (ms) => automation.delay(ms),
