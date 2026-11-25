@@ -16,6 +16,8 @@ interface Options {
   /** Presses move focus to the wrong entry. */
   wrong?: boolean;
   frontmost?: (pressCount: number) => boolean;
+  /** The press with this 0-based index is lost (focus does not move for it). */
+  dropPress?: number;
   /** Folder of the Kiro window in front at the start. */
   frontFolder?: string;
   /** `raise` leaves the front window unchanged. */
@@ -37,10 +39,15 @@ function setup(entryIds: string[], focusedIndex: number, opts: Options = {}) {
   let frontFolder = opts.frontFolder ?? "/p/one";
   const windowLog: string[] = [];
   const frontAtSend: string[] = [];
+  let reads = 0;
+  const readsAtPress: number[] = [];
   const jump = createSessionJump({
     panels: {
       list: async () => [ws, ...(opts.others ?? [])],
-      read: async (w) => (w === "w1" ? { ...ws } : null),
+      read: async (w) => {
+        reads += 1;
+        return w === "w1" ? { ...ws } : null;
+      },
     },
     windows: {
       raise: async (folder) => {
@@ -61,8 +68,10 @@ function setup(entryIds: string[], focusedIndex: number, opts: Options = {}) {
         const n = name(s);
         log.push(n);
         frontAtSend.push(frontFolder);
+        readsAtPress.push(reads);
+        const index = presses;
         presses += 1;
-        if (opts.ignore) return;
+        if (opts.ignore || opts.dropPress === index) return;
         const i = ws.entries.findIndex((e) => e.id === ws.focused);
         const step = n === NEXT ? 1 : n === PREV ? -1 : 0;
         const len = ws.entries.length;
@@ -73,7 +82,7 @@ function setup(entryIds: string[], focusedIndex: number, opts: Options = {}) {
     now: () => clock,
     delay: async (ms) => void (clock += ms),
   });
-  return { jump, log, ws, windowLog, frontAtSend };
+  return { jump, log, ws, windowLog, frontAtSend, readsAtPress };
 }
 
 describe("createSessionJump", () => {
@@ -109,18 +118,23 @@ describe("createSessionJump", () => {
     expect(log).toEqual(["chatFocus", NEXT, NEXT]);
   });
 
-  it("stops on the first mismatch", async () => {
+  it("corrects once, then stops when the presses keep landing on the wrong tab", async () => {
     const { jump, log } = setup(ids(8), 0, { wrong: true });
     expect(await jump.run(["sess_3"])).toEqual({ status: "fallback", reason: "mismatch" });
-    expect(log).toEqual(["chatFocus", NEXT]);
+    expect(log).toEqual(["chatFocus", NEXT, NEXT, NEXT, PREV, PREV, PREV]);
   });
-
-  it("stops when focus does not move before the timeout", async () => {
+  it("stops when no press moves the focus before the timeout", async () => {
     const { jump, log } = setup(ids(5), 0, { ignore: true });
     expect(await jump.run(["sess_2"])).toEqual({ status: "fallback", reason: "timeout" });
-    expect(log).toEqual(["chatFocus", NEXT]);
+    expect(log).toEqual(["chatFocus", NEXT, NEXT]);
   });
-
+  it("sends every tab press before it reads the result, then corrects a dropped press once", async () => {
+    const { jump, log, ws, readsAtPress } = setup(ids(8), 0, { dropPress: 1 });
+    expect(await jump.run(["sess_3"])).toEqual({ status: "jumped" });
+    expect(log).toEqual(["chatFocus", NEXT, NEXT, NEXT, NEXT]);
+    expect(ws.focused).toBe("sess_3");
+    expect(readsAtPress.slice(0, 3)).toEqual([0, 0, 0]);
+  });
   it("sends no tab key when Kiro is not frontmost", async () => {
     const { jump, log } = setup(ids(5), 0, { frontmost: () => false });
     expect(await jump.run(["sess_2"])).toEqual({ status: "fallback", reason: "not-frontmost" });
