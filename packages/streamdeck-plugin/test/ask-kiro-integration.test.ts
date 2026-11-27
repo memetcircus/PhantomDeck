@@ -141,6 +141,28 @@ describe("live Ask Kiro integration", () => {
     expect(basketPress).toHaveBeenCalledTimes(1);
   });
 
+  it("flushes the basket without the chat focus key, so the editor selection is not attached as a chip", async () => {
+    const fixture = automationFixture();
+    const pressShortcut = vi.spyOn(fixture.automation, "pressShortcut");
+    const activateKiro = vi.spyOn(fixture.automation, "activateKiro");
+    const composition = createAskKiroComposition({
+      automation: fixture.automation,
+      config: { ...config, chatFocus: "cmdL" },
+      logger,
+    });
+    fixture.selectedText = "first selection";
+    await composition.runner.run("ask-kiro");
+    fixture.selectedText = "";
+    pressShortcut.mockClear();
+    await composition.runner.run("ask-kiro");
+    expect(activateKiro).toHaveBeenCalled();
+    expect(pressShortcut.mock.calls.map(([shortcut]) => shortcut)).toEqual([
+      { key: "c", modifiers: ["cmd"] },
+      { key: "v", modifiers: ["cmd"] },
+    ]);
+    expect(composition.basket.items).toEqual([]);
+  });
+
   it("routes the physical Struct key to the registered Struct flow", async () => {
     const fixture = automationFixture();
     fixture.selectedText = "rough request";

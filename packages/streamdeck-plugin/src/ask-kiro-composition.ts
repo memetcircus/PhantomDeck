@@ -50,9 +50,11 @@ const ACTIVATION_ONLY_SPECS: ReadonlySet<string> = new Set(["specs.check-done", 
 export function createAskKiroComposition(options: AskKiroCompositionOptions): AskKiroComposition {
   const focus = createChatFocusStrategy(options.automation, options.config);
   const mediaFocus = createMediaChatFocusStrategy(options.automation);
+  // The basket flush only activates Kiro: the chat focus key (Cmd+L) would attach the editor selection,
+  // which is still there after the last add, as a chip next to the pasted items. The user clicks into the chat first.
   const basket = createBasketFlow({
     automation: options.automation,
-    focus,
+    focus: mediaFocus,
     logger: options.logger,
   });
   // Git prompts and the Check Done, Bugfix Spec and Generate Spec keys use the

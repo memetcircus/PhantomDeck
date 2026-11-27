@@ -63,7 +63,7 @@ Positions are written (row, column), counted from 0 at the top left. Bold keys o
 
 Steps for the keys that need more than one press. Drawer keys that only submit a fixed prompt are covered by [Prompt keys](#prompt-keys-kiro-ops-git-and-specs).
 
-Most keys that paste into Kiro bring Kiro to the front but do not move the cursor, so click into the chat input first. This applies to Voice, Go!, Struct, Screenshot, Screen Rec, Phone Rec, the snippet keys, the Git keys, and Check Done, Bugfix Spec and Generate Spec. The Ask Kiro paste, the Kiro Ops keys and the other Specs keys focus the chat themselves with the `chatFocus` setting (Cmd+L by default, see [Chat focus](docs/setup.md#chat-focus)). Every paste flow restores your clipboard afterwards.
+Most keys that paste into Kiro bring Kiro to the front but do not move the cursor, so click into the chat input first. This applies to Voice, Go!, Struct, Screenshot, Screen Rec, Phone Rec, the Ask Kiro paste, the snippet keys, the Git keys, and Check Done, Bugfix Spec and Generate Spec. The Kiro Ops keys and the other Specs keys focus the chat themselves with the `chatFocus` setting (Cmd+L by default, see [Chat focus](docs/setup.md#chat-focus)). Every paste flow restores your clipboard afterwards.
 
 ### Voice
 
@@ -96,7 +96,7 @@ The deck pastes "Go!" and presses Return. Text already in the input is sent with
 2. Press Ask Kiro. The selection is added to the basket. You see a checkmark on the key and a notification "Added to basket (1)".
 3. Select another piece of text, in the same or another app, and press Ask Kiro again. The count goes up. The code has no basket size limit.
 4. Switch to Kiro and click into the chat input, with nothing selected.
-5. Press Ask Kiro. The deck focuses the chat and pastes every item in order, separated by blank lines. It shows "Flushed N item(s)" and empties the basket.
+5. Press Ask Kiro. The deck brings Kiro to the front and pastes every item in order, separated by blank lines, where the cursor is. It presses no chat focus key, so the text you selected last is not attached a second time as a chip. It shows "Flushed N item(s)" and empties the basket.
 6. Type your question and press Return yourself. The deck never submits.
 
 With an empty selection and an empty basket, the key shows an alert and the notification "Nothing selected". With items in the basket, an empty selection and Kiro not frontmost, you get "Switch to Kiro first" and the basket is kept. If the paste fails, the items go back into the basket. The basket lives in memory, so restarting the plugin empties it. With the editor focused and nothing selected, Kiro may copy the current line and add it (untested). The first deck check of this key was blocked, see [Known limits](#known-limits).
