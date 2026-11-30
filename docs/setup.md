@@ -170,7 +170,7 @@ Some keys paste into or send to Kiro's chat. Every value of `chatFocus` first ac
 
 | Value | What PhantomDeck presses after activating Kiro | Notes |
 | --- | --- | --- |
-| `cmdL` (default) | Cmd+L | Verified on Kiro 1.4.86 (spike S5, see [docs/spikes/S5-chat-focus.md](spikes/S5-chat-focus.md)): it focused the chat input of the current session and added no file to the chat. On Kiro 1.4.178 the owner checked it from a focused file tab before Next Tab: it focused the chat and added no file chip. On 1.4.178, Cmd+L attaches the editor selection when there is one. Pressing Cmd+L while the input already has focus is untested. |
+| `cmdL` (default) | Cmd+L | Verified on Kiro 1.4.86 (spike S5, see [docs/spikes/S5-chat-focus.md](spikes/S5-chat-focus.md)): it focused the chat input of the current session and added no file to the chat. On Kiro 1.4.178 the owner checked it from a focused file tab before Next Tab: it focused the chat and added no file chip. On 1.4.178, Cmd+L attaches the editor selection when there is one. Pressing Cmd+L while the input already has focus works too (checked on the deck, 2026-11-30). |
 | `assumeFocused` | Nothing | The chat input must already have focus. Click into it yourself before you use a key that pastes or sends. |
 | `cmdShiftL` | Cmd+Shift+L | Opens a new Kiro chat session on every press, so the current chat is not focused. |
 

@@ -72,11 +72,11 @@ Most keys that paste into Kiro bring Kiro to the front but do not move the curso
 3. Press Voice. The deck brings Kiro to the front and sends the shortcut, so macOS starts dictation.
 4. Speak. macOS types the words into the chat input. The deck sends nothing: read the text, then press Return yourself.
 
-A notification appears if the shortcut is not valid or no microphone is found. The deck sends the shortcut once per press and does not watch dictation. macOS ends dictation: press the shortcut again or Escape. This stop step was not checked on the deck.
+A notification appears if the shortcut is not valid or no microphone is found. The deck sends the shortcut once per press and does not watch dictation. Press the Voice key again to stop dictation (checked on the deck, see [docs/spikes/final-deck-checks.md](docs/spikes/final-deck-checks.md)).
 
 ### Term to Chat
 
-1. In Kiro, select the text in the terminal that you want to send. What Kiro sends when nothing is selected was not checked.
+1. In Kiro, select the text in the terminal that you want to send. With nothing selected, Kiro sends the terminal's output instead (checked on the deck).
 2. Keep the chat input empty. Kiro must be the frontmost app.
 3. Press Term to Chat. The deck sends Cmd+Shift+R, then selects all the chat input, removes the phrase "Help me with this terminal output" that Kiro adds in front, and pastes the cleaned text back.
 4. Add your question and press Return yourself.
@@ -99,7 +99,7 @@ The deck pastes "Go!" and presses Return. Text already in the input is sent with
 5. Press Ask Kiro. The deck brings Kiro to the front and pastes every item in order, separated by blank lines, where the cursor is. It presses no chat focus key, so the text you selected last is not attached a second time as a chip. It shows "Flushed N item(s)" and empties the basket.
 6. Type your question and press Return yourself. The deck never submits.
 
-With an empty selection and an empty basket, the key shows an alert and the notification "Nothing selected". With items in the basket, an empty selection and Kiro not frontmost, you get "Switch to Kiro first" and the basket is kept. If the paste fails, the items go back into the basket. The basket lives in memory, so restarting the plugin empties it. With the editor focused and nothing selected, Kiro may copy the current line and add it (untested). The first deck check of this key was blocked, see [Known limits](#known-limits).
+With an empty selection and an empty basket, the key shows an alert and the notification "Nothing selected". With items in the basket, an empty selection and Kiro not frontmost, you get "Switch to Kiro first" and the basket is kept. If the paste fails, the items go back into the basket. The basket lives in memory, so restarting the plugin empties it. With the editor focused and nothing selected, no line is copied (checked on the deck). The first deck check of this key was blocked on 2026-11-10; it works on the deck since, see [Known limits](#known-limits).
 
 ### Screenshot
 
@@ -173,7 +173,7 @@ The drawer stays open, so you can press Next Tab several times. Close Session cl
 2. Press the Sessions key. The deck brings the Kiro window of the waiting session's workspace to the front, then presses Ctrl+Option+Cmd+Right or Left by the shortest way round and checks the focus once at the end. It presses no chat focus key, so nothing is attached to the chat.
 3. Approve or reject in Kiro yourself. The deck never answers.
 
-The plugin adds those two keys to Kiro's `keybindings.json` when it starts (see [Session jump keys](docs/setup.md#session-jump-keys)). If they are bound to something else there, or a window manager such as Rectangle takes them, the jump sends no key: the drawer opens and the key shows an alert. The jump with the terminal panel focused is untested. With no waiting session, a press opens the drawer. See [System architecture](#system-architecture).
+The plugin adds those two keys to Kiro's `keybindings.json` when it starts (see [Session jump keys](docs/setup.md#session-jump-keys)). If they are bound to something else there, or a window manager such as Rectangle takes them, the jump sends no key: the drawer opens and the key shows an alert. The jump also works with the terminal panel focused (checked on the deck). With no waiting session, a press opens the drawer. See [System architecture](#system-architecture).
 
 ### Kiro CLI keys
 
@@ -296,8 +296,8 @@ Each key activates Kiro, focuses the chat with the [Chat focus](docs/setup.md#ch
 - The owner checked each shortcut by hand on Kiro 1.4.178 with the chat input focused, and then all five keys on the deck (2026-11-13). The results are in [docs/kiro-shortcut-verification.md](docs/kiro-shortcut-verification.md). On Kiro 1.4.236 only Next Tab and the tab order were checked (2026-11-20).
 - Close Session closes the tab with one press and no confirmation. New Session attaches no file chip.
 - The Sessions key stays live on the working screen. BACK then returns to the working screen.
-- The Sessions key pulses while any Kiro IDE session waits for a tool approval. The deck never approves or denies. A session that waited longer than 30 minutes with no log activity does not pulse. No deck check of the pulse is recorded.
-- While a session waits, a press on the Sessions key jumps to that session's tab ([steps](#sessions-approval-jump)). The deck sends no other key and never approves anything. The tab order was checked once on Kiro 1.4.236 (see [docs/spikes/phase2-session-tab-signal.md](docs/spikes/phase2-session-tab-signal.md)). No deck check of the jump itself is recorded.
+- The Sessions key pulses while any Kiro IDE session waits for a tool approval. The deck never approves or denies. A session that waited longer than 30 minutes with no log activity does not pulse. Checked on the deck ([docs/spikes/final-deck-checks.md](docs/spikes/final-deck-checks.md)).
+- While a session waits, a press on the Sessions key jumps to that session's tab ([steps](#sessions-approval-jump)). The deck sends no other key and never approves anything. The tab order was checked once on Kiro 1.4.236 (see [docs/spikes/phase2-session-tab-signal.md](docs/spikes/phase2-session-tab-signal.md)). The jump itself was checked on the deck, also with the terminal panel focused ([docs/spikes/final-deck-checks.md](docs/spikes/final-deck-checks.md)).
 
 ## Stats drawer
 
@@ -617,7 +617,7 @@ The last recorded full run, for the Phase 2 acceptance, passed 182 test files an
 ## Status
 
 - **Done and checked on the deck:** every Phase 1 key (2026-11-13), the Sessions and Stats drawers and the Kiro CLI drawer (Phase 2 acceptance, 2026-11-18), and the Kiro Crew drawer (2026-11-19 and 2026-11-20). All tasks of the `phantomdeck-core`, `phantomdeck-cli` and `crew-sessions-drawer` specs are checked.
-- **Changed since those checks, with no deck check recorded:** the Sessions key pulse and jump, and keeping Crew turns off the working screen.
+- **Changed since those checks, then checked on the deck ([docs/spikes/final-deck-checks.md](docs/spikes/final-deck-checks.md)):** the Sessions key pulse and jump, the approval pulse look, and keeping Crew turns off the working screen.
 - Open items are listed under [Known limits](#known-limits).
 
 ## Known limits
@@ -632,7 +632,7 @@ The last recorded full run, for the Phase 2 acceptance, passed 182 test files an
 - The Kiro CLI drawer supports iTerm2 and Terminal.app only. A `kiro-cli` in another terminal, such as the Kiro IDE terminal, gets a card, but the tab is not found and the command keys type nothing.
 - The QR long-press time for Phone Rec is 750 ms in the code, while the notification says "1 second".
 - Screenshot keys attach images as file references. Kiro does not add these to the session's `images`, so they do not count toward Media in Stats or the ghost mood.
-- The first Ask Kiro basket check was blocked on 2026-11-10 ([docs/spikes/phase1-basket.md](docs/spikes/phase1-basket.md)). The owner later tested every Phase 1 key on the deck, Ask Kiro included, and all passed (2026-11-13), but no separate record covers the two-selection flush and the clipboard restore.
+- The first Ask Kiro basket check was blocked on 2026-11-10 ([docs/spikes/phase1-basket.md](docs/spikes/phase1-basket.md)). The owner later tested every Phase 1 key on the deck, Ask Kiro included, and all passed (2026-11-13). The owner confirmed on 2026-11-30 that the basket works on the deck ([docs/spikes/final-deck-checks.md](docs/spikes/final-deck-checks.md)).
 
 ## Prior work
 
