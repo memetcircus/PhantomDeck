@@ -33,3 +33,7 @@ rules.txt
 
 # Owner's raw captures for the README (the video is about 27 MB). The README uses docs/media/ instead.
 repo_images_and_video/
+
+# local submission planning notes (kept on disk, not in the repo)
+docs/video-creation.md
+docs/marketplace-submission.md
