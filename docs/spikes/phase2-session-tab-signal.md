@@ -100,7 +100,7 @@ On Kiro 1.4.178 and the Stream Deck MK.2, the owner confirmed after commit 5fb62
 - Every signal here is undocumented internal state. The key names, the JSON shape and the write timing can change in any Kiro update, and nothing in Kiro's documentation promises them.
 - The reader must fail closed: if the key, field or JSON is missing or invalid, report "unknown" and show no active session.
 - A session id from this signal must be validated before use. It may name a session whose directory does not exist yet (a New Session); that is not an error.
-- Recheck after every Kiro update (listed in `docs/release-checklist.md`).
+- Recheck after every Kiro update.
 
 ## Owner live test: tab list and tab order (2026-11-20)
 

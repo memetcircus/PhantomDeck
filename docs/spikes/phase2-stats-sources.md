@@ -93,4 +93,4 @@ Recorded on 2026-11-13. The owner confirmed the findings above. Task 27.4 implem
 3. **Model label:** the Model key shows `session.json` `contextSnapshotModelDisplay.display` (for example `Claude Opus 5.5`). It falls back to the top-level `modelId` when `display` is missing or `null`, and shows `--` when both are missing. Requirement 26.4 names only `modelId`, so this is recorded in `docs/spec-deviations.md`.
 4. **Credits unit:** count only `promptTurnSummaries[]` items whose `unit` is `credit`. Ignore items with any other unit.
 
-Still open: the `modelId` shape with Auto selected in the model menu is untested. The owner may check it later. It is listed in `docs/release-checklist.md`.
+Still open: the `modelId` shape with Auto selected in the model menu is untested. The owner may check it later.
